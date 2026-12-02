@@ -12,6 +12,15 @@ import type { AnyConfig } from '../hooks/useSessionManager';
 import { redactSecrets } from './redaction';
 import { classifyStatic } from './aiCommandClassifier';
 
+/**
+ * Characters a command sent through MCP may not contain: controls (C0 and C1,
+ * so the command stays one line) and invisible formatting characters such as
+ * zero-width spaces and bidi overrides, which could make the approval dialog
+ * show text that reads differently from what is sent. Mirrors
+ * `validate_command` in the backend.
+ */
+const UNSAFE_COMMAND_CHARS = /[\p{Cc}\p{Cf}]/u;
+
 /** Largest text returned for one call. The backend refuses anything above 2 MB. */
 export const MAX_TEXT_CHARS = 256 * 1024;
 /** How long an approval waits before it counts as refused. */
@@ -346,7 +355,7 @@ export class McpToolRunner {
         const cmd = str(a, 'command');
         // The backend already refused these; checked again because this is
         // the last stop before a device.
-        if (!cmd.trim() || [...cmd].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) {
+        if (!cmd.trim() || UNSAFE_COMMAND_CHARS.test(cmd)) {
           throw new McpRefusal('command must be one line');
         }
         const t = this.tab(id);

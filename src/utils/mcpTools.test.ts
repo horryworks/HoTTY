@@ -226,6 +226,15 @@ describe('McpToolRunner — writing', () => {
     expect(api.sendInput).not.toHaveBeenCalled();
   });
 
+  it('refuses invisible formatting and C1 control characters, so the dialog shows what is sent', async () => {
+    const { runner, api } = setup();
+    for (const command of ['show clock\u202Edaoler', 'show\u200B run', '\uFEFFshow ver', 'show\u0085run', 'show\u{E0041}']) {
+      await expect(runner.run(call('send_command', { session_id: 's1', command }))).rejects.toThrow();
+    }
+    expect(api.approve).not.toHaveBeenCalled();
+    expect(api.sendInput).not.toHaveBeenCalled();
+  });
+
   it('Ctrl+C goes without approval; Enter asks', async () => {
     const { runner, api } = setup();
     await runner.run(call('send_key', { session_id: 's1', key: 'ctrl_c' }));

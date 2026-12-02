@@ -373,7 +373,41 @@ pub fn validate_command(cmd: &str) -> Result<(), String> {
     if cmd.chars().any(char::is_control) {
         return Err("command must be one line without control characters".into());
     }
+    if cmd.chars().any(is_format_char) {
+        return Err("command must not contain invisible formatting characters".into());
+    }
     Ok(())
+}
+
+/// Unicode general category Cf: invisible formatting characters such as
+/// zero-width spaces and bidi overrides. Refused in commands because they
+/// can make the text in the approval dialog read differently from what is
+/// sent (e.g. U+202E reversing the rest of the line).
+fn is_format_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x00AD
+            | 0x0600..=0x0605
+            | 0x061C
+            | 0x06DD
+            | 0x070F
+            | 0x0890..=0x0891
+            | 0x08E2
+            | 0x180E
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x2064
+            | 0x2066..=0x206F
+            | 0xFEFF
+            | 0xFFF9..=0xFFFB
+            | 0x110BD
+            | 0x110CD
+            | 0x13430..=0x1343F
+            | 0x1BCA0..=0x1BCA3
+            | 0x1D173..=0x1D17A
+            | 0xE0001
+            | 0xE0020..=0xE007F
+    )
 }
 
 /// Validate a `tools/call` params object.
@@ -605,6 +639,23 @@ mod tests {
         }
         assert!(validate_command(&"a".repeat(MAX_COMMAND_CHARS + 1)).is_err());
         assert!(validate_command("show interfaces | include up").is_ok());
+    }
+
+    #[test]
+    fn send_command_refuses_invisible_formatting_characters() {
+        for bad in [
+            "show clock\u{202E}daoler",
+            "show\u{200B} run",
+            "\u{FEFF}show ver",
+            "show\u{2066}x\u{2069}",
+            "show\u{E0041}",
+            "show\u{00AD}run",
+            "show\u{85}run",
+        ] {
+            assert!(validate_command(bad).is_err(), "{bad:?}");
+        }
+        // Ordinary non-ASCII text a device might take stays allowed.
+        assert!(validate_command("description Büro-Switch 東京").is_ok());
     }
 
     #[test]
