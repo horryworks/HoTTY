@@ -1075,3 +1075,97 @@ describe('SessionDialog — a folder row selects, and only selects', () => {
     expect(screen.getByRole('group', { name: 'Protocol' })).toBeTruthy();
   });
 });
+
+describe('SessionDialog — credential sets (ADR-027)', () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    useBookmarkStore.setState({ tree: [] });
+    localStorage.setItem(STORAGE_KEYS.CREDENTIAL_SETS, JSON.stringify([
+      { id: 'set-1', name: 'site-a admin', username: '[SAFE]netops', password: '[SAFE]set-pass', enablePassword: '[SAFE]set-en' },
+    ]));
+    const { __reloadCredentialSetsForTests } = await import('../../hooks/useCredentialSets');
+    __reloadCredentialSetsForTests();
+  });
+
+  const credentialSelect = () =>
+    screen.getByText('Credentials').parentElement!.querySelector('select') as HTMLSelectElement;
+
+  it('connects a host on a set with the set\'s login and keeps no login on the host', async () => {
+    localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+      { id: 'h-set', type: 'host', name: 'sw-01', entry: { protocol: 'ssh', host: '192.0.2.40', port: 22, credentialId: 'set-1' } },
+    ]));
+    const onConnect = vi.fn().mockReturnValue('sess-set');
+    render(<SessionDialog {...defaultProps} onConnect={onConnect} sessions={makeSessions([['sess-set', 'connecting']])} />);
+    await act(async () => {
+      fireEvent.click(screen.getByText('sw-01'));
+    });
+    expect(credentialSelect().value).toBe('set-1');
+    // The set's login is shown, not typed: no password or enable field.
+    const user = screen.getByText('Username').parentElement!.querySelector('input') as HTMLInputElement;
+    expect(user.disabled).toBe(true);
+    expect(user.value).toBe('netops');
+    expect(screen.queryByText('Password')).toBeNull();
+    expect(screen.queryByText('Enable Password')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Connect'));
+    });
+    expect(onConnect).toHaveBeenCalledTimes(1);
+    expect(onConnect.mock.calls[0][0].config).toMatchObject({ username: 'netops', password: 'set-pass' });
+    expect(JSON.stringify(onConnect.mock.calls[0][0])).not.toContain('set-en');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+    expect(saved[0].entry.credentialId).toBe('set-1');
+    expect(saved[0].entry.username).toBeUndefined();
+    expect(saved[0].entry.password).toBeUndefined();
+  });
+
+  it('refuses to connect when the host\'s set is gone', async () => {
+    localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+      { id: 'h-gone', type: 'host', name: 'sw-02', entry: { protocol: 'telnet', host: '192.0.2.41', port: 23, credentialId: 'set-deleted' } },
+    ]));
+    const onConnect = vi.fn().mockReturnValue('sess-gone');
+    render(<SessionDialog {...defaultProps} onConnect={onConnect} />);
+    await act(async () => {
+      fireEvent.click(screen.getByText('sw-02'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Connect'));
+    });
+    expect(onConnect).not.toHaveBeenCalled();
+    expect(screen.getByText(/no longer exists/)).toBeTruthy();
+  });
+
+  it('switching a host to a set and saving drops its own login', async () => {
+    localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+      { id: 'h-own', type: 'host', name: 'sw-03', entry: { protocol: 'ssh', host: '192.0.2.42', port: 22, username: '[SAFE]alice', password: '[SAFE]old', enablePassword: '[SAFE]old-en' } },
+    ]));
+    render(<SessionDialog {...defaultProps} />);
+    await act(async () => {
+      fireEvent.click(screen.getByText('sw-03'));
+    });
+    await act(async () => {
+      fireEvent.change(credentialSelect(), { target: { value: 'set-1' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save'));
+    });
+    await vi.waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+      expect(saved[0].entry).toMatchObject({ credentialId: 'set-1' });
+      expect(saved[0].entry.username).toBeUndefined();
+      expect(saved[0].entry.password).toBeUndefined();
+      expect(saved[0].entry.enablePassword).toBeUndefined();
+    });
+  });
+
+  it('"Manage…" opens the credentials settings and leaves the choice alone', async () => {
+    const onManageCredentials = vi.fn();
+    render(<SessionDialog {...defaultProps} onManageCredentials={onManageCredentials} />);
+    await act(async () => {
+      fireEvent.change(credentialSelect(), { target: { value: '__manage__' } });
+    });
+    expect(onManageCredentials).toHaveBeenCalledTimes(1);
+    expect(credentialSelect().value).toBe('');
+  });
+});

@@ -17,6 +17,8 @@ import { flattenBookmarks } from '../BookmarkTree/bookmarkTreeHelpers';
 import { useDragSafeClick } from '../../hooks/useDragSafeClick';
 import { Dialog } from '../Dialog/Dialog';
 import { useSshKeys } from '../../hooks/useSshKeys';
+import { useCredentialSets, resolveCredentialSet } from '../../hooks/useCredentialSets';
+import { resolveHostCredentials, buildNetworkConfig } from '../../utils/hostConnectConfig';
 import { suggestSshKeyName, uniqueSshKeyName } from '../../utils/sshKeyName';
 import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal';
 import { useResize } from '../../hooks/useResize';
@@ -104,6 +106,8 @@ interface SessionDialogProps {
      * Applied whenever the dialog is open and `nonce` changes.
      */
     initialProtocol?: SessionDialogProtocolPick;
+    /** Open Settings → Credentials, where the credential sets are kept (ADR-027). */
+    onManageCredentials?: () => void;
 }
 
 
@@ -134,6 +138,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     prefill,
     kind: requestedKind = 'hosts',
     initialProtocol,
+    onManageCredentials,
 }) => {
     const { t } = useTranslation();
     const hostManager = useHostManager();
@@ -199,6 +204,24 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     // Privileged-mode password of a saved host. Never sent at connect — it is
     // only stored on the host entry, for the terminal's "send enable password".
     const [enablePassword, setEnablePassword] = useState('');
+    // The credential set this host logs in with (ADR-027); '' = its own fields.
+    // While one is chosen, the own fields above are kept in state (so switching
+    // back restores them) but are neither shown nor saved.
+    const [credentialId, setCredentialId] = useState('');
+    const credentialSets = useCredentialSets();
+    const credentialSetMissing = credentialId !== '' && !credentialSets.some((s) => s.id === credentialId);
+    // The chosen set's username, decrypted for the read-only field.
+    const [credentialSetUsername, setCredentialSetUsername] = useState('');
+    useEffect(() => {
+        if (!credentialId) return;
+        let alive = true;
+        void resolveCredentialSet(credentialId).then((r) => {
+            if (alive) setCredentialSetUsername(r.kind === 'ok' ? r.username : '');
+        });
+        return () => {
+            alive = false;
+        };
+    }, [credentialId, credentialSets]);
     // The host-tree form is SSH or Telnet; the serial dialog is always serial.
     // Kept apart so opening the serial dialog leaves the SSH / Telnet form as it was.
     const [formProtocol, setProtocol] = useState<NetworkProtocol>('ssh');
@@ -238,6 +261,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         username: string;
         password: string;
         enablePassword: string;
+        credentialId: string;
         isJumpbox: boolean;
         jumpboxId: string;
         privateKeyPath: string;
@@ -256,6 +280,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         username: string;
         password: string;
         protocol: NetworkProtocol;
+        credentialId: string;
         isJumpbox: boolean;
         jumpboxId: string;
         privateKeyPath: string;
@@ -416,6 +441,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setUsername('');
         setPassword('');
         setEnablePassword('');
+        setCredentialId('');
         setIsJumpbox(false);
         setJumpboxId('');
         setPrivateKeyPath('');
@@ -571,6 +597,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             setUsername('');
             setPassword('');
             setEnablePassword('');
+            setCredentialId('');
             setIsJumpbox(false);
             setJumpboxId('');
             setPrivateKeyPath('');
@@ -594,44 +621,21 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setHost(e.host ?? '');
         setPort(String(e.port ?? (e.protocol === 'ssh' ? 22 : 23)));
 
-        let u = e.username ?? '';
-        let p = e.password ?? '';
-        let kpp = e.privateKeyPassphrase ?? '';
-        let ep = e.enablePassword ?? '';
-
-        const cached = getCachedCredential(node.id);
-
-        const needsDecryption: (string | undefined)[] = [undefined, undefined, undefined, undefined];
-        if (isEncrypted(u)) {
-            if (cached?.username !== undefined) u = cached.username;
-            else needsDecryption[0] = u;
-        }
-        if (isEncrypted(p)) {
-            if (cached?.password !== undefined) p = cached.password;
-            else needsDecryption[1] = p;
-        }
-        if (isEncrypted(kpp)) {
-            if (cached?.privateKeyPassphrase !== undefined) kpp = cached.privateKeyPassphrase;
-            else needsDecryption[2] = kpp;
-        }
-        if (isEncrypted(ep)) {
-            if (cached?.enablePassword !== undefined) ep = cached.enablePassword;
-            else needsDecryption[3] = ep;
-        }
-
-        if (needsDecryption.some(val => val !== undefined)) {
-            setIsDecrypting(true);
-            const [decU, decP, decKpp, decEp] = await decryptBatch(needsDecryption);
-            if (decU !== undefined) u = decU;
-            if (decP !== undefined) p = decP;
-            if (decKpp !== undefined) kpp = decKpp;
-            if (decEp !== undefined) ep = decEp;
-            setIsDecrypting(false);
-        }
+        // The host's own fields, even when it uses a credential set: they stay
+        // in the form (hidden) so switching back to "own" shows what was there.
+        const anyEncrypted = [e.username, e.password, e.privateKeyPassphrase, e.enablePassword]
+            .some((v) => !!v && isEncrypted(v));
+        if (anyEncrypted) setIsDecrypting(true);
+        const own = await resolveHostCredentials(node.id, { ...e, credentialId: undefined });
+        if (anyEncrypted) setIsDecrypting(false);
+        const { username: u, password: p, privateKeyPassphrase: kpp, enablePassword: ep } = own.kind === 'ok'
+            ? own
+            : { username: '', password: '', privateKeyPassphrase: '', enablePassword: '' };
 
         setUsername(u);
         setPassword(p);
         setEnablePassword(ep);
+        setCredentialId(e.credentialId ?? '');
         setIsJumpbox(!!e.isJumpbox);
         setJumpboxId(e.jumpboxId ?? '');
         setPrivateKeyPath(e.privateKeyPath ?? '');
@@ -648,6 +652,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             username: u,
             password: p,
             enablePassword: ep,
+            credentialId: e.credentialId ?? '',
             isJumpbox: !!e.isJumpbox,
             jumpboxId: e.jumpboxId ?? '',
             privateKeyPath: e.privateKeyPath ?? '',
@@ -732,66 +737,23 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             return;
         }
 
-        let u = e.username ?? '';
-        let p = e.password ?? '';
-        let kpp = e.privateKeyPassphrase ?? '';
+        if (e.protocol === 'gcloud-iap') return;
 
-        const cached = getCachedCredential(node.id);
-        const needsDecryption: (string | undefined)[] = [undefined, undefined, undefined];
-        if (isEncrypted(u)) {
-            if (cached?.username !== undefined) u = cached.username;
-            else needsDecryption[0] = u;
+        const creds = await resolveHostCredentials(node.id, e);
+        if (creds.kind !== 'ok') {
+            setConnectError(t(creds.kind === 'missingSet'
+                ? 'sessionDialog.credentialSetMissing'
+                : 'sessionDialog.credentialSetUnreadable'));
+            return;
         }
-        if (isEncrypted(p)) {
-            if (cached?.password !== undefined) p = cached.password;
-            else needsDecryption[1] = p;
-        }
-        if (isEncrypted(kpp)) {
-            if (cached?.privateKeyPassphrase !== undefined) kpp = cached.privateKeyPassphrase;
-            else needsDecryption[2] = kpp;
-        }
-        if (needsDecryption.some(val => val !== undefined)) {
-            const [decU, decP, decKpp] = await decryptBatch(needsDecryption);
-            if (decU !== undefined) u = decU;
-            if (decP !== undefined) p = decP;
-            if (decKpp !== undefined) kpp = decKpp;
-        }
-
-        const sshKeepAlive = settings.sshKeepAliveEnabled ? settings.sshKeepAliveInterval : 0;
-        const telnetKeepAlive = settings.telnetKeepAliveEnabled ? settings.telnetKeepAliveInterval : 0;
-        const sshConnectTimeout = settings.sshConnectTimeoutSecs;
-        const telnetConnectTimeout = settings.telnetConnectTimeoutSecs;
-
-        let payload: ConnectSubmitPayload;
-        if (e.protocol === 'ssh') {
-            const config: SshConnectionConfig = {
-                host: e.host,
-                port: e.port,
-                username: u,
-                password: p || undefined,
-                privateKeyPath: e.privateKeyPath || undefined,
-                privateKeyPassphrase: kpp || undefined,
-                encoding: globalEncoding,
-                keepaliveIntervalSecs: sshKeepAlive,
-                connectTimeoutSecs: sshConnectTimeout,
-                fixedTerminalSize: e.fixedTerminalSize,
-            };
-            payload = { displayName: node.name, protocol: 'ssh', config, hostNodeId: node.id };
-        } else {
-            const config: TelnetConnectionConfig = {
-                host: e.host,
-                port: e.port,
-                username: u || undefined,
-                password: p || undefined,
-                encoding: globalEncoding,
-                keepaliveIntervalSecs: telnetKeepAlive,
-                connectTimeoutSecs: telnetConnectTimeout,
-                fixedTerminalSize: e.fixedTerminalSize,
-            };
-            payload = { displayName: node.name, protocol: 'telnet', config, hostNodeId: node.id };
-        }
+        const payload: ConnectSubmitPayload = {
+            displayName: node.name,
+            protocol: e.protocol,
+            config: buildNetworkConfig(e, creds),
+            hostNodeId: node.id,
+        };
         dispatchConnect(payload, false);
-    }, [dispatchConnect, settings.sshKeepAliveEnabled, settings.sshKeepAliveInterval, settings.telnetKeepAliveEnabled, settings.telnetKeepAliveInterval, settings.sshConnectTimeoutSecs, settings.telnetConnectTimeoutSecs]);
+    }, [dispatchConnect, t]);
 
     // --- "Open All": connect every host beneath a folder (recursively) ---
     // Reuses the single-host path per host. Sequential `await` keeps any DPAPI
@@ -812,6 +774,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         originalState.username !== username ||
         originalState.password !== password ||
         originalState.enablePassword !== enablePassword ||
+        originalState.credentialId !== credentialId ||
         originalState.isJumpbox !== isJumpbox ||
         originalState.jumpboxId !== jumpboxId ||
         originalState.privateKeyPath !== privateKeyPath ||
@@ -827,6 +790,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         host.trim() ||
         username.trim() ||
         password ||
+        credentialId ||
         jumpboxId ||
         isJumpbox ||
         privateKeyPath.trim() ||
@@ -839,7 +803,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
 
     const captureDraft = (): NewConnectionDraft => ({
         displayName, host, port, username, password, protocol: formProtocol,
-        isJumpbox, jumpboxId, privateKeyPath, privateKeyPassphrase,
+        credentialId, isJumpbox, jumpboxId, privateKeyPath, privateKeyPassphrase,
         encoding, fixedTerminalSize,
     });
 
@@ -854,6 +818,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         // A New Connection has no saved host to hold one.
         setEnablePassword('');
         setProtocol(draft.protocol);
+        setCredentialId(draft.credentialId);
         setIsJumpbox(draft.isJumpbox);
         setJumpboxId(draft.jumpboxId);
         setPrivateKeyPath(draft.privateKeyPath);
@@ -981,6 +946,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             username: finalU,
             password: finalP,
             enablePassword: finalEp,
+            credentialId,
             isJumpbox,
             jumpboxId,
             privateKeyPath,
@@ -989,13 +955,17 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         });
 
         const isSsh = protocol === 'ssh';
+        // With a credential set chosen the host keeps no login of its own
+        // (ADR-027): no stale secret is left behind on the entry.
+        const useSet = credentialId !== '';
         const entry: HostEntry = {
             protocol: protocol as 'ssh' | 'telnet',
             host,
             port: parseInt(port),
-            username: (isSsh || protocol === 'telnet') ? finalU : undefined,
-            password: (isSsh || protocol === 'telnet') ? finalP : undefined,
-            enablePassword: finalEp || undefined,
+            username: useSet ? undefined : (isSsh || protocol === 'telnet') ? finalU : undefined,
+            password: useSet ? undefined : (isSsh || protocol === 'telnet') ? finalP : undefined,
+            enablePassword: useSet ? undefined : finalEp || undefined,
+            credentialId: credentialId || undefined,
             isJumpbox: isSsh ? (isJumpbox || undefined) : undefined,
             jumpboxId: jumpboxId || undefined,
             privateKeyPath: isSsh ? (privateKeyPath || undefined) : undefined,
@@ -1027,7 +997,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                 if (!Number.isInteger(p) || p < 1 || p > 65535) {
                     return t('sessionDialog.validation.portRange');
                 }
-                if (protocol === 'ssh' && !username.trim()) {
+                if (protocol === 'ssh' && !credentialId && !username.trim()) {
                     return t('sessionDialog.validation.usernameRequiredSsh');
                 }
                 if (/[\r\n\0]/.test(username)) {
@@ -1085,19 +1055,41 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             }
         }
 
+        // The login actually sent. From the credential set when one is chosen
+        // (ADR-027); the own fields above are then only kept for the form.
+        let connectU = finalU;
+        let connectP = finalP;
+        if (credentialId && protocol !== 'serial') {
+            const r = await resolveCredentialSet(credentialId);
+            if (r.kind !== 'ok') {
+                setConnectError(t(r.kind === 'missing'
+                    ? 'sessionDialog.credentialSetMissing'
+                    : 'sessionDialog.credentialSetUnreadable'));
+                return;
+            }
+            connectU = r.username;
+            connectP = r.password;
+            if (protocol === 'ssh' && !connectU.trim()) {
+                setConnectError(t('sessionDialog.validation.usernameRequiredSsh'));
+                return;
+            }
+        }
+
         // Persist credential changes back to the selected tree node. This rebuilds
         // the entry from scratch (does NOT spread the old one), so every field the
         // user can set — including fixedTerminalSize — must be included or it is
         // silently dropped on connect.
         if (selectedHostId && (protocol === 'ssh' || protocol === 'telnet')) {
             const isSsh = protocol === 'ssh';
+            const useSet = credentialId !== '';
             const entry: HostEntry = {
                 protocol: protocol as 'ssh' | 'telnet',
                 host,
                 port: parseInt(port),
-                username: finalU,
-                password: finalP,
-                enablePassword: finalEp || undefined,
+                username: useSet ? undefined : finalU,
+                password: useSet ? undefined : finalP,
+                enablePassword: useSet ? undefined : finalEp || undefined,
+                credentialId: credentialId || undefined,
                 isJumpbox: isSsh ? (isJumpbox || undefined) : undefined,
                 jumpboxId: jumpboxId || undefined,
                 privateKeyPath: isSsh ? (privateKeyPath || undefined) : undefined,
@@ -1124,7 +1116,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             switch (protocol) {
                 case 'ssh':
                 case 'telnet': {
-                    const u = finalU.trim();
+                    const u = connectU.trim();
                     return `${protocol.toUpperCase()} ${u ? u + '@' : ''}${host.trim()}:${port}`;
                 }
                 case 'serial':
@@ -1144,8 +1136,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                 const config: SshConnectionConfig = {
                     host: host.trim(),
                     port: parseInt(port),
-                    username: finalU.trim(),
-                    password: finalP || undefined,
+                    username: connectU.trim(),
+                    password: connectP || undefined,
                     privateKeyPath: privateKeyPath || undefined,
                     privateKeyPassphrase: finalKpp || undefined,
                     encoding,
@@ -1163,8 +1155,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                 const config: TelnetConnectionConfig = {
                     host: host.trim(),
                     port: parseInt(port),
-                    username: finalU.trim() || undefined,
-                    password: finalP || undefined,
+                    username: connectU.trim() || undefined,
+                    password: connectP || undefined,
                     encoding,
                     keepaliveIntervalSecs: telnetKeepAlive,
                     connectTimeoutSecs: telnetConnectTimeout,
@@ -1211,6 +1203,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
      * which is always an absolute path.
      */
     const GENERATE_KEY_OPTION = '__generate__';
+    /** Sentinel for the credential picker's "Manage…" entry; never a set id (UUIDs). */
+    const MANAGE_CREDENTIALS_OPTION = '__manage__';
 
     const handlePickKey = (value: string) => {
         if (value === '') return;
@@ -1224,7 +1218,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     const canSubmit = (() => {
         switch (protocol) {
             case 'ssh':
-                return host.trim().length > 0 && parseInt(port) > 0 && parseInt(port) <= 65535 && username.trim().length > 0;
+                return host.trim().length > 0 && parseInt(port) > 0 && parseInt(port) <= 65535
+                    && (credentialId !== '' || username.trim().length > 0);
             case 'telnet':
                 return host.trim().length > 0 && parseInt(port) > 0 && parseInt(port) <= 65535;
             case 'serial':
@@ -1317,17 +1312,46 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                             </div>
                         </div>
                         <div className="form-group">
-                            <label>{t('sessionDialog.usernameLabel')}</label>
-                            <input
-                                type="text"
-                                value={isDecrypting ? t('sessionDialog.decrypting') : username}
-                                onChange={e => setUsername(e.target.value)}
-                                className={isDecrypting ? 'decrypting-placeholder' : ''}
-                                disabled={isDecrypting}
-                                autoComplete="off"
-                                required={protocol === 'ssh'}
-                            />
+                            <label>{t('sessionDialog.credentialLabel')}</label>
+                            <select
+                                value={credentialId}
+                                onChange={e => {
+                                    if (e.target.value === MANAGE_CREDENTIALS_OPTION) {
+                                        onManageCredentials?.();
+                                        return;
+                                    }
+                                    setCredentialId(e.target.value);
+                                }}
+                            >
+                                <option value="">{t('sessionDialog.credentialOwn')}</option>
+                                {credentialSets.map(s => (
+                                    <option key={s.id} value={s.id}>{s.name}</option>
+                                ))}
+                                {credentialSetMissing && (
+                                    <option value={credentialId}>{t('sessionDialog.credentialSetMissingOption')}</option>
+                                )}
+                                {onManageCredentials && (
+                                    <option value={MANAGE_CREDENTIALS_OPTION}>{t('sessionDialog.credentialManage')}</option>
+                                )}
+                            </select>
                         </div>
+                        <div className="form-group">
+                            <label>{t('sessionDialog.usernameLabel')}</label>
+                            {credentialId ? (
+                                <input type="text" value={credentialSetUsername} disabled readOnly />
+                            ) : (
+                                <input
+                                    type="text"
+                                    value={isDecrypting ? t('sessionDialog.decrypting') : username}
+                                    onChange={e => setUsername(e.target.value)}
+                                    className={isDecrypting ? 'decrypting-placeholder' : ''}
+                                    disabled={isDecrypting}
+                                    autoComplete="off"
+                                    required={protocol === 'ssh'}
+                                />
+                            )}
+                        </div>
+                        {!credentialId && (
                         <div className="form-group">
                             <label>{t('sessionDialog.passwordLabel')}</label>
                             <input
@@ -1339,9 +1363,11 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                 autoComplete="new-password"
                             />
                         </div>
+                        )}
                         {/* Only a saved host can hold one: the terminal reads it
-                            back from the host entry, never from the connection. */}
-                        {selectedHostId !== null && originalState !== null && (
+                            back from the host entry, never from the connection.
+                            A host on a credential set takes the set's. */}
+                        {selectedHostId !== null && originalState !== null && !credentialId && (
                             <div className="form-group">
                                 <label>{t('sessionDialog.enablePasswordLabel')}</label>
                                 <input

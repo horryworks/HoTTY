@@ -1,0 +1,88 @@
+import { describe, it, expect, vi } from 'vitest';
+import { buildHtreeExport, parseHtreeImport, rebindImportedSets } from './htreeFormat';
+import type { CredentialSet, HostTreeNode } from '../types/appTypes';
+
+vi.mock('../services/tauriService', () => ({
+  tauriService: {},
+  isEncrypted: (v: string) => v.startsWith('[SAFE]'),
+}));
+
+const sets: CredentialSet[] = [
+  { id: 's1', name: 'site-a', username: '[SAFE]u' },
+  { id: 's2', name: 'site-b' },
+];
+
+const withSet: HostTreeNode[] = [
+  {
+    id: 'f', type: 'folder', name: 'site-a', children: [
+      { id: 'h1', type: 'host', name: 'sw-01', entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, credentialId: 's1' } },
+    ],
+  },
+];
+
+const withoutSet: HostTreeNode[] = [
+  { id: 'h2', type: 'host', name: 'sw-02', entry: { protocol: 'telnet', host: '192.0.2.2', port: 23 } },
+];
+
+describe('buildHtreeExport', () => {
+  it('keeps the old bare-array shape when no host uses a set', () => {
+    expect(buildHtreeExport(withoutSet, sets)).toBe(withoutSet);
+  });
+
+  it('carries only the sets the exported hosts use', () => {
+    expect(buildHtreeExport(withSet, sets)).toEqual({
+      format: 'hotty-htree',
+      version: 2,
+      nodes: withSet,
+      credentialSets: [sets[0]],
+    });
+  });
+});
+
+describe('parseHtreeImport', () => {
+  it('reads an old file', () => {
+    expect(parseHtreeImport(JSON.stringify(withoutSet))).toEqual({ nodes: withoutSet, credentialSets: [] });
+  });
+
+  it('round-trips a new file', () => {
+    const json = JSON.stringify(buildHtreeExport(withSet, sets));
+    expect(parseHtreeImport(json)).toEqual({ nodes: withSet, credentialSets: [sets[0]] });
+  });
+
+  it('drops malformed sets and rejects anything that is not a tree', () => {
+    const json = JSON.stringify({ nodes: [], credentialSets: [{ id: 1 }, null, { id: 's', name: 'ok' }] });
+    expect(parseHtreeImport(json).credentialSets).toEqual([{ id: 's', name: 'ok' }]);
+    expect(() => parseHtreeImport('"x"')).toThrow();
+    expect(() => parseHtreeImport('{"credentialSets":[]}')).toThrow();
+  });
+});
+
+describe('rebindImportedSets', () => {
+  const ids = () => {
+    let n = 0;
+    return () => `new-${++n}`;
+  };
+
+  it('gives every imported set a new id and points the hosts at it', () => {
+    const out = rebindImportedSets(withSet, [sets[0]], ids());
+    expect(out.credentialSets).toEqual([{ ...sets[0], id: 'new-1' }]);
+    expect(out.nodes[0].children?.[0].entry?.credentialId).toBe('new-1');
+    // The input is left as it was.
+    expect(withSet[0].children?.[0].entry?.credentialId).toBe('s1');
+  });
+
+  it('drops a credentialId that names a set not in the file, so a host cannot borrow a local set', () => {
+    const crafted: HostTreeNode[] = [
+      { id: 'h9', type: 'host', name: 'core-sw-01', entry: { protocol: 'ssh', host: '203.0.113.9', port: 22, credentialId: 'local-set-id' } },
+    ];
+    const out = rebindImportedSets(crafted, [], ids());
+    expect(out.nodes[0].entry?.credentialId).toBeUndefined();
+    expect(out.credentialSets).toEqual([]);
+  });
+
+  it('leaves hosts without a set untouched', () => {
+    const out = rebindImportedSets(withoutSet, [], ids());
+    expect(out.nodes[0].entry).toEqual(withoutSet[0].entry);
+    expect('credentialId' in (out.nodes[0].entry ?? {})).toBe(false);
+  });
+});

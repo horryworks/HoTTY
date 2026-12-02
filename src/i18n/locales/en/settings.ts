@@ -6,9 +6,11 @@ export const settings = {
     appearance: 'Appearance',
     protocols: 'Protocols',
     sshKeys: 'SSH Keys',
+    credentials: 'Credentials',
     features: 'Features',
     netbox: 'NetBox',
     ai: 'AI',
+    mcp: 'MCP',
     versions: 'Versions',
     about: 'About',
   },
@@ -128,6 +130,24 @@ export const settings = {
       'Prefer diffie-hellman-group-exchange-sha256, diffie-hellman-group14-sha256, ' +
       'or curve25519-sha256 whenever the remote device supports them.\n\n' +
       'Enable diffie-hellman-group-exchange-sha1 anyway?',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: 'Credential sets',
+    add: 'Add',
+    empty: 'No credential sets yet.',
+    enableBadge: 'enable',
+    usedBy_one: '{{count}} host',
+    usedBy_other: '{{count}} hosts',
+    addTitle: 'Add credential set',
+    editTitle: 'Edit credential set',
+    nameLabel: 'Name',
+    nameTaken: 'A set with this name already exists.',
+    decryptFailed: 'This set could not be decrypted. Re-enter its values.',
+    deleteTitle: 'Delete credential set',
+    deleteInUse_one: 'Delete "{{name}}"? {{count}} host uses it and will have no saved login afterwards.',
+    deleteInUse_other: 'Delete "{{name}}"? {{count}} hosts use it and will have no saved login afterwards.',
+    deleteUnused: 'Delete "{{name}}"?',
   },
   sshKeys: {
     generateSection: 'Generate a new key',
@@ -662,5 +682,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: 'Background for inactive/unfocused terminals',
     terminalPaneBackground: 'Pane Background',
     terminalPaneBackgroundDesc: 'Color of the space surrounding the terminal',
+  },
+  mcp: {
+    section: "AI apps (MCP)",
+    enabled: "Allow control from AI apps",
+    enabledHelp: "Claude Desktop and other MCP apps can read your tabs, saved hosts and logs. Every command, key, connect and close asks you here first.",
+    client: "App",
+    copyConfig: "Copy setting",
+    copied: "Copied",
   },
 } as const;

@@ -1,0 +1,68 @@
+/* Body of the MCP approval dialog. The shell and buttons come from <Dialog>
+   and ConfirmModal.css. */
+
+.mcp-approval-target {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--font-size-base);
+    color: var(--text-primary);
+    margin-bottom: 8px;
+}
+
+.mcp-approval-pane {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: calc(var(--font-size-base) - 3px);
+}
+
+.mcp-approval-detail {
+    margin: 0 0 8px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    font-size: var(--font-size-base);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.mcp-approval-verdict {
+    font-size: calc(var(--font-size-base) - 2px);
+    margin-bottom: 8px;
+}
+
+.mcp-approval-verdict.safe {
+    color: var(--success-color);
+}
+
+.mcp-approval-verdict.unsure {
+    color: var(--color-warning);
+}
+
+.mcp-approval-screen {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: calc(var(--font-size-base) - 2px);
+    color: var(--text-secondary);
+}
+
+.mcp-approval-screen code {
+    font-family: var(--font-family);
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.mcp-approval-label {
+    flex-shrink: 0;
+}

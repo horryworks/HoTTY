@@ -6,9 +6,11 @@ export const settings = {
     appearance: '外觀',
     protocols: '通訊協定',
     sshKeys: 'SSH 金鑰',
+    credentials: '認證資訊',
     features: '功能',
     netbox: 'NetBox',
     ai: 'AI',
+    mcp: 'MCP',
     versions: '版本',
     about: '關於',
   },
@@ -127,6 +129,24 @@ export const settings = {
       '只要遠端裝置支援，請優先使用 diffie-hellman-group-exchange-sha256、' +
       'diffie-hellman-group14-sha256 或 curve25519-sha256。\n\n' +
       '仍要啟用 diffie-hellman-group-exchange-sha1 嗎？',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: '認證資訊組',
+    add: '新增',
+    empty: '尚無認證資訊組。',
+    enableBadge: '特權',
+    usedBy_one: '{{count}} 台',
+    usedBy_other: '{{count}} 台',
+    addTitle: '新增認證資訊組',
+    editTitle: '編輯認證資訊組',
+    nameLabel: '名稱',
+    nameTaken: '已有同名的認證資訊組。',
+    decryptFailed: '無法解密此認證資訊組。請重新輸入。',
+    deleteTitle: '刪除認證資訊組',
+    deleteInUse_one: '刪除「{{name}}」？有 {{count}} 台主機正在使用，刪除後這些主機將沒有已儲存的登入資訊。',
+    deleteInUse_other: '刪除「{{name}}」？有 {{count}} 台主機正在使用，刪除後這些主機將沒有已儲存的登入資訊。',
+    deleteUnused: '刪除「{{name}}」？',
   },
   sshKeys: {
     generateSection: '產生新金鑰',
@@ -657,5 +677,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: '非使用中／未聚焦終端機的背景',
     terminalPaneBackground: '窗格背景',
     terminalPaneBackgroundDesc: '終端機周圍空間的色彩',
+  },
+  mcp: {
+    section: "AI 應用程式（MCP）",
+    enabled: "允許 AI 應用程式控制",
+    enabledHelp: "Claude Desktop 等 MCP 應用程式將能讀取你的分頁、已儲存的主機和記錄。每個命令、按鍵、連線和關閉都會先在這裡詢問你。",
+    client: "應用程式",
+    copyConfig: "複製設定",
+    copied: "已複製",
   },
 };

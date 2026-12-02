@@ -46,6 +46,8 @@ export const chrome = {
     disableLineWrap: 'Отключить перенос строк',
     enableLineWrap: 'Включить перенос строк',
     newWindow: 'Новое окно',
+    mcpConnected_one: "ИИ-приложение подключено (MCP)",
+    mcpConnected_other: "Подключено ИИ-приложений: {{count}} (MCP)",
     help: 'Справка / документация',
     settings: 'Настройки',
   },

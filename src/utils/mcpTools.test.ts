@@ -1,0 +1,282 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import type { Terminal } from '@xterm/xterm';
+import {
+  McpToolRunner,
+  McpRefusal,
+  capText,
+  MAX_TEXT_CHARS,
+  SETTLE_MAX_MS,
+  type McpApi,
+  type McpTab,
+} from './mcpTools';
+import type { HostTreeNode, McpRequest } from '../types/appTypes';
+import type { AnyConfig } from '../hooks/useSessionManager';
+
+/** A buffer stand-in: rows of text, a cursor on the last row, markers by row. */
+function fakeTerm(rows: string[], screenRows = 5) {
+  const state = { rows: [...rows] };
+  const marks: { line: number; isDisposed: boolean; dispose: () => void }[] = [];
+  const term = {
+    rows: screenRows,
+    get buffer() {
+      const len = state.rows.length;
+      const baseY = Math.max(0, len - screenRows);
+      return {
+        active: {
+          length: len,
+          baseY,
+          cursorY: len - 1 - baseY,
+          cursorX: 0,
+          getLine: (y: number) =>
+            y < len ? { isWrapped: false, translateToString: () => state.rows[y] } : undefined,
+        },
+      };
+    },
+    registerMarker: () => {
+      const m = { line: state.rows.length - 1, isDisposed: false, dispose: () => { m.isDisposed = true; } };
+      marks.push(m);
+      return m;
+    },
+  };
+  return { term: term as unknown as Terminal, push: (...l: string[]) => state.rows.push(...l) };
+}
+
+const TAB: McpTab = { sessionId: 's1', name: 'core-sw', pane: 1, protocol: 'ssh', host: '192.0.2.10', status: 'connected' };
+
+const HOSTS: HostTreeNode[] = [
+  {
+    id: 'f1',
+    type: 'folder',
+    name: 'site-a',
+    children: [
+      {
+        id: 'h1',
+        type: 'host',
+        name: 'sw-01',
+        entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, username: 'alice', password: 'hunter2' },
+      },
+      { id: 'h2', type: 'host', name: 'vm-01', entry: { protocol: 'gcloud-iap', host: 'vm-01', port: 22 } },
+    ],
+  },
+];
+
+function setup(rows: string[] = ['$ show run', 'hostname sw-01', 'password 0 hunter2', 'sw-01#']) {
+  const t = fakeTerm(rows);
+  const api: McpApi = {
+    listTabs: () => [TAB],
+    terminal: (id) => (id === 's1' ? t.term : undefined),
+    hostTree: () => HOSTS,
+    logging: () => ({ enabled: true, path: 'C:/logs' }),
+    classifierLists: () => ({ whitelist: ['show'], blacklist: ['reload'] }),
+    listLogFiles: vi.fn(async () => ({
+      files: [
+        { name: 'old.txt', path: 'C:/logs/old.txt', mtime: 1, size: 10 },
+        { name: 'new.txt', path: 'C:/logs/new.txt', mtime: 2, size: 20 },
+      ],
+    })),
+    readLogFile: vi.fn(async () => ({ content: 'a\nb\nsecret: abc\nd' })),
+    focusTab: vi.fn(),
+    sendInput: vi.fn(async () => {}),
+    closeTab: vi.fn(async () => {}),
+    hostConfig: vi.fn(async (n: HostTreeNode) =>
+      n.entry?.protocol === 'ssh' ? { protocol: 'ssh' as const, config: { host: n.entry.host, port: 22, username: 'alice' } as AnyConfig } : null,
+    ),
+    openTab: vi.fn(() => 'new-id'),
+    approve: vi.fn(async () => true),
+  };
+  return { api, runner: new McpToolRunner(api), push: t.push };
+}
+
+/** Run a send_command under fake timers, letting its wait for output run out. */
+async function settled<T>(p: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(SETTLE_MAX_MS + 1000);
+  return p;
+}
+
+const call = (tool: McpRequest['tool'], args: Record<string, unknown> = {}): McpRequest => ({ requestId: 1, tool, args });
+
+describe('McpToolRunner — reading', () => {
+  it('lists tabs with the shared logging state', async () => {
+    const { runner } = setup();
+    const r = (await runner.run(call('list_sessions'))) as { sessions: unknown[]; loggingEnabled: boolean };
+    expect(r.sessions).toEqual([
+      { session_id: 's1', name: 'core-sw', pane: 1, protocol: 'ssh', host: '192.0.2.10', status: 'connected' },
+    ]);
+    expect(r.loggingEnabled).toBe(true);
+  });
+
+  it('reads the screen with secrets redacted', async () => {
+    const { runner } = setup();
+    const text = (await runner.run(call('read_screen', { session_id: 's1', lines: 3 }))) as string;
+    expect(text.split('\n')).toHaveLength(3);
+    expect(text).toContain('sw-01#');
+    expect(text).not.toContain('hunter2');
+  });
+
+  it('read_new_output returns only what arrived since the last read', async () => {
+    const { runner, push } = setup();
+    const first = (await runner.run(call('read_new_output', { session_id: 's1' }))) as string;
+    expect(first).toContain('first read');
+    push('show clock', '12:00:00', 'sw-01#');
+    const next = (await runner.run(call('read_new_output', { session_id: 's1' }))) as string;
+    expect(next).toContain('12:00:00');
+    expect(next).not.toContain('hostname');
+  });
+
+  it('refuses an unknown tab', async () => {
+    const { runner } = setup();
+    await expect(runner.run(call('read_screen', { session_id: 'nope' }))).rejects.toBeInstanceOf(McpRefusal);
+  });
+
+  it('lists hosts with their folder and without credentials', async () => {
+    const { runner } = setup();
+    const r = await runner.run(call('list_hosts', { query: 'sw' }));
+    expect(r).toEqual({
+      hosts: [{ host_id: 'h1', name: 'sw-01', folder: 'site-a', protocol: 'ssh', host: '192.0.2.1', port: 22 }],
+    });
+    expect(JSON.stringify(r)).not.toContain('hunter2');
+    expect(JSON.stringify(r)).not.toContain('alice');
+  });
+
+  it('lists logs newest first and reads the tail redacted', async () => {
+    const { runner } = setup();
+    const r = (await runner.run(call('list_logs'))) as { files: { name: string }[] };
+    expect(r.files.map((f) => f.name)).toEqual(['new.txt', 'old.txt']);
+    const text = (await runner.run(call('read_log', { path: 'C:/logs/new.txt', tail_lines: 2 }))) as string;
+    expect(text.split('\n')).toHaveLength(2);
+    expect(text).not.toContain('abc');
+  });
+
+  it('refuses a log path that list_logs would not return', async () => {
+    const { runner, api } = setup();
+    await expect(runner.run(call('read_log', { path: 'C:/other/approved/notes.txt' }))).rejects.toThrow('list_logs');
+    await expect(runner.run(call('read_log', { path: 'C:/logs/../secret.txt' }))).rejects.toThrow('list_logs');
+    expect(api.readLogFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('McpToolRunner — writing', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sends a command only after approval, with the classifier verdict shown', async () => {
+    vi.useFakeTimers();
+    const { runner, api } = setup();
+    await settled(runner.run(call('send_command', { session_id: 's1', command: 'show version' })));
+    expect(api.approve).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'command', target: 'core-sw', pane: 1, detail: 'show version', lastLine: 'sw-01#' }),
+    );
+    expect(api.sendInput).toHaveBeenCalledWith('s1', 'show version\r');
+  });
+
+  it('passes the name of the calling app on to the approval dialog', async () => {
+    vi.useFakeTimers();
+    const { runner, api } = setup();
+    await settled(runner.run({ ...call('send_command', { session_id: 's1', command: 'show clock' }), client: 'Cursor 1.2' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'command', client: 'Cursor 1.2' }));
+  });
+
+  it('returns the output once the tab goes quiet', async () => {
+    vi.useFakeTimers();
+    const { runner, api, push } = setup();
+    vi.mocked(api.sendInput).mockImplementation(async () => {
+      setTimeout(() => push('show clock'), 300);
+      setTimeout(() => push('12:00:00 JST Mon Dec 1 2026', 'sw-01#'), 700);
+    });
+    const p = runner.run(call('send_command', { session_id: 's1', command: 'show clock' }));
+    await vi.advanceTimersByTimeAsync(2500);
+    const out = (await p) as string;
+    expect(out).toContain('12:00:00 JST');
+    expect(out.trim().endsWith('sw-01#')).toBe(true);
+    expect(out).not.toContain('still running');
+    // The read position moved past it: nothing new to read now.
+    const again = (await runner.run(call('read_new_output', { session_id: 's1' }))) as string;
+    expect(again).not.toContain('12:00:00');
+  });
+
+  it('says so when the output does not settle in time', async () => {
+    vi.useFakeTimers();
+    const { runner, api, push } = setup();
+    vi.mocked(api.sendInput).mockImplementation(async () => {
+      let n = 0;
+      const tick = () => {
+        push(`reply ${n++}`);
+        setTimeout(tick, 200);
+      };
+      setTimeout(tick, 200);
+    });
+    const out = (await settled(runner.run(call('send_command', { session_id: 's1', command: 'ping 192.0.2.1' })))) as string;
+    expect(out).toContain('reply 0');
+    expect(out).toContain('still running');
+    vi.clearAllTimers();
+  });
+
+  it('sends nothing when the user refuses', async () => {
+    const { runner, api } = setup();
+    vi.mocked(api.approve).mockResolvedValueOnce(false);
+    await expect(runner.run(call('send_command', { session_id: 's1', command: 'reload' }))).rejects.toThrow('refused');
+    expect(api.sendInput).not.toHaveBeenCalled();
+  });
+
+  it('refuses a command with a line break even if it got past the backend', async () => {
+    const { runner, api } = setup();
+    await expect(runner.run(call('send_command', { session_id: 's1', command: 'show\nreload' }))).rejects.toThrow();
+    expect(api.approve).not.toHaveBeenCalled();
+    expect(api.sendInput).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+C goes without approval; Enter asks', async () => {
+    const { runner, api } = setup();
+    await runner.run(call('send_key', { session_id: 's1', key: 'ctrl_c' }));
+    expect(api.approve).not.toHaveBeenCalled();
+    expect(api.sendInput).toHaveBeenLastCalledWith('s1', '\x03');
+    await runner.run(call('send_key', { session_id: 's1', key: 'enter' }));
+    expect(api.approve).toHaveBeenCalledTimes(1);
+    expect(api.sendInput).toHaveBeenLastCalledWith('s1', '\r');
+  });
+
+  it('connect asks, then opens a visible tab from the saved host', async () => {
+    const { runner, api } = setup();
+    const r = await runner.run(call('connect', { host_id: 'h1' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'connect', target: 'sw-01' }));
+    expect(api.openTab).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'sw-01', protocol: 'ssh', hostNodeId: 'h1' }));
+    expect(r).toMatchObject({ session_id: 'new-id' });
+  });
+
+  it('connect refuses a host it cannot open (IAP)', async () => {
+    const { runner, api } = setup();
+    await expect(runner.run(call('connect', { host_id: 'h2' }))).rejects.toThrow('cannot be opened');
+    expect(api.openTab).not.toHaveBeenCalled();
+  });
+
+  it('connect is not attempted when refused', async () => {
+    const { runner, api } = setup();
+    vi.mocked(api.approve).mockResolvedValueOnce(false);
+    await expect(runner.run(call('connect', { host_id: 'h1' }))).rejects.toThrow('refused');
+    expect(api.hostConfig).not.toHaveBeenCalled();
+  });
+
+  it('disconnect asks and closes the tab', async () => {
+    const { runner, api } = setup();
+    await runner.run(call('disconnect', { session_id: 's1' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'disconnect' }));
+    expect(api.closeTab).toHaveBeenCalledWith('s1');
+  });
+
+  it('focus_tab needs no approval', async () => {
+    const { runner, api } = setup();
+    await runner.run(call('focus_tab', { session_id: 's1' }));
+    expect(api.focusTab).toHaveBeenCalledWith('s1');
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+});
+
+describe('capText', () => {
+  it('keeps the end of an over-long text', () => {
+    const long = 'x'.repeat(MAX_TEXT_CHARS) + 'END';
+    const out = capText(long);
+    expect(out.endsWith('END')).toBe(true);
+    expect(out.startsWith('[…3 earlier characters omitted]')).toBe(true);
+  });
+});

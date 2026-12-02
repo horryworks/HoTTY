@@ -226,6 +226,8 @@ interface SettingsState {
   /** Keep a popped-out AI Chat window above every other application. Shared
    *  across windows, so the choice sticks for the next one that opens. */
   aiWindowAlwaysOnTop: boolean;
+  /** Let MCP clients (Claude Desktop) read and, with approval, drive tabs (ADR-028). */
+  mcpEnabled: boolean;
   /**
    * Where the AI Chat window was last left, in PHYSICAL pixels (outer position
    * + inner size). `null` = never opened, so the backend places it beside the
@@ -347,6 +349,7 @@ const DEFAULTS: SettingsState = {
   aiWorkerIdleTimeoutMins: 10,
   aiLocalShellType: 'powershell',
   aiWindowAlwaysOnTop: false,
+  mcpEnabled: false,
   aiWindowBounds: null,
   dialogSizes: {},
 };
@@ -360,7 +363,7 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
     }),
     {
       name: 'hotty-settings',
-      version: 38,
+      version: 39,
       migrate: (persistedState, version) => {
         const state = (persistedState ?? {}) as Partial<SettingsState>;
         if (version < 2 && state.theme === undefined) {
@@ -605,6 +608,10 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
           state.classifierStrategyLocal ??= DEFAULTS.classifierStrategyLocal;
           state.aiLocalConsentHosts ??= [];
           state.localAiBaseUrl ??= '';
+        }
+        if (version < 39) {
+          // MCP bridge (ADR-028): off until the user turns it on.
+          state.mcpEnabled ??= DEFAULTS.mcpEnabled;
         }
         return state as SettingsState;
       },

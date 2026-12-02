@@ -15,6 +15,24 @@ export const dialogs = {
     // 呼び出し元がラベルを渡さない場合の既定の確認ボタンラベル。
     confirmLabel: '削除',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · このコマンドを実行しますか？",
+      key: "{{client}} · このキーを押しますか？",
+      connect: "{{client}} · このホストに接続しますか？",
+      disconnect: "{{client}} · このタブを閉じますか？",
+    },
+    allow: {
+      command: "実行",
+      key: "押す",
+      connect: "接続",
+      disconnect: "閉じる",
+    },
+    refuse: "拒否",
+    verdictSafe: "自動実行の判定：読み取りだけ",
+    verdictUnsure: "自動実行の判定：読み取りだけとは言えない",
+    screen: "画面：",
+  },
   paste: {
     header: '貼り付けの確認',
     newlineWarning: '⚠️ 警告: 改行文字が含まれています',

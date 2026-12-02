@@ -1,0 +1,14 @@
+/* What "Copy setting" puts on the clipboard, shown before it is copied. */
+.mcp-config-preview {
+  margin: 4px 0;
+  padding: 6px 8px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: calc(var(--font-size-base) - 2px);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}

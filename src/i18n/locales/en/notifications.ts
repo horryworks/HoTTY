@@ -47,6 +47,7 @@ export const notifications = {
     hostTreeEncrypt: 'Could not encrypt credentials — the host tree was not saved',
     credentialMigration: 'Credential migration failed',
     credentialPreload: 'Background credential decryption failed',
+    credentialSetEncrypt: 'Could not encrypt the credential set — it was not saved',
     sessionLoggingUpdate: 'Could not update session logging',
     sessionListener: 'Could not listen for session events',
     clipboardCopy: 'Could not copy the selection',

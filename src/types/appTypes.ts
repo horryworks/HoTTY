@@ -675,9 +675,28 @@ export interface HostEntry {
    *  DPAPI-encrypted like `password`. Never part of a connection config: it is
    *  only decrypted when the user sends it to a terminal on purpose. */
   enablePassword?: string;
+  /** Id of the saved credential set this host logs in with (ADR-027). When set,
+   *  `username`, `password` and `enablePassword` are not stored on the host —
+   *  they come from the set at the moment they are needed. SSH / Telnet only. */
+  credentialId?: string;
   /** Per-host "fixed terminal size" preference; `undefined` = follow the global
    *  default. Persisted so it survives across sessions and syncs across windows. */
   fixedTerminalSize?: boolean;
+}
+
+/**
+ * A named login that many hosts can share (ADR-027). Stored apart from the
+ * host tree; every secret field is DPAPI-encrypted at rest, exactly like the
+ * matching `HostEntry` fields. In memory a field is plaintext right after an
+ * edit in this window and ciphertext after a load or an edit in another window.
+ */
+export interface CredentialSet {
+  id: string;
+  /** What the user calls it. Plaintext: it is a label, not a secret. */
+  name: string;
+  username?: string;
+  password?: string;
+  enablePassword?: string;
 }
 
 /** What a NetBox-managed folder mirrors. `root` is the single container folder
@@ -1174,3 +1193,34 @@ export interface GenerateSshKeyRequest {
   algorithm: SshKeyAlgorithm;
   comment?: string;
 }
+
+// ---------------------------------------------------------------------------
+// MCP bridge (ADR-028)
+// ---------------------------------------------------------------------------
+
+/** Tools an MCP client may call; mirrors `services/mcp/protocol.rs`. */
+export type McpToolName =
+  | 'list_sessions'
+  | 'read_screen'
+  | 'read_new_output'
+  | 'list_hosts'
+  | 'list_logs'
+  | 'read_log'
+  | 'focus_tab'
+  | 'send_command'
+  | 'send_key'
+  | 'connect'
+  | 'disconnect';
+
+/** One call the backend asks this window to answer (event `mcp-request`). */
+export interface McpRequest {
+  requestId: number;
+  tool: McpToolName;
+  /** Already validated by the backend. */
+  args: Record<string, unknown>;
+  /** The calling app's own name (its MCP `clientInfo`), cleaned by the backend. A label only. */
+  client?: string | null;
+}
+
+/** MCP clients whose config format HoTTY can produce; mirrors `client_config.rs`. */
+export type McpClientKind = 'claudeDesktop' | 'claudeCode' | 'vscode' | 'cursor' | 'geminiCli' | 'codex';

@@ -1,5 +1,7 @@
 export const STORAGE_KEYS = {
   HOST_TREE: 'hotty_host_tree',
+  /** Saved credential sets (ADR-027), secrets DPAPI-encrypted. */
+  CREDENTIAL_SETS: 'hotty_credential_sets',
   GEMINI_CLIENT_ID: 'hotty_gemini_client_id',
   GEMINI_CLIENT_SECRET: 'hotty_gemini_client_secret',
   /** LEGACY (read-only). The AI answer language now lives in the settings store

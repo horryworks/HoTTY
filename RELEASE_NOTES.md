@@ -1,5 +1,26 @@
 # Release Notes
 
+## v2.1.6-beta1
+
+**AI apps such as Claude Desktop can now read and, with your approval, operate HoTTY's terminals over MCP, and hosts can share one saved login through credential sets.**
+
+### New Features
+
+- **Control from AI apps (MCP).** Turn on **Settings → MCP → Allow control from AI apps**, pick your app (Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI or Codex) and press **Copy setting** to get the snippet for its MCP settings. The app can then list your tabs, read their screens, new output and logs, and look up saved hosts. Off by default.
+  - **Every action that reaches a device asks first.** A command, a key (except Ctrl+C), a connect and a close each show an approval dialog in HoTTY, titled with the app's name. Nothing runs if you refuse, or if nobody answers within two minutes.
+  - **Passwords and keys are never available to the app.** A connect uses the host's saved login without showing it, and output read by the app has secrets masked, as for AI Chat.
+  - **A plug icon in the dock** shows while an app is connected.
+  - The connection is a local named pipe that only your own Windows account can open.
+- **Credential sets.** Keep a username, password and enable password once in **Settings → Credentials**, then pick the set in a host's **Credentials** field instead of typing them for every host. Change the set and every host that uses it logs in with the new values. `Ctrl+Shift+E` sends the set's enable password. Deleting a set warns how many hosts use it.
+- **Exported host trees carry their sets.** An `.htree` export includes the credential sets its hosts use, encrypted with the export password. A tree that uses no set is still written in the old format, so older HoTTY builds can read it.
+
+### Security
+
+- **The approval dialog cannot be double-clicked through.** When two requests arrive together, the second appears only after the first is answered, and its Allow button stays disabled for a moment, so the second click of a double-click never approves a request you have not read. Refuse is never delayed.
+- **An imported host can only use a set from the same file.** Imported credential sets always get new IDs, and a host that names a set not in the file loses that link. A crafted `.htree` therefore cannot point a host at your own saved login. Re-importing your own export adds copies of its sets.
+- **Dependency updates:** i18next 26.3.4, url 2.5.9, cookie 0.18.3, minimatch 11.0.8 (build tools only), russh 0.65.0 (clears the accepted RUSTSEC-2026-0495).
+- **Accepted, not exploitable in HoTTY:** RUSTSEC-2026-0620 (curve25519-dalek 5.0.0) affects only its AVX-512 backend, which HoTTY's build does not select. GHSA-ghv9-86vm-4v8m (cross-spawn 7.0.6) is in the build tools only and is not shipped. Both fixes are newer than the update waiting period and will be taken between releases.
+
 ## v2.1.5
 
 **A host can keep its enable password, and HoTTY types it into that host's terminal when you press Ctrl+Shift+E or the key button in the pane header.**

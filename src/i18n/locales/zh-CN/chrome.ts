@@ -46,6 +46,8 @@ export const chrome = {
     disableLineWrap: '禁用自动换行',
     enableLineWrap: '启用自动换行',
     newWindow: '新建窗口',
+    mcpConnected_one: "AI 应用已连接（MCP）",
+    mcpConnected_other: "已连接 {{count}} 个 AI 应用（MCP）",
     help: '帮助 / 文档',
     settings: '设置',
   },

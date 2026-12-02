@@ -216,6 +216,12 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               </p>
               <p className="help-text">
                 <Trans
+                  i18nKey="help.hostTree.credentialSets"
+                  components={[<strong key="0" />, <strong key="1" />, <strong key="2" />]}
+                />
+              </p>
+              <p className="help-text">
+                <Trans
                   i18nKey="help.hostTree.sshKeys"
                   components={[<strong key="0" />, <strong key="1" />, <code key="2" />, <code key="3" />, <code key="4" />]}
                 />
@@ -427,6 +433,11 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               <p className="help-text" style={{ marginBottom: '4px' }}><strong>{t('help.aiFeatures.localLlmHeading')}</strong></p>
               <p className="help-text">
                 {t('help.aiFeatures.localLlmBody')}
+              </p>
+
+              <p className="help-text" style={{ marginBottom: '4px' }}><strong>{t('help.aiFeatures.mcpHeading')}</strong></p>
+              <p className="help-text">
+                {t('help.aiFeatures.mcpBody')}
               </p>
 
               <p className="help-text" style={{ marginBottom: '4px' }}><strong>{t('help.aiFeatures.ownWindowHeading')}</strong></p>

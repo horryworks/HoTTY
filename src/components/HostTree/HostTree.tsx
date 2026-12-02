@@ -23,6 +23,8 @@ import { formatPrefix } from '../../utils/cidr';
 import type { PlacementMove } from '../../hooks/useHostManager';
 import { tauriService } from '../../services/tauriService';
 import { useSshKeys } from '../../hooks/useSshKeys';
+import { useCredentialSets, importCredentialSets } from '../../hooks/useCredentialSets';
+import { buildHtreeExport, parseHtreeImport, rebindImportedSets } from '../../utils/htreeFormat';
 import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal';
 import { suggestSshKeyName, uniqueSshKeyName } from '../../utils/sshKeyName';
 import './HostTree.css';
@@ -134,6 +136,9 @@ export const HostTree: React.FC<HostTreeProps> = ({
     const [formUsername, setFormUsername] = useState('');
     const [formPassword, setFormPassword] = useState('');
     const [formEnablePassword, setFormEnablePassword] = useState('');
+    /** Credential set the new host logs in with (ADR-027); '' = its own fields. */
+    const [formCredentialId, setFormCredentialId] = useState('');
+    const credentialSets = useCredentialSets();
     const [formIsJumpbox, setFormIsJumpbox] = useState(false);
     const [formFixedTerminalSize, setFormFixedTerminalSize] = useState<FixedSizeTri>('default');
     const [importFilePath, setImportFilePath] = useState<string | null>(null);
@@ -430,6 +435,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
         setFormUsername('');
         setFormPassword('');
         setFormEnablePassword('');
+        setFormCredentialId('');
         setFormIsJumpbox(false);
         setFormFixedTerminalSize('default');
         setFormPrivateKeyPath('');
@@ -480,7 +486,8 @@ export const HostTree: React.FC<HostTreeProps> = ({
         if (mode === 'export') {
             if (!formPassword) return;
             try {
-                const dataToExport = exportNode ? [exportNode] : tree;
+                // The credential sets the exported hosts use travel with them (ADR-027).
+                const dataToExport = buildHtreeExport(exportNode ? [exportNode] : tree, credentialSets);
                 const result = await tauriService.exportHtree(JSON.stringify(dataToExport), formPassword);
 
                 closeEditModal();
@@ -505,8 +512,14 @@ export const HostTree: React.FC<HostTreeProps> = ({
             if (!formPassword || !importFilePath) return;
             try {
                 const rawData = await tauriService.decryptImportFile(formPassword);
-                const data = JSON.parse(rawData) as HostTreeNode[];
+                // Fresh set ids, so an imported host can never be bound to a set that
+                // was already on this PC (and connect with its secrets).
+                const parsed = parseHtreeImport(rawData);
+                const { nodes: data, credentialSets: importedSets } = rebindImportedSets(parsed.nodes, parsed.credentialSets);
                 if (data && onImportData) {
+                    // Sets first, so the imported hosts never point at a set
+                    // that is not there yet.
+                    importCredentialSets(importedSets);
                     const pathParts = importFilePath.split(/[\\/]/);
                     const fileNameWithExt = pathParts[pathParts.length - 1];
                     const fileName = fileNameWithExt.replace(/\.[^/.]+$/, "");
@@ -544,13 +557,16 @@ export const HostTree: React.FC<HostTreeProps> = ({
                 // does not surface — iapTunnel — is preserved rather than
                 // silently dropped on save. The form fields then override only
                 // what they own.
+                const useSet = formCredentialId !== '';
                 const entry: HostEntry = {
                     ...existingNode.entry,
                     protocol: formProtocol,
                     host: formHost,
                     port,
-                    username: formUsername || undefined,
-                    password: formPassword || undefined,
+                    username: useSet ? undefined : formUsername || undefined,
+                    password: useSet ? undefined : formPassword || undefined,
+                    enablePassword: useSet ? undefined : existingNode.entry?.enablePassword,
+                    credentialId: formCredentialId || undefined,
                     isJumpbox: formProtocol === 'ssh' ? (formIsJumpbox || undefined) : undefined,
                     jumpboxId: formJumpboxId || undefined,
                     privateKeyPath: formProtocol === 'ssh' ? (formPrivateKeyPath || undefined) : undefined,
@@ -563,13 +579,16 @@ export const HostTree: React.FC<HostTreeProps> = ({
             if (mode === 'folder') {
                 onAddFolder(parentId, formName);
             } else {
+                // A host on a credential set stores no login of its own (ADR-027).
+                const useSet = formCredentialId !== '';
                 const entry: HostEntry = {
                     protocol: formProtocol,
                     host: formHost,
                     port,
-                    username: formUsername || undefined,
-                    password: formPassword || undefined,
-                    enablePassword: formEnablePassword || undefined,
+                    username: useSet ? undefined : formUsername || undefined,
+                    password: useSet ? undefined : formPassword || undefined,
+                    enablePassword: useSet ? undefined : formEnablePassword || undefined,
+                    credentialId: formCredentialId || undefined,
                     isJumpbox: formProtocol === 'ssh' ? (formIsJumpbox || undefined) : undefined,
                     jumpboxId: formJumpboxId || undefined,
                     privateKeyPath: formProtocol === 'ssh' ? (formPrivateKeyPath || undefined) : undefined,
@@ -1381,6 +1400,22 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                                 {t('hostTree.netbox.placement.unmatched')}
                                             </div>
                                         )}
+                                        {credentialSets.length > 0 && (
+                                            <div className="modal-form-group">
+                                                <label>{t('sessionDialog.credentialLabel')}</label>
+                                                <select
+                                                    value={formCredentialId}
+                                                    onChange={e => setFormCredentialId(e.target.value)}
+                                                    aria-label={t('sessionDialog.credentialLabel')}
+                                                >
+                                                    <option value="">{t('sessionDialog.credentialOwn')}</option>
+                                                    {credentialSets.map(cs => (
+                                                        <option key={cs.id} value={cs.id}>{cs.name}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+                                        {!formCredentialId && (<>
                                         <div className="modal-form-group">
                                             <label>{t('hostTree.modal.usernameLabel')}</label>
                                             <input
@@ -1411,6 +1446,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                                 autoComplete="new-password"
                                             />
                                         </div>
+                                        </>)}
                                         {jumpboxHosts.length > 0 && (
                                             <div className="modal-form-group">
                                                 <label>{t('sessionDialog.jumpboxLabel')}</label>

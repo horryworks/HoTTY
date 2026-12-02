@@ -6,9 +6,11 @@ export const settings = {
     appearance: 'Apariencia',
     protocols: 'Protocolos',
     sshKeys: 'Claves SSH',
+    credentials: 'Credenciales',
     features: 'Funciones',
     netbox: 'NetBox',
     ai: 'IA',
+    mcp: 'MCP',
     versions: 'Versiones',
     about: 'Acerca de',
   },
@@ -127,6 +129,24 @@ export const settings = {
       'Prefiera diffie-hellman-group-exchange-sha256, diffie-hellman-group14-sha256, ' +
       'o curve25519-sha256 siempre que el dispositivo remoto los admita.\n\n' +
       '¿Activar diffie-hellman-group-exchange-sha1 de todos modos?',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: 'Conjuntos de credenciales',
+    add: 'Añadir',
+    empty: 'Aún no hay conjuntos de credenciales.',
+    enableBadge: 'enable',
+    usedBy_one: '{{count}} host',
+    usedBy_other: '{{count}} hosts',
+    addTitle: 'Añadir conjunto de credenciales',
+    editTitle: 'Editar conjunto de credenciales',
+    nameLabel: 'Nombre',
+    nameTaken: 'Ya existe un conjunto con este nombre.',
+    decryptFailed: 'No se pudo descifrar este conjunto. Vuelva a introducir sus valores.',
+    deleteTitle: 'Eliminar conjunto de credenciales',
+    deleteInUse_one: '¿Eliminar "{{name}}"? Lo usa {{count}} host, que se quedará sin inicio de sesión guardado.',
+    deleteInUse_other: '¿Eliminar "{{name}}"? Lo usan {{count}} hosts, que se quedarán sin inicio de sesión guardado.',
+    deleteUnused: '¿Eliminar "{{name}}"?',
   },
   sshKeys: {
     generateSection: 'Generar una clave nueva',
@@ -663,5 +683,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: 'Fondo de los terminales inactivos/no enfocados',
     terminalPaneBackground: 'Fondo del panel',
     terminalPaneBackgroundDesc: 'Color del espacio que rodea el terminal',
+  },
+  mcp: {
+    section: "Apps de IA (MCP)",
+    enabled: "Permitir el control desde apps de IA",
+    enabledHelp: "Claude Desktop y otras apps MCP podrán leer sus pestañas, hosts guardados y registros. Cada comando, tecla, conexión o cierre se le pregunta aquí antes.",
+    client: "App",
+    copyConfig: "Copiar configuración",
+    copied: "Copiado",
   },
 };

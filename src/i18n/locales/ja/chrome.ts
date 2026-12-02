@@ -45,6 +45,8 @@ export const chrome = {
     disableLineWrap: '行の折り返しを無効化',
     enableLineWrap: '行の折り返しを有効化',
     newWindow: '新しいウィンドウ',
+    mcpConnected_one: "AI アプリが接続中（MCP）",
+    mcpConnected_other: "AI アプリ {{count}} 件が接続中（MCP）",
     help: 'ヘルプ / ドキュメント',
     settings: '設定',
   },

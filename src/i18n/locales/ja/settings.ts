@@ -6,9 +6,11 @@ export const settings = {
     appearance: '外観',
     protocols: 'プロトコル',
     sshKeys: 'SSH 鍵',
+    credentials: '認証情報',
     features: '機能',
     netbox: 'NetBox',
     ai: 'AI',
+    mcp: 'MCP',
     versions: 'バージョン',
     about: '情報',
   },
@@ -128,6 +130,24 @@ export const settings = {
       'リモート機器が対応している場合は、diffie-hellman-group-exchange-sha256、' +
       'diffie-hellman-group14-sha256、または curve25519-sha256 を優先してください。\n\n' +
       'それでも diffie-hellman-group-exchange-sha1 を有効にしますか？',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: '認証情報セット',
+    add: '追加',
+    empty: '認証情報セットはまだありません。',
+    enableBadge: '特権',
+    usedBy_one: '{{count}} 台',
+    usedBy_other: '{{count}} 台',
+    addTitle: '認証情報セットを追加',
+    editTitle: '認証情報セットを編集',
+    nameLabel: '名前',
+    nameTaken: '同じ名前のセットがすでにあります。',
+    decryptFailed: 'このセットを復号できませんでした。値を入れ直してください。',
+    deleteTitle: '認証情報セットを削除',
+    deleteInUse_one: '「{{name}}」を削除しますか？ {{count}} 台のホストが使っています。削除後、これらのホストには保存したログイン情報がなくなります。',
+    deleteInUse_other: '「{{name}}」を削除しますか？ {{count}} 台のホストが使っています。削除後、これらのホストには保存したログイン情報がなくなります。',
+    deleteUnused: '「{{name}}」を削除しますか？',
   },
   sshKeys: {
     generateSection: '鍵を新しく作る',
@@ -661,5 +681,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: '非アクティブ／非フォーカスのターミナルの背景',
     terminalPaneBackground: 'ペインの背景',
     terminalPaneBackgroundDesc: 'ターミナルを囲む空間の色',
+  },
+  mcp: {
+    section: "AI アプリ（MCP）",
+    enabled: "AI アプリからの操作を許可",
+    enabledHelp: "Claude Desktop などの MCP 対応アプリが、タブ・保存したホスト・ログを読めるようになります。コマンド・キー・接続・切断は、毎回ここで確認します。",
+    client: "アプリ",
+    copyConfig: "設定をコピー",
+    copied: "コピーしました",
   },
 };

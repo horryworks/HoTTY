@@ -15,6 +15,24 @@ export const dialogs = {
     // 呼叫端未傳入時的預設確認按鈕標籤。
     confirmLabel: '刪除',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · 執行此命令？",
+      key: "{{client}} · 按下此鍵？",
+      connect: "{{client}} · 連線到此主機？",
+      disconnect: "{{client}} · 關閉此分頁？",
+    },
+    allow: {
+      command: "執行",
+      key: "按下",
+      connect: "連線",
+      disconnect: "關閉",
+    },
+    refuse: "拒絕",
+    verdictSafe: "自動執行規則：唯讀",
+    verdictUnsure: "自動執行規則：無法確認唯讀",
+    screen: "畫面：",
+  },
   paste: {
     header: '貼上確認',
     newlineWarning: '⚠️ 警告：內容含有換行字元',

@@ -47,6 +47,7 @@ export const notifications = {
     hostTreeEncrypt: 'Не удалось зашифровать учётные данные — дерево хостов не сохранено',
     credentialMigration: 'Не удалось перенести учётные данные',
     credentialPreload: 'Не удалось расшифровать учётные данные в фоновом режиме',
+    credentialSetEncrypt: 'Не удалось зашифровать набор учётных данных — он не сохранён',
     sessionLoggingUpdate: 'Не удалось обновить журнал сеанса',
     sessionListener: 'Не удалось получить события сеанса',
     clipboardCopy: 'Не удалось скопировать выделенное',

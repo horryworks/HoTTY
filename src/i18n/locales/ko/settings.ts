@@ -6,9 +6,11 @@ export const settings = {
     appearance: '모양',
     protocols: '프로토콜',
     sshKeys: 'SSH 키',
+    credentials: '자격 증명',
     features: '기능',
     netbox: 'NetBox',
     ai: 'AI',
+    mcp: 'MCP',
     versions: '버전',
     about: '정보',
   },
@@ -127,6 +129,24 @@ export const settings = {
       '원격 장치가 지원하는 경우 diffie-hellman-group-exchange-sha256, diffie-hellman-group14-sha256, ' +
       '또는 curve25519-sha256을 사용하는 것이 좋습니다.\n\n' +
       '그래도 diffie-hellman-group-exchange-sha1을 사용하시겠습니까?',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: '자격 증명 세트',
+    add: '추가',
+    empty: '아직 자격 증명 세트가 없습니다.',
+    enableBadge: '특권',
+    usedBy_one: '{{count}}대',
+    usedBy_other: '{{count}}대',
+    addTitle: '자격 증명 세트 추가',
+    editTitle: '자격 증명 세트 편집',
+    nameLabel: '이름',
+    nameTaken: '같은 이름의 세트가 이미 있습니다.',
+    decryptFailed: '이 세트를 복호화하지 못했습니다. 값을 다시 입력하세요.',
+    deleteTitle: '자격 증명 세트 삭제',
+    deleteInUse_one: '"{{name}}"을(를) 삭제할까요? 호스트 {{count}}대가 사용 중이며, 삭제 후에는 저장된 로그인 정보가 없어집니다.',
+    deleteInUse_other: '"{{name}}"을(를) 삭제할까요? 호스트 {{count}}대가 사용 중이며, 삭제 후에는 저장된 로그인 정보가 없어집니다.',
+    deleteUnused: '"{{name}}"을(를) 삭제할까요?',
   },
   sshKeys: {
     generateSection: '새 키 만들기',
@@ -659,5 +679,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: '비활성/포커스되지 않은 터미널의 배경',
     terminalPaneBackground: '창 배경',
     terminalPaneBackgroundDesc: '터미널을 둘러싼 공간의 색상',
+  },
+  mcp: {
+    section: "AI 앱 (MCP)",
+    enabled: "AI 앱에서 제어 허용",
+    enabledHelp: "Claude Desktop 등 MCP 앱이 탭, 저장된 호스트, 로그를 읽을 수 있습니다. 명령·키·연결·닫기는 매번 여기서 먼저 확인합니다.",
+    client: "앱",
+    copyConfig: "설정 복사",
+    copied: "복사됨",
   },
 };

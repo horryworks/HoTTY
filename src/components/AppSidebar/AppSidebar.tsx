@@ -225,16 +225,36 @@ export function AppSidebarTop({ collapsed = false, menuPlacement = 'down' }: App
 interface AppSidebarBottomProps {
   onOpenSettings: () => void;
   onOpenHelp: () => void;
+  /** MCP clients connected now (ADR-028); the mark shows only above zero. */
+  mcpClients?: number;
+  /** The plug mark opens Settings on the MCP tab. */
+  onOpenMcpSettings?: () => void;
 }
 
 /** The lower group of the dock's icon column: window, wrap, help, settings. */
-export function AppSidebarBottom({ onOpenSettings, onOpenHelp }: AppSidebarBottomProps) {
+export function AppSidebarBottom({ onOpenSettings, onOpenHelp, mcpClients = 0, onOpenMcpSettings }: AppSidebarBottomProps) {
   const { t } = useTranslation();
   const lineWrapEnabled = useSettingsStore((s) => s.lineWrapEnabled);
   const updateSetting = useSettingsStore((s) => s.update);
   const wrapTitle = lineWrapEnabled ? t('chrome.appSidebar.disableLineWrap') : t('chrome.appSidebar.enableLineWrap');
   return (
     <div className="app-sidebar-group app-sidebar-bottom">
+      {mcpClients > 0 && (
+        <button
+          type="button"
+          className="app-sidebar-btn app-sidebar-btn-active"
+          onClick={onOpenMcpSettings ?? onOpenSettings}
+          title={t('chrome.appSidebar.mcpConnected', { count: mcpClients })}
+          aria-label={t('chrome.appSidebar.mcpConnected', { count: mcpClients })}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 2v6" />
+            <path d="M15 2v6" />
+            <path d="M6 8h12v3a6 6 0 0 1-12 0z" />
+            <path d="M12 17v5" />
+          </svg>
+        </button>
+      )}
       <button
         type="button"
         className="app-sidebar-btn"

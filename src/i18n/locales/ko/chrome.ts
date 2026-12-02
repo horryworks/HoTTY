@@ -46,6 +46,8 @@ export const chrome = {
     disableLineWrap: '줄 바꿈 사용 안 함',
     enableLineWrap: '줄 바꿈 사용',
     newWindow: '새 창',
+    mcpConnected_one: "AI 앱 연결됨 (MCP)",
+    mcpConnected_other: "AI 앱 {{count}}개 연결됨 (MCP)",
     help: '도움말 / 문서',
     settings: '설정',
   },

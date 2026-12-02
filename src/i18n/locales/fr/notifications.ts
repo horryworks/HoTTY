@@ -47,6 +47,7 @@ export const notifications = {
     hostTreeEncrypt: "Impossible de chiffrer les identifiants — l'arborescence des hôtes n'a pas été enregistrée",
     credentialMigration: 'Échec de la migration des identifiants',
     credentialPreload: 'Échec du déchiffrement des identifiants en arrière-plan',
+    credentialSetEncrypt: 'Impossible de chiffrer le jeu d\'identifiants — il n\'a pas été enregistré',
     sessionLoggingUpdate: 'Impossible de mettre à jour la journalisation de la session',
     sessionListener: 'Impossible de recevoir les événements de session',
     clipboardCopy: 'Impossible de copier la sélection',

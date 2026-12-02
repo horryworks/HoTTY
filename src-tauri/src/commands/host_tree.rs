@@ -333,13 +333,14 @@ pub async fn export_htree(
         });
     }
 
-    // Validate data is valid JSON array and within size limit
-    let items: Vec<serde_json::Value> =
+    // Validate data is a host tree (either shape) and within size limit
+    let mut doc: serde_json::Value =
         serde_json::from_str(&data).map_err(|e| format!("invalid JSON data: {e}"))?;
-    if items.len() > MAX_ITEMS {
+    let item_count = htree_nodes_mut(&mut doc)?.len();
+    if item_count > MAX_ITEMS {
         return Ok(ExportResult {
             success: false,
-            error: Some(format!("too many items: {} (max {MAX_ITEMS})", items.len())),
+            error: Some(format!("too many items: {item_count} (max {MAX_ITEMS})")),
         });
     }
 
@@ -451,16 +452,31 @@ pub async fn decrypt_import_file(
     // Parse as UTF-8 and validate JSON
     let json_str = String::from_utf8(plaintext).map_err(|_| "decrypted data is not valid UTF-8")?;
 
-    // Validate it's a JSON array
-    let mut tree: Vec<serde_json::Value> =
+    // Validate it's a host tree (either shape)
+    let mut doc: serde_json::Value =
         serde_json::from_str(&json_str).map_err(|e| format!("invalid host tree data: {e}"))?;
 
     // Migrate v1 (Electron safeStorage) credentials to v2 DPAPI in place.
-    for node in tree.iter_mut() {
+    // Credential sets need no migration: they postdate every legacy format.
+    for node in htree_nodes_mut(&mut doc)?.iter_mut() {
         migrate_credentials(node);
     }
 
-    serde_json::to_string(&tree).map_err(|e| format!("failed to serialise host tree: {e}"))
+    serde_json::to_string(&doc).map_err(|e| format!("failed to serialise host tree: {e}"))
+}
+
+/// The host-tree nodes inside an `.htree` JSON body: the body itself when it is
+/// a bare array (version 1), or the `nodes` array of a version-2 object, which
+/// also carries the credential sets those hosts use (ADR-027).
+fn htree_nodes_mut(doc: &mut serde_json::Value) -> Result<&mut Vec<serde_json::Value>, String> {
+    match doc {
+        serde_json::Value::Array(nodes) => Ok(nodes),
+        serde_json::Value::Object(map) => match map.get_mut("nodes") {
+            Some(serde_json::Value::Array(nodes)) => Ok(nodes),
+            _ => Err("invalid host tree data: no nodes".into()),
+        },
+        _ => Err("invalid host tree data: expected an array or an object".into()),
+    }
 }
 
 /// Migrate v1 (Electron `safeStorage`) credentials in a host-tree JSON string to
@@ -1090,6 +1106,28 @@ mod tests {
         let result = migrate_host_tree_credentials("not json at all".into());
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("invalid host tree JSON"));
+    }
+
+    #[test]
+    fn htree_nodes_accepts_both_shapes() {
+        let mut v1: serde_json::Value = serde_json::json!([{ "id": "a", "type": "folder" }]);
+        assert_eq!(htree_nodes_mut(&mut v1).map(|n| n.len()), Ok(1));
+
+        let mut v2: serde_json::Value = serde_json::json!({
+            "format": "hotty-htree",
+            "version": 2,
+            "nodes": [{ "id": "a", "type": "folder" }, { "id": "b", "type": "folder" }],
+            "credentialSets": [{ "id": "s", "name": "site-a" }]
+        });
+        assert_eq!(htree_nodes_mut(&mut v2).map(|n| n.len()), Ok(2));
+    }
+
+    #[test]
+    fn htree_nodes_rejects_other_shapes() {
+        let mut no_nodes: serde_json::Value = serde_json::json!({ "credentialSets": [] });
+        assert!(htree_nodes_mut(&mut no_nodes).is_err());
+        let mut scalar: serde_json::Value = serde_json::json!("nope");
+        assert!(htree_nodes_mut(&mut scalar).is_err());
     }
 
     #[test]

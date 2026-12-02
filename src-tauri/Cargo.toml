@@ -1,6 +1,6 @@
 [package]
 name = "hotty"
-version = "2.1.5"
+version = "2.1.6-beta1"
 description = "HoTTY - AI Integrated Advanced Terminal Emulator (Rust/Tauri)"
 authors = ["horryworks"]
 license = "GPL-3.0-or-later"
@@ -64,7 +64,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 # Async Runtime
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "io-std", "net"] }
 
 # Logging
 log = "0.4"
@@ -76,7 +76,7 @@ portable-pty = "0.8"
 # Enable optional legacy algorithm features that the user can opt into via Settings:
 #   - "des" enables 3des-cbc (older Cisco IOS, etc.)
 #   - "dsa" enables ssh-dss host keys
-russh = { version = "0.64.1", features = ["des", "dsa"] }
+russh = { version = "0.65.0", features = ["des", "dsa"] }
 
 # SFTP subsystem (server + client) layered on top of russh's SSH transport.
 # Transport-agnostic — operates on any AsyncRead+AsyncWrite stream, so it is not
@@ -138,9 +138,12 @@ windows = { version = "0.61", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Security_Credentials",
     "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
 ] }
 # WebView2 COM access for the Web Browser pane (enable password autosave /

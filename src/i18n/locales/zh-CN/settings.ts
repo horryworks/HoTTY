@@ -6,9 +6,11 @@ export const settings = {
     appearance: '外观',
     protocols: '协议',
     sshKeys: 'SSH 密钥',
+    credentials: '凭据',
     features: '功能',
     netbox: 'NetBox',
     ai: 'AI',
+    mcp: 'MCP',
     versions: '版本',
     about: '关于',
   },
@@ -127,6 +129,24 @@ export const settings = {
       '只要远程设备支持，请优先使用 diffie-hellman-group-exchange-sha256、diffie-hellman-group14-sha256 ' +
       '或 curve25519-sha256。\n\n' +
       '仍要启用 diffie-hellman-group-exchange-sha1 吗？',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: '凭据集',
+    add: '添加',
+    empty: '还没有凭据集。',
+    enableBadge: '特权',
+    usedBy_one: '{{count}} 台',
+    usedBy_other: '{{count}} 台',
+    addTitle: '添加凭据集',
+    editTitle: '编辑凭据集',
+    nameLabel: '名称',
+    nameTaken: '已存在同名的凭据集。',
+    decryptFailed: '无法解密此凭据集。请重新输入。',
+    deleteTitle: '删除凭据集',
+    deleteInUse_one: '删除“{{name}}”？有 {{count}} 台主机在使用它，删除后这些主机将没有保存的登录信息。',
+    deleteInUse_other: '删除“{{name}}”？有 {{count}} 台主机在使用它，删除后这些主机将没有保存的登录信息。',
+    deleteUnused: '删除“{{name}}”？',
   },
   sshKeys: {
     generateSection: '生成新密钥',
@@ -657,5 +677,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: '非活动/未聚焦终端的背景',
     terminalPaneBackground: '窗格背景',
     terminalPaneBackgroundDesc: '终端周围空间的颜色',
+  },
+  mcp: {
+    section: "AI 应用（MCP）",
+    enabled: "允许 AI 应用控制",
+    enabledHelp: "Claude Desktop 等 MCP 应用将能读取你的标签页、已保存的主机和日志。每条命令、按键、连接和关闭都会先在这里询问你。",
+    client: "应用",
+    copyConfig: "复制配置",
+    copied: "已复制",
   },
 };

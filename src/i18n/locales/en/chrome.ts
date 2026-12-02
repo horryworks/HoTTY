@@ -46,6 +46,8 @@ export const chrome = {
     disableLineWrap: 'Disable Line Wrap',
     enableLineWrap: 'Enable Line Wrap',
     newWindow: 'New Window',
+    mcpConnected_one: "AI app connected (MCP)",
+    mcpConnected_other: "{{count}} AI apps connected (MCP)",
     help: 'Help / Documentation',
     settings: 'Settings',
   },

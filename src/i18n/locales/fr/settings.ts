@@ -6,9 +6,11 @@ export const settings = {
     appearance: 'Apparence',
     protocols: 'Protocoles',
     sshKeys: 'Clés SSH',
+    credentials: 'Identifiants',
     features: 'Fonctionnalités',
     netbox: 'NetBox',
     ai: 'IA',
+    mcp: 'MCP',
     versions: 'Versions',
     about: 'À propos',
   },
@@ -127,6 +129,24 @@ export const settings = {
       'Préférez diffie-hellman-group-exchange-sha256, diffie-hellman-group14-sha256 ' +
       'ou curve25519-sha256 dès que l\'appareil distant les prend en charge.\n\n' +
       'Activer quand même diffie-hellman-group-exchange-sha1 ?',
+  },
+  // Settings → Credentials: named logins hosts can share (ADR-027).
+  credentials: {
+    section: 'Jeux d\'identifiants',
+    add: 'Ajouter',
+    empty: 'Aucun jeu d\'identifiants pour l\'instant.',
+    enableBadge: 'enable',
+    usedBy_one: '{{count}} hôte',
+    usedBy_other: '{{count}} hôtes',
+    addTitle: 'Ajouter un jeu d\'identifiants',
+    editTitle: 'Modifier le jeu d\'identifiants',
+    nameLabel: 'Nom',
+    nameTaken: 'Un jeu porte déjà ce nom.',
+    decryptFailed: 'Impossible de déchiffrer ce jeu. Saisissez à nouveau ses valeurs.',
+    deleteTitle: 'Supprimer le jeu d\'identifiants',
+    deleteInUse_one: 'Supprimer « {{name}} » ? {{count}} hôte l’utilise et n’aura plus de connexion enregistrée.',
+    deleteInUse_other: 'Supprimer « {{name}} » ? {{count}} hôtes l’utilisent et n’auront plus de connexion enregistrée.',
+    deleteUnused: 'Supprimer « {{name}} » ?',
   },
   sshKeys: {
     generateSection: 'Générer une nouvelle clé',
@@ -664,5 +684,13 @@ export const settings = {
     terminalBackgroundInactiveDesc: 'Arrière-plan des terminaux inactifs/en arrière-plan',
     terminalPaneBackground: 'Arrière-plan du volet',
     terminalPaneBackgroundDesc: "Couleur de l'espace entourant le terminal",
+  },
+  mcp: {
+    section: "Apps d’IA (MCP)",
+    enabled: "Autoriser le contrôle depuis les apps d’IA",
+    enabledHelp: "Claude Desktop et les autres apps MCP pourront lire vos onglets, hôtes enregistrés et journaux. Chaque commande, touche, connexion ou fermeture vous est d’abord demandée ici.",
+    client: "App",
+    copyConfig: "Copier le réglage",
+    copied: "Copié",
   },
 };

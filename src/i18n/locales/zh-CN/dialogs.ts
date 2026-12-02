@@ -15,6 +15,24 @@ export const dialogs = {
     // Default confirm-button label when a caller does not pass one.
     confirmLabel: '删除',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · 运行此命令？",
+      key: "{{client}} · 按下此键？",
+      connect: "{{client}} · 连接到此主机？",
+      disconnect: "{{client}} · 关闭此标签页？",
+    },
+    allow: {
+      command: "运行",
+      key: "按下",
+      connect: "连接",
+      disconnect: "关闭",
+    },
+    refuse: "拒绝",
+    verdictSafe: "自动执行规则：只读",
+    verdictUnsure: "自动执行规则：无法确认只读",
+    screen: "屏幕：",
+  },
   paste: {
     header: '粘贴确认',
     newlineWarning: '⚠️ 警告：包含换行符',

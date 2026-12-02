@@ -13,6 +13,7 @@ pub mod known_hosts;
 pub mod local;
 pub mod local_addresses;
 pub mod log_manager;
+pub mod mcp;
 pub mod net_validation;
 pub mod netbox;
 pub mod os_paths;

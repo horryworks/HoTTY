@@ -15,6 +15,24 @@ export const dialogs = {
     // Default confirm-button label when a caller does not pass one.
     confirmLabel: 'Delete',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · Run this command?",
+      key: "{{client}} · Press this key?",
+      connect: "{{client}} · Connect to this host?",
+      disconnect: "{{client}} · Close this tab?",
+    },
+    allow: {
+      command: "Run",
+      key: "Press",
+      connect: "Connect",
+      disconnect: "Close",
+    },
+    refuse: "Refuse",
+    verdictSafe: "Auto-execute rules: read-only",
+    verdictUnsure: "Auto-execute rules: not known to be read-only",
+    screen: "Screen:",
+  },
   paste: {
     header: 'Paste Confirmation',
     newlineWarning: '⚠️ Warning: Contains newline characters',

@@ -15,6 +15,24 @@ export const dialogs = {
     // Default confirm-button label when a caller does not pass one.
     confirmLabel: 'Supprimer',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · Exécuter cette commande ?",
+      key: "{{client}} · Appuyer sur cette touche ?",
+      connect: "{{client}} · Se connecter à cet hôte ?",
+      disconnect: "{{client}} · Fermer cet onglet ?",
+    },
+    allow: {
+      command: "Exécuter",
+      key: "Appuyer",
+      connect: "Connecter",
+      disconnect: "Fermer",
+    },
+    refuse: "Refuser",
+    verdictSafe: "Règles d’exécution automatique : lecture seule",
+    verdictUnsure: "Règles d’exécution automatique : lecture seule non garantie",
+    screen: "Écran :",
+  },
   paste: {
     header: 'Confirmation de collage',
     newlineWarning: '⚠️ Avertissement : contient des caractères de saut de ligne',

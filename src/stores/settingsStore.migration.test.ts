@@ -273,3 +273,14 @@ describe('settingsStore v38 migration (local AI server)', () => {
     expect(s.classifierStrategy).toBe('hybrid');
   });
 });
+
+describe('settingsStore v39 migration (MCP bridge)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('leaves the MCP bridge off for existing users', async () => {
+    const s = await rehydrateFrom({ language: 'en' }, 38);
+    expect(s.mcpEnabled).toBe(false);
+  });
+});

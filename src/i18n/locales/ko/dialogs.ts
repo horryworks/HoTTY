@@ -15,6 +15,24 @@ export const dialogs = {
     // Default confirm-button label when a caller does not pass one.
     confirmLabel: '삭제',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · 이 명령을 실행할까요?",
+      key: "{{client}} · 이 키를 누를까요?",
+      connect: "{{client}} · 이 호스트에 연결할까요?",
+      disconnect: "{{client}} · 이 탭을 닫을까요?",
+    },
+    allow: {
+      command: "실행",
+      key: "누르기",
+      connect: "연결",
+      disconnect: "닫기",
+    },
+    refuse: "거부",
+    verdictSafe: "자동 실행 규칙: 읽기 전용",
+    verdictUnsure: "자동 실행 규칙: 읽기 전용인지 알 수 없음",
+    screen: "화면:",
+  },
   paste: {
     header: '붙여넣기 확인',
     newlineWarning: '⚠️ 경고: 줄 바꿈 문자가 포함되어 있습니다',

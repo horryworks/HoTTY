@@ -5,10 +5,12 @@ import { Dialog } from '../Dialog/Dialog';
 import { ScrollStrip } from '../ScrollStrip/ScrollStrip';
 import { AboutTab } from './AboutTab';
 import { AISettingsTab } from './AISettingsTab';
+import { McpTab } from './McpTab';
 import { AppearanceTab } from './AppearanceTab';
 import { GeneralTab } from './GeneralTab';
 import { ProtocolsTab } from './ProtocolsTab';
 import { SshKeysTab } from './SshKeysTab';
+import { CredentialSetsTab } from './CredentialSetsTab';
 import { FeaturesTab } from './FeaturesTab';
 import { NetboxTab } from './NetboxTab';
 import { VersionsTab } from './VersionsTab';
@@ -20,9 +22,11 @@ export type SettingsTab =
   | 'appearance'
   | 'protocols'
   | 'sshKeys'
+  | 'credentials'
   | 'features'
   | 'netbox'
   | 'ai'
+  | 'mcp'
   | 'versions'
   | 'about';
 
@@ -53,9 +57,11 @@ const TAB_IDS: SettingsTab[] = [
   'appearance',
   'protocols',
   'sshKeys',
+  'credentials',
   'features',
   'netbox',
   'ai',
+  'mcp',
   'versions',
   'about',
 ];
@@ -138,9 +144,11 @@ export function SettingsModal({
       )}
       {tab === 'protocols' && <ProtocolsTab />}
       {tab === 'sshKeys' && <SshKeysTab />}
+      {tab === 'credentials' && <CredentialSetsTab />}
       {tab === 'features' && <FeaturesTab />}
       {tab === 'netbox' && <NetboxTab />}
       {tab === 'ai' && <AISettingsTab />}
+      {tab === 'mcp' && <McpTab />}
       {tab === 'versions' && <VersionsTab />}
       {tab === 'about' && <AboutTab />}
     </Dialog>

@@ -44,6 +44,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 ### Security & Credentials
 - Windows DPAPI encryption for stored credentials
 - Saved enable password — keep a host's privileged-mode password (Cisco `enable`, Huawei `super`) with its host-tree entry, and type it into that host's terminal with `Ctrl+Shift+E` or the key button in the pane header. It is decrypted only at that moment and never sent at connect time
+- Credential sets — keep a username, password and enable password once (Settings → Credentials) and pick the set on any number of hosts; change it once and every host uses the new login. Exported host trees carry the sets they use, encrypted with the export password
 - SSH host key verification with fingerprint display
 - SSH key management — generate Ed25519 / ECDSA (P-256/384/521) / RSA (2048/3072/4096) key pairs into your `.ssh` folder as ordinary OpenSSH files, with the file permissions tightened to your account alone; copy the public key, export it, or show the `authorized_keys` line, and pick a key straight from the connection form
 - Paste confirmation modal for clipboard content review
@@ -70,6 +71,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 - Cross-window linking — link an AI Chat to a terminal running in another window
 - AI Chat in its own window — move the whole pane, its conversations, and the terminals it watches or opened into a dedicated window and back; pinnable above other applications, remembers its geometry, and refuses to move mid-reply so nothing is lost
 - AI-opened terminals — on request, the AI can open a PC shell (PowerShell / Command Prompt / Git Bash) or an SSH/Telnet session to a device it discovered, approved from a card in the chat; these sessions have no tab, are capped and idle-closed per conversation, and can be opened as a real tab at any time. Host Tree credentials are used without the AI ever seeing them; the default asks for every request (Settings → AI)
+- Control from AI apps (MCP) — off by default; once on, Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI or Codex can list your tabs, read screens and logs, and look up saved hosts. Every command, key (except Ctrl+C), connect and close needs your approval in HoTTY, and passwords and keys are never exposed (Settings → MCP)
 - One-time data-sharing disclosure shown before terminal data is first sent to a provider (reviewable in Settings → AI); a local LLM server on this PC needs none, and one on another machine asks once per host
 - Customizable personas
 

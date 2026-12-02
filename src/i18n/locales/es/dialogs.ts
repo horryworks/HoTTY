@@ -15,6 +15,24 @@ export const dialogs = {
     // Etiqueta predeterminada del botón de confirmación cuando quien lo invoca no la pasa.
     confirmLabel: 'Eliminar',
   },
+  mcp: {
+    title: {
+      command: "{{client}} · ¿Ejecutar este comando?",
+      key: "{{client}} · ¿Pulsar esta tecla?",
+      connect: "{{client}} · ¿Conectar a este host?",
+      disconnect: "{{client}} · ¿Cerrar esta pestaña?",
+    },
+    allow: {
+      command: "Ejecutar",
+      key: "Pulsar",
+      connect: "Conectar",
+      disconnect: "Cerrar",
+    },
+    refuse: "Rechazar",
+    verdictSafe: "Reglas de ejecución automática: solo lectura",
+    verdictUnsure: "Reglas de ejecución automática: no consta que sea solo lectura",
+    screen: "Pantalla:",
+  },
   paste: {
     header: 'Confirmación de pegado',
     newlineWarning: '⚠️ Advertencia: contiene caracteres de salto de línea',

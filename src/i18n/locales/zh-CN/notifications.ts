@@ -47,6 +47,7 @@ export const notifications = {
     hostTreeEncrypt: '无法加密凭据 — 主机树未保存',
     credentialMigration: '凭据迁移失败',
     credentialPreload: '后台凭据解密失败',
+    credentialSetEncrypt: '无法加密凭据集 — 未保存',
     sessionLoggingUpdate: '无法更新会话日志记录',
     sessionListener: '无法接收会话事件',
     clipboardCopy: '无法复制所选内容',

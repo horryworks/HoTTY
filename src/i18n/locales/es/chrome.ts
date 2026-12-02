@@ -45,6 +45,8 @@ export const chrome = {
     disableLineWrap: 'Desactivar ajuste de línea',
     enableLineWrap: 'Activar ajuste de línea',
     newWindow: 'Nueva ventana',
+    mcpConnected_one: "App de IA conectada (MCP)",
+    mcpConnected_other: "{{count}} apps de IA conectadas (MCP)",
     help: 'Ayuda / Documentación',
     settings: 'Configuración',
   },

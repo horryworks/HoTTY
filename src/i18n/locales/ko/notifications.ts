@@ -47,6 +47,7 @@ export const notifications = {
     hostTreeEncrypt: '자격 증명을 암호화하지 못했습니다 — 호스트 트리가 저장되지 않았습니다',
     credentialMigration: '자격 증명 마이그레이션에 실패했습니다',
     credentialPreload: '백그라운드 자격 증명 복호화에 실패했습니다',
+    credentialSetEncrypt: '자격 증명 세트를 암호화하지 못했습니다 — 저장되지 않았습니다',
     sessionLoggingUpdate: '세션 로깅을 업데이트하지 못했습니다',
     sessionListener: '세션 이벤트를 수신하지 못했습니다',
     clipboardCopy: '선택 영역을 복사하지 못했습니다',

@@ -46,6 +46,8 @@ export const chrome = {
     disableLineWrap: 'Désactiver le retour à la ligne',
     enableLineWrap: 'Activer le retour à la ligne',
     newWindow: 'Nouvelle fenêtre',
+    mcpConnected_one: "App d’IA connectée (MCP)",
+    mcpConnected_other: "{{count}} apps d’IA connectées (MCP)",
     help: 'Aide / Documentation',
     settings: 'Paramètres',
   },

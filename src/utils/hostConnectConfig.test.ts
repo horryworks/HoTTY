@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildConfigFromHostNode, resolveEnablePassword, resolveHostLoginName, sendableEnablePassword } from './hostConnectConfig';
+import { buildConfigFromHostNode, resolveEnablePassword, resolveHostCredentials, resolveHostLoginName, sendableEnablePassword } from './hostConnectConfig';
+import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
 import { isEncrypted } from '../services/tauriService';
 import { decryptBatch, findStoredHostNode, getCachedCredential } from '../hooks/useHostManager';
 import { useSettingsStore } from '../stores/settingsStore';
@@ -17,7 +18,14 @@ vi.mock('../hooks/useHostManager', () => ({
   findStoredHostNode: vi.fn(),
 }));
 
+vi.mock('../hooks/useCredentialSets', () => ({
+  getCredentialSets: vi.fn(() => []),
+  resolveCredentialSet: vi.fn(),
+}));
+
 const mockDecryptBatch = vi.mocked(decryptBatch);
+const mockGetSets = vi.mocked(getCredentialSets);
+const mockResolveSet = vi.mocked(resolveCredentialSet);
 const mockGetCached = vi.mocked(getCachedCredential);
 const mockFindStored = vi.mocked(findStoredHostNode);
 const mockIsEncrypted = vi.mocked(isEncrypted);
@@ -31,6 +39,8 @@ const node = (entry: Partial<NonNullable<HostTreeNode['entry']>> & { host: strin
 
 beforeEach(() => {
   mockDecryptBatch.mockReset();
+  mockResolveSet.mockReset();
+  mockGetSets.mockReturnValue([]);
   mockGetCached.mockReset();
   mockGetCached.mockReturnValue(undefined);
   mockIsEncrypted.mockImplementation((v: string) => typeof v === 'string' && v.startsWith('enc:'));
@@ -91,7 +101,7 @@ describe('buildConfigFromHostNode', () => {
       node({ host: '192.0.2.1', username: 'enc:u', password: 'enc:p', privateKeyPassphrase: 'enc:k' }),
     );
     expect(mockDecryptBatch).toHaveBeenCalledTimes(1);
-    expect(mockDecryptBatch).toHaveBeenCalledWith(['enc:u', 'enc:p', 'enc:k']);
+    expect(mockDecryptBatch).toHaveBeenCalledWith(['enc:u', 'enc:p', 'enc:k', undefined]);
     const c = r!.config as SshConnectionConfig;
     expect(c).toMatchObject({ username: 'alice', password: 'hunter2', privateKeyPassphrase: 'pp' });
   });
@@ -99,7 +109,7 @@ describe('buildConfigFromHostNode', () => {
   it('only sends the encrypted slots to the batch, leaving plaintext ones untouched', async () => {
     mockDecryptBatch.mockResolvedValue([undefined, 'hunter2', undefined]);
     const r = await buildConfigFromHostNode(node({ host: '192.0.2.1', username: 'alice', password: 'enc:p' }));
-    expect(mockDecryptBatch).toHaveBeenCalledWith([undefined, 'enc:p', undefined]);
+    expect(mockDecryptBatch).toHaveBeenCalledWith([undefined, 'enc:p', undefined, undefined]);
     expect((r!.config as SshConnectionConfig).username).toBe('alice');
     expect((r!.config as SshConnectionConfig).password).toBe('hunter2');
   });
@@ -120,6 +130,46 @@ describe('buildConfigFromHostNode', () => {
   it('carries the entry\'s fixed-terminal-size flag through to the connection config', async () => {
     const r = await buildConfigFromHostNode(node({ host: '192.0.2.1', username: 'alice', fixedTerminalSize: true }));
     expect((r!.config as SshConnectionConfig).fixedTerminalSize).toBe(true);
+  });
+});
+
+describe('resolveHostCredentials with a credential set', () => {
+  it('takes username, password and enable password from the set', async () => {
+    mockResolveSet.mockResolvedValue({ kind: 'ok', username: 'netops', password: 'pw', enablePassword: 'en' });
+    const r = await resolveHostCredentials('n1', {
+      protocol: 'ssh', host: '192.0.2.1', port: 22, credentialId: 's1',
+      // Stale own fields must be ignored, not merged.
+      username: 'alice', password: 'old',
+    });
+    expect(r).toEqual({ kind: 'ok', username: 'netops', password: 'pw', enablePassword: 'en', privateKeyPassphrase: '' });
+    expect(mockResolveSet).toHaveBeenCalledWith('s1');
+  });
+
+  it("keeps the host's own key passphrase", async () => {
+    mockResolveSet.mockResolvedValue({ kind: 'ok', username: 'netops', password: '', enablePassword: '' });
+    mockDecryptBatch.mockResolvedValueOnce(['pp']);
+    const r = await resolveHostCredentials('n1', {
+      protocol: 'ssh', host: '192.0.2.1', port: 22, credentialId: 's1', privateKeyPassphrase: 'enc:k',
+    });
+    expect(mockDecryptBatch).toHaveBeenCalledWith(['enc:k']);
+    expect(r).toMatchObject({ kind: 'ok', privateKeyPassphrase: 'pp' });
+  });
+
+  it('reports a missing or unreadable set instead of blank credentials', async () => {
+    const e = { protocol: 'ssh' as const, host: '192.0.2.1', port: 22, credentialId: 's1' };
+    mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
+    await expect(resolveHostCredentials('n1', e)).resolves.toEqual({ kind: 'missingSet' });
+    mockResolveSet.mockResolvedValueOnce({ kind: 'failed' });
+    await expect(resolveHostCredentials('n1', e)).resolves.toEqual({ kind: 'setFailed' });
+  });
+
+  it('buildConfigFromHostNode logs in with the set, and refuses when it is gone', async () => {
+    mockResolveSet.mockResolvedValueOnce({ kind: 'ok', username: 'netops', password: 'pw', enablePassword: '' });
+    const r = await buildConfigFromHostNode(node({ host: '192.0.2.1', credentialId: 's1' }));
+    expect(r!.config).toMatchObject({ username: 'netops', password: 'pw' });
+
+    mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
+    await expect(buildConfigFromHostNode(node({ host: '192.0.2.1', credentialId: 's1' }))).resolves.toBeNull();
   });
 });
 
@@ -151,6 +201,14 @@ describe('resolveHostLoginName', () => {
     await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
   });
 
+  it("returns the set's username for a host on a credential set", async () => {
+    mockFindStored.mockReturnValue(node({ host: '192.0.2.1', credentialId: 's1' }));
+    mockResolveSet.mockResolvedValueOnce({ kind: 'ok', username: 'netops', password: 'pw', enablePassword: '' });
+    await expect(resolveHostLoginName('n1')).resolves.toBe('netops');
+    mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
+    await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
+  });
+
   it('is undefined for a missing entry or one without a name', async () => {
     mockFindStored.mockReturnValue(undefined);
     await expect(resolveHostLoginName('gone')).resolves.toBeUndefined();
@@ -167,6 +225,17 @@ describe('sendableEnablePassword', () => {
 
   it('never offers one for a gcloud-iap host, so the shortcut matches the hidden button', () => {
     expect(sendableEnablePassword({ protocol: 'gcloud-iap', host: 'vm-01', port: 22, enablePassword: 'enc:e' })).toBeUndefined();
+  });
+
+  it("offers the set's enable password for a host on a credential set", () => {
+    const sets = [{ id: 's1', name: 'site-a', enablePassword: 'enc:e' }];
+    const e = { protocol: 'ssh' as const, host: '192.0.2.1', port: 22, credentialId: 's1', enablePassword: 'enc:old' };
+    expect(sendableEnablePassword(e, sets)).toBe('enc:e');
+    // A set that is gone offers none, even if a stale own value is left.
+    expect(sendableEnablePassword(e, [])).toBeUndefined();
+    // Without an explicit list it reads the saved sets.
+    mockGetSets.mockReturnValue(sets);
+    expect(sendableEnablePassword(e)).toBe('enc:e');
   });
 
   it('is undefined with no entry or an empty value', () => {

@@ -46,6 +46,7 @@ export const notifications = {
     hostTreeEncrypt: 'No se pudieron cifrar las credenciales: el árbol de hosts no se guardó',
     credentialMigration: 'Error en la migración de credenciales',
     credentialPreload: 'Error al descifrar las credenciales en segundo plano',
+    credentialSetEncrypt: 'No se pudo cifrar el conjunto de credenciales: no se guardó',
     sessionLoggingUpdate: 'No se pudo actualizar el registro de la sesión',
     sessionListener: 'No se pudieron recibir los eventos de sesión',
     clipboardCopy: 'No se pudo copiar la selección',

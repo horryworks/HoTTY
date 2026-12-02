@@ -1,0 +1,457 @@
+//! Lets Claude Desktop (or any MCP client) read and — with the user's
+//! approval — drive HoTTY's terminal tabs. ADR-028.
+//!
+//! ```text
+//! MCP client ─stdio─ hotty.exe --mcp-bridge ─named pipe─ this module ─event─ window
+//! ```
+//!
+//! The direction is one-way: HoTTY answers MCP calls; it never calls another
+//! MCP server. The feature is off by default and the pipe does not exist
+//! until the user turns it on.
+//!
+//! This module only transports and routes. The work — reading the xterm
+//! buffer, redacting secrets, classifying commands, asking the user — happens
+//! in the window that owns the tab (`useMcpBridge.ts`), which is where those
+//! pieces already live.
+
+pub mod client_config;
+pub mod protocol;
+
+#[cfg(windows)]
+pub mod bridge;
+#[cfg(windows)]
+pub mod pipe;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::oneshot;
+
+use crate::services::session_service::SessionOwners;
+use protocol::{Route, ToolCall};
+
+/// How long a window gets to answer a call that needs no approval.
+const READ_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long a call that shows an approval dialog may wait for the user. The
+/// window gives up at 120 s, and `send_command` then waits up to 5 s for the
+/// output; this leaves room for its answer to arrive.
+const APPROVAL_TIMEOUT: Duration = Duration::from_secs(130);
+/// Simultaneous MCP clients (Claude Desktop, Claude Code, …).
+const MAX_CLIENTS: usize = 4;
+
+/// Event a window receives for each call it must answer.
+pub const REQUEST_EVENT: &str = "mcp-request";
+/// Broadcast when the number of connected MCP clients changes.
+pub const CLIENTS_EVENT: &str = "mcp-clients";
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct RequestPayload<'a> {
+    request_id: u64,
+    tool: &'a str,
+    args: &'a Value,
+    /// The MCP client's own name, for the approval dialog. `None` if it gave none.
+    client: Option<&'a str>,
+}
+
+struct Pending {
+    /// The window that was asked; only it may answer.
+    label: String,
+    tx: oneshot::Sender<Result<Value, String>>,
+}
+
+#[derive(Default)]
+pub struct McpState {
+    pending: Mutex<HashMap<u64, Pending>>,
+    next_id: AtomicU64,
+    clients: AtomicUsize,
+    /// The pipe server while the feature is on.
+    server: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+}
+
+impl McpState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn client_count(&self) -> usize {
+        self.clients.load(Ordering::Relaxed)
+    }
+
+    /// Deliver a window's answer. Refused when the id is unknown (timed out
+    /// or never issued) or when a different window answers.
+    pub fn complete(
+        &self,
+        label: &str,
+        request_id: u64,
+        result: Result<Value, String>,
+    ) -> Result<(), String> {
+        let mut map = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        match map.get(&request_id) {
+            Some(p) if p.label == label => {}
+            Some(_) => return Err("this window was not asked".into()),
+            None => return Err("unknown or expired request".into()),
+        }
+        let p = map.remove(&request_id).expect("checked above");
+        let _ = p.tx.send(result);
+        Ok(())
+    }
+
+    fn register(&self, label: &str) -> (u64, oneshot::Receiver<Result<Value, String>>) {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let (tx, rx) = oneshot::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                id,
+                Pending {
+                    label: label.to_string(),
+                    tx,
+                },
+            );
+        (id, rx)
+    }
+
+    fn forget(&self, id: u64) {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+    }
+}
+
+/// HoTTY's terminal windows: `main` and `win-N`. AI Chat windows (`win-ai-N`)
+/// hold no tabs.
+pub fn is_terminal_window(label: &str) -> bool {
+    label == "main" || (label.starts_with("win-") && !label.starts_with("win-ai-"))
+}
+
+/// The window to ask when any terminal window will do: the focused one, else
+/// `main`, else the first by label.
+fn pick_window(app: &AppHandle) -> Option<String> {
+    let mut labels: Vec<(String, bool)> = app
+        .webview_windows()
+        .into_iter()
+        .filter(|(l, _)| is_terminal_window(l))
+        .map(|(l, w)| (l, w.is_focused().unwrap_or(false)))
+        .collect();
+    labels.sort();
+    if let Some((l, _)) = labels.iter().find(|(_, f)| *f) {
+        return Some(l.clone());
+    }
+    if labels.iter().any(|(l, _)| l == "main") {
+        return Some("main".into());
+    }
+    labels.into_iter().next().map(|(l, _)| l)
+}
+
+/// Ask one window and wait for its answer.
+async fn ask_window(app: &AppHandle, label: &str, call: &ToolCall) -> Result<Value, String> {
+    let state = app.state::<McpState>();
+    let (id, rx) = state.register(label);
+    let payload = RequestPayload {
+        request_id: id,
+        tool: &call.tool,
+        args: &call.args,
+        client: call.client.as_deref(),
+    };
+    if let Err(e) = app.emit_to(label, REQUEST_EVENT, payload) {
+        state.forget(id);
+        return Err(format!("could not reach the HoTTY window: {e}"));
+    }
+    let limit = if call.needs_approval {
+        APPROVAL_TIMEOUT
+    } else {
+        READ_TIMEOUT
+    };
+    match tokio::time::timeout(limit, rx).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err("the HoTTY window went away".into()),
+        Err(_) => {
+            state.forget(id);
+            Err(if call.needs_approval {
+                "the user did not answer the approval in HoTTY in time".into()
+            } else {
+                "the HoTTY window did not answer in time".into()
+            })
+        }
+    }
+}
+
+/// Run one validated call and turn the outcome into text for the AI.
+pub async fn run_tool(app: &AppHandle, call: ToolCall) -> Result<String, String> {
+    match &call.route {
+        Route::Session(id) => {
+            let owner = app
+                .state::<SessionOwners>()
+                .get(id)
+                .filter(|l| is_terminal_window(l))
+                .ok_or_else(|| format!("no tab with session_id `{id}`; call list_sessions"))?;
+            ask_window(app, &owner, &call)
+                .await
+                .map(|v| protocol::result_text(&v))
+        }
+        Route::AnyWindow => {
+            let label = pick_window(app).ok_or("HoTTY has no window open")?;
+            ask_window(app, &label, &call)
+                .await
+                .map(|v| protocol::result_text(&v))
+        }
+        Route::AllWindows => {
+            let labels: Vec<String> = app
+                .webview_windows()
+                .into_keys()
+                .filter(|l| is_terminal_window(l))
+                .collect();
+            if labels.is_empty() {
+                return Err("HoTTY has no window open".into());
+            }
+            // Ask every window at once, so one slow window costs one timeout.
+            let mut set = tokio::task::JoinSet::new();
+            for label in labels {
+                let (app, call) = (app.clone(), call.clone());
+                set.spawn(async move { ask_window(&app, &label, &call).await });
+            }
+            let mut answers = Vec::new();
+            while let Some(r) = set.join_next().await {
+                answers.push(r.unwrap_or_else(|e| Err(e.to_string())));
+            }
+            Ok(protocol::result_text(&merge_window_answers(answers)))
+        }
+    }
+}
+
+/// Combine per-window answers to a fan-out call. Each window returns
+/// `{ "sessions": [...], ... }`; arrays are concatenated, other fields are
+/// taken from the first window that has them. Failed windows are skipped.
+fn merge_window_answers(answers: Vec<Result<Value, String>>) -> Value {
+    let mut merged = serde_json::Map::new();
+    for a in answers.into_iter().flatten() {
+        let Value::Object(obj) = a else { continue };
+        for (k, v) in obj {
+            match (merged.get_mut(&k), v) {
+                (Some(Value::Array(dst)), Value::Array(src)) => dst.extend(src),
+                (None, v) => {
+                    merged.insert(k, v);
+                }
+                _ => {}
+            }
+        }
+    }
+    Value::Object(merged)
+}
+
+/// Answer one MCP request line received over the pipe.
+pub async fn handle_request(
+    app: &AppHandle,
+    id: Value,
+    method: &str,
+    params: Value,
+    client: Option<String>,
+) -> Value {
+    if let Some(local) = protocol::answer_local(&id, method, &params) {
+        return local;
+    }
+    let call = match protocol::parse_tool_call(&params) {
+        Ok(c) => ToolCall { client, ..c },
+        Err(e) => return protocol::result_response(&id, protocol::tool_text(&e, true)),
+    };
+    log::info!("mcp: tool call `{}`", call.tool);
+    match run_tool(app, call).await {
+        Ok(text) => protocol::result_response(&id, protocol::tool_text(&text, false)),
+        Err(e) => protocol::result_response(&id, protocol::tool_text(&e, true)),
+    }
+}
+
+fn set_clients(app: &AppHandle, delta: isize) {
+    let state = app.state::<McpState>();
+    // Saturating: a disable resets the count to 0 while a client task may
+    // still be finishing, and its -1 must not wrap.
+    let prev = state
+        .clients
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            Some(n.saturating_add_signed(delta))
+        })
+        .unwrap_or(0);
+    let _ = app.emit(CLIENTS_EVENT, prev.saturating_add_signed(delta));
+}
+
+/// Turn the pipe server on or off. Idempotent; every window calls this with
+/// the shared setting.
+pub fn set_enabled(app: &AppHandle, enabled: bool) {
+    let state = app.state::<McpState>();
+    let mut server = state.server.lock().unwrap_or_else(|e| e.into_inner());
+    match (enabled, server.is_some()) {
+        (true, false) => {
+            #[cfg(windows)]
+            {
+                let app2 = app.clone();
+                *server = Some(tauri::async_runtime::spawn(
+                    async move { serve(app2).await },
+                ));
+                log::info!("mcp: server on");
+            }
+        }
+        (false, true) => {
+            if let Some(h) = server.take() {
+                h.abort();
+            }
+            // Calls still waiting will time out; the client count resets.
+            state.clients.store(0, Ordering::Relaxed);
+            let _ = app.emit(CLIENTS_EVENT, 0usize);
+            log::info!("mcp: server off");
+        }
+        _ => {}
+    }
+}
+
+#[cfg(windows)]
+async fn serve(app: AppHandle) {
+    use tokio::task::JoinSet;
+
+    let name = match pipe::pipe_name() {
+        Ok(n) => n,
+        Err(e) => {
+            log::error!("mcp: cannot name the pipe: {e}");
+            return;
+        }
+    };
+    // Dropping the JoinSet (when this task is aborted) aborts every client.
+    let mut clients: JoinSet<()> = JoinSet::new();
+    let mut first = true;
+    loop {
+        let server = match pipe::create_server(&name, first) {
+            Ok(s) => s,
+            Err(e) if first => {
+                // Another HoTTY (an installed copy beside a dev build) already
+                // serves this user. Leave it to that one.
+                log::warn!("mcp: pipe is already taken, not serving: {e}");
+                return;
+            }
+            Err(e) => {
+                log::warn!("mcp: cannot create pipe instance: {e}");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+        };
+        first = false;
+        if let Err(e) = server.connect().await {
+            log::warn!("mcp: accept failed: {e}");
+            continue;
+        }
+        while clients.try_join_next().is_some() {}
+        if clients.len() >= MAX_CLIENTS {
+            log::warn!("mcp: too many clients; refusing one");
+            drop(server);
+            continue;
+        }
+        let app2 = app.clone();
+        clients.spawn(async move {
+            set_clients(&app2, 1);
+            serve_client(&app2, server).await;
+            set_clients(&app2, -1);
+        });
+    }
+}
+
+#[cfg(windows)]
+async fn serve_client(app: &AppHandle, server: tokio::net::windows::named_pipe::NamedPipeServer) {
+    use tokio::io::{AsyncWriteExt, BufReader};
+    use tokio::sync::mpsc;
+
+    let (read, mut write) = tokio::io::split(server);
+    let (tx, mut rx) = mpsc::channel::<String>(64);
+    let writer = tokio::spawn(async move {
+        while let Some(line) = rx.recv().await {
+            if write.write_all(line.as_bytes()).await.is_err()
+                || write.write_all(b"\n").await.is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    let mut reader = BufReader::new(read);
+    let mut calls = tokio::task::JoinSet::new();
+    // Set by the bridge's first line (`CLIENT_HELLO`). Cleaned again here:
+    // anything running as this user can open the pipe and say anything.
+    let mut client: Option<String> = None;
+    loop {
+        let line = match bridge::read_line(&mut reader).await {
+            Ok(Some(l)) => l,
+            Ok(None) => break,
+            Err(e) => {
+                log::warn!("mcp: dropping client: {e}");
+                break;
+            }
+        };
+        match protocol::parse_line(&line) {
+            Ok(protocol::Incoming::Request { id, method, params }) => {
+                let app = app.clone();
+                let tx = tx.clone();
+                let client = client.clone();
+                calls.spawn(async move {
+                    let resp = handle_request(&app, id, &method, params, client).await;
+                    let _ = tx.send(resp.to_string()).await;
+                });
+            }
+            Ok(protocol::Incoming::Notification { method, params })
+                if method == protocol::CLIENT_HELLO =>
+            {
+                client = protocol::clean_label(params.get("name"));
+            }
+            Ok(_) => {}
+            Err(resp) => {
+                let _ = tx.send(resp.to_string()).await;
+            }
+        }
+    }
+    calls.abort_all();
+    drop(tx);
+    let _ = writer.await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn terminal_windows_exclude_ai_chat_and_browser_children() {
+        assert!(is_terminal_window("main"));
+        assert!(is_terminal_window("win-3"));
+        assert!(!is_terminal_window("win-ai-1"));
+        assert!(!is_terminal_window("wb-child-1"));
+    }
+
+    #[test]
+    fn merge_concatenates_arrays_and_skips_failures() {
+        let m = merge_window_answers(vec![
+            Ok(json!({"sessions":[1,2],"loggingEnabled":true})),
+            Err("gone".into()),
+            Ok(json!({"sessions":[3],"loggingEnabled":false})),
+        ]);
+        assert_eq!(m["sessions"], json!([1, 2, 3]));
+        assert_eq!(m["loggingEnabled"], json!(true));
+    }
+
+    #[test]
+    fn only_the_asked_window_may_answer() {
+        let s = McpState::new();
+        let (id, mut rx) = s.register("main");
+        assert!(s.complete("win-2", id, Ok(json!(1))).is_err());
+        assert!(s.complete("main", id, Ok(json!(1))).is_ok());
+        assert_eq!(rx.try_recv().unwrap().unwrap(), json!(1));
+        assert!(
+            s.complete("main", id, Ok(json!(1))).is_err(),
+            "answered twice"
+        );
+        assert!(s.complete("main", 999, Ok(json!(1))).is_err());
+    }
+}

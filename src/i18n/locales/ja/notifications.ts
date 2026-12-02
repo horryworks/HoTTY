@@ -46,6 +46,7 @@ export const notifications = {
     hostTreeEncrypt: '認証情報を暗号化できませんでした。ホストツリーは保存されていません',
     credentialMigration: '認証情報の移行に失敗しました',
     credentialPreload: 'バックグラウンドでの認証情報の復号に失敗しました',
+    credentialSetEncrypt: '認証情報セットを暗号化できませんでした。保存されていません',
     sessionLoggingUpdate: 'セッションのログ設定を更新できませんでした',
     sessionListener: 'セッションの通知を受信できませんでした',
     clipboardCopy: '選択範囲をコピーできませんでした',

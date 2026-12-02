@@ -89,7 +89,7 @@ async function mapDefinedBatch(
  * returning the input would let `encryptTree` splice plaintext back into the
  * entries and `saveRawTree` write it to disk and broadcast it to every window.
  */
-async function encryptBatch(values: (string | undefined)[]): Promise<(string | undefined)[]> {
+export async function encryptBatch(values: (string | undefined)[]): Promise<(string | undefined)[]> {
     return mapDefinedBatch(values, (v) => tauriService.dpapiEncryptBatch(v), 'encrypt', true);
 }
 

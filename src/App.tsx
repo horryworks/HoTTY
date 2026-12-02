@@ -48,6 +48,8 @@ import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
 import { tauriService } from './services/tauriService';
 import { useSessionManager, type SessionRecord } from './hooks/useSessionManager';
 import { useHostManager, flattenHosts } from './hooks/useHostManager';
+import { useMcpBridge, type McpAppApi } from './hooks/useMcpBridge';
+import { McpApprovalDialog } from './components/McpApprovalDialog/McpApprovalDialog';
 import { useNetboxSync } from './hooks/useNetboxSync';
 import { useNetboxStartupSync } from './hooks/useNetboxStartupSync';
 import { useAiAuthOwner } from './hooks/useAiAuthOwner';
@@ -83,7 +85,8 @@ import type { AiDialogRequest } from './utils/aiWindowHandover';
 import { remoteSessionName } from './utils/sessionNameShare';
 import type { LinkableSession, LocalShellChoice, NewSessionChoice, SessionDialogKind, SessionDialogPrefill, SessionDialogProtocolPick, SessionInfo } from './types/appTypes';
 import { localShellPayload } from './utils/localShellPayload';
-import { resolveEnablePassword, sendableEnablePassword } from './utils/hostConnectConfig';
+import { buildConfigFromHostNode, resolveEnablePassword, sendableEnablePassword } from './utils/hostConnectConfig';
+import { useCredentialSets } from './hooks/useCredentialSets';
 import { useErrorNotificationStore } from './stores/errorNotificationStore';
 import { forgetPaneMemory } from './hooks/usePaneMemory';
 import {
@@ -170,6 +173,15 @@ function App() {
   const sessionsRef = useRef(sessions);
   useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
 
+  // MCP bridge (ADR-028). The handlers it needs are defined further down, so
+  // it reaches them through a delegate filled in by an effect after them.
+  const mcpApiRef = useRef<McpAppApi | null>(null);
+  const getMcpApi = useCallback((): McpAppApi => {
+    if (!mcpApiRef.current) throw new Error('HoTTY is still starting; try again');
+    return mcpApiRef.current;
+  }, []);
+  const mcp = useMcpBridge(getMcpApi);
+
   // Host tree — used to persist a live fixed-size toggle back onto the host entry
   // a session was opened from. This instance shares state with the SessionDialog's
   // (useHostManager is multi-instance-safe and syncs across windows).
@@ -225,9 +237,12 @@ function App() {
 
   // Host-tree ids whose entry has a privileged-mode password saved. Decides
   // whether a terminal header shows the send button; nothing is decrypted here.
+  // Hosts on a credential set (ADR-027) take theirs from the set, so a change
+  // to the sets must re-render this too.
+  const credentialSets = useCredentialSets();
   const enableHostIds = new Set(
     flattenHosts(hostManager.tree)
-      .filter((n) => sendableEnablePassword(n.entry) !== undefined)
+      .filter((n) => sendableEnablePassword(n.entry, credentialSets) !== undefined)
       .map((n) => n.id),
   );
 
@@ -1198,6 +1213,45 @@ function App() {
     );
   };
 
+  // The app as the MCP bridge sees it. Re-pointed every render so each call
+  // reads the current tabs, panes and host tree.
+  useEffect(() => {
+    mcpApiRef.current = {
+      listTabs: () =>
+        sessionOrder
+          .map((id) => sessionsRef.current.get(id))
+          .filter((r): r is SessionRecord => !!r && !isWorkerSessionId(r.id))
+          .map((r) => {
+            const pid = visiblePaneIds.find((p) => paneAllocations[p] === r.id);
+            return {
+              sessionId: r.id,
+              name: r.displayName,
+              pane: pid ? paneNumber(visiblePaneIds, pid) : null,
+              protocol: r.protocol,
+              host: viewFromRecord(r).host ?? '',
+              status: r.status,
+            };
+          }),
+      terminal: (id) => sessionsRef.current.get(id)?.term,
+      hostTree: () => hostManager.tree,
+      logging: () => {
+        const s = useSettingsStore.getState();
+        return { enabled: s.loggingEnabled, path: s.loggingPath };
+      },
+      classifierLists: () => {
+        const s = useSettingsStore.getState();
+        return { whitelist: s.whitelistCommands, blacklist: s.blacklistCommands };
+      },
+      listLogFiles: (folder) => tauriService.listLogFiles(folder),
+      readLogFile: (path) => tauriService.readLogFile(path),
+      focusTab: (id) => handleSelectTab(id),
+      sendInput: (id, data) => tauriService.sendInput(id, data),
+      closeTab: (id) => handleCloseTab(id),
+      hostConfig: (node) => buildConfigFromHostNode(node),
+      openTab: (req) => handleConnectSubmit(req),
+    };
+  });
+
   return (
     <div className="app-root">
       <div
@@ -1211,6 +1265,8 @@ function App() {
           <Dock
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenHelp={() => setHelpOpen(true)}
+            mcpClients={mcp.clientCount}
+            onOpenMcpSettings={() => openSettings('mcp')}
             tabItems={tabItems}
             activeTabId={activeTabId}
             visiblePanes={visiblePaneIds}
@@ -1330,6 +1386,7 @@ function App() {
             onCancelConnect={handleCancelConnect}
             sessions={sessions}
             onOpenBookmark={handleOpenBookmark}
+            onManageCredentials={() => openSettings('credentials')}
           />
         </Suspense>
       )}
@@ -1376,6 +1433,13 @@ function App() {
       <IapVmStartModal />
       <UpdateNotification onOpenVersions={() => openSettings('versions')} />
       <ErrorNotification />
+      {mcp.approval && mcp.approvalId !== null && (
+        <McpApprovalDialog
+          key={mcp.approvalId}
+          approval={mcp.approval}
+          onAnswer={(ok) => mcp.answerApproval(mcp.approvalId!, ok)}
+        />
+      )}
       {pasteReq && (
         <PasteConfirmationModal
           content={pasteReq.content}

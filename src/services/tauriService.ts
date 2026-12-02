@@ -72,6 +72,8 @@ import type {
   ReleaseEntry,
   UpdaterDialogLang,
   UpdaterProgress,
+  McpClientKind,
+  McpRequest,
 } from '../types/appTypes';
 
 type AnyConfig =
@@ -253,6 +255,44 @@ export const tauriService = {
 
   async updateSessionLogging(loggingEnabled: boolean, loggingPath: string): Promise<void> {
     await invoke('update_session_logging', { loggingEnabled, loggingPath });
+  },
+
+  // -----------------------------------------------------------------------
+  // MCP bridge (ADR-028)
+  // -----------------------------------------------------------------------
+
+  /** Start or stop the pipe server MCP clients reach HoTTY through. */
+  async mcpSetEnabled(enabled: boolean): Promise<void> {
+    await invoke('mcp_set_enabled', { enabled });
+  },
+
+  /** The text that registers this exe with `client`, in that client's config format. */
+  async mcpClientConfig(client: McpClientKind): Promise<string> {
+    return invoke<string>('mcp_client_config', { client });
+  },
+
+  /** Number of MCP clients connected right now. */
+  async mcpClientCount(): Promise<number> {
+    return invoke<number>('mcp_client_count');
+  },
+
+  /** Answer an `mcp-request` this window received. */
+  async mcpReply(requestId: number, answer: { result: unknown } | { error: string }): Promise<void> {
+    await invoke('mcp_reply', {
+      requestId,
+      result: 'result' in answer ? answer.result : null,
+      error: 'error' in answer ? answer.error : null,
+    });
+  },
+
+  /** Calls the backend routes to THIS window (the owner of the tab). */
+  onMcpRequest(cb: (req: McpRequest) => void): Promise<UnlistenFn> {
+    return listenInThisWindow<McpRequest>('mcp-request', cb);
+  },
+
+  /** The connected-client count, whenever it changes (broadcast). */
+  onMcpClients(cb: (count: number) => void): Promise<UnlistenFn> {
+    return listen<number>('mcp-clients', (e) => cb(e.payload));
   },
 
   // -----------------------------------------------------------------------

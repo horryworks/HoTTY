@@ -37,12 +37,15 @@ ignore = [
   # Reviewed 2026-07-02.
   "RUSTSEC-2026-0194",
   "RUSTSEC-2026-0195",
-  # russh agent SERVER skips Agent::confirm for confirm-constrained keys. HoTTY
-  # is an SSH client only and never runs `russh::keys::agent::server` (the only
-  # agent reference is a log-level filter in lib.rs), so the flaw is unreachable.
-  # Fixed in russh 0.65.0; take that bump between releases, not during one.
-  # Accepted by the user at the v2.1.5 cut, 2026-11-18.
-  "RUSTSEC-2026-0495",
+  # curve25519-dalek 5.0.0 AVX-512 backend arithmetic bug. Only the AVX-512
+  # backend is wrong, and 5.0.0 selects it only when built with
+  # `--cfg curve25519_dalek_backend="avx512"` or `target_feature=+avx512ifma,+avx512vl`.
+  # HoTTY sets neither (no rustflags, no target-cpu), so the serial/AVX2 backend
+  # is used. Worst case would be a valid ed25519 signature rejected (failed SSH
+  # connect), not a forged one. The fix (5.1.0, 2026-11-29) is a crypto crate and
+  # waits the 14-day cooldown: bump on/after 2026-12-13, then drop this entry.
+  # Reviewed 2026-12-02.
+  "RUSTSEC-2026-0620",
 ]
 
 [bans]

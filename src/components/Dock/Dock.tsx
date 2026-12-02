@@ -18,6 +18,9 @@ type TabBarPassThrough = Omit<
 interface DockProps extends TabBarPassThrough {
   onOpenSettings: () => void;
   onOpenHelp: () => void;
+  /** MCP clients connected now (ADR-028). */
+  mcpClients?: number;
+  onOpenMcpSettings?: () => void;
 }
 
 /** "Put the tabs on this edge": three tabs beside a divider, no frame — so it
@@ -61,7 +64,7 @@ function compactChevron(pos: DockPosition, compact: boolean): string {
  * room. It moves by the four buttons in its header or by dragging the grip to
  * another edge.
  */
-export function Dock({ onOpenSettings, onOpenHelp, ...tabBarProps }: DockProps) {
+export function Dock({ onOpenSettings, onOpenHelp, mcpClients, onOpenMcpSettings, ...tabBarProps }: DockProps) {
   const { t } = useTranslation();
   const position = useSettingsStore((s) => s.dockPosition);
   const compact = useSettingsStore((s) => s.dockCompact);
@@ -158,7 +161,12 @@ export function Dock({ onOpenSettings, onOpenHelp, ...tabBarProps }: DockProps) 
     >
       <div className="dock-rail">
         <AppSidebarTop collapsed={!vertical} menuPlacement={position === 'bottom' ? 'up' : 'down'} />
-        <AppSidebarBottom onOpenSettings={onOpenSettings} onOpenHelp={onOpenHelp} />
+        <AppSidebarBottom
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          mcpClients={mcpClients}
+          onOpenMcpSettings={onOpenMcpSettings}
+        />
       </div>
       <TabBar
         {...tabBarProps}

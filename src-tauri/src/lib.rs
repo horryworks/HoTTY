@@ -27,6 +27,7 @@ use commands::iap_tunnel::{
 };
 use commands::licenses::get_third_party_licenses;
 use commands::log_viewer::{confirm_log_dir, list_log_files, read_log_file};
+use commands::mcp::{mcp_client_config, mcp_client_count, mcp_reply, mcp_set_enabled};
 use commands::netbox::{
     netbox_connect, netbox_disconnect, netbox_fetch_snapshot, netbox_has_token, netbox_probe,
 };
@@ -74,6 +75,7 @@ use services::ai::{AIProviderRegistry, AIService};
 use services::file_server::FileServerState;
 use services::iap_tunnel::GcloudCacheState;
 use services::log_manager::LogManager;
+use services::mcp::McpState;
 use services::netbox::NetboxState;
 use services::ping_monitor::PingMonitorState;
 use services::session_service::{PendingSizes, SessionOwners};
@@ -226,6 +228,20 @@ fn main_window_title(version: &str) -> String {
     format!("HoTTY v{version}")
 }
 
+/// `hotty.exe --mcp-bridge`: relay MCP between stdio and the running app.
+/// Called from `main` before Tauri starts. Returns the exit code.
+pub fn run_mcp_bridge() -> i32 {
+    #[cfg(windows)]
+    {
+        services::mcp::bridge::run()
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("the MCP bridge is only available on Windows");
+        1
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -298,6 +314,7 @@ pub fn run() {
         .manage(WindowCounterState::new())
         .manage(WatchBufferState::new())
         .manage(SessionOwners::new())
+        .manage(McpState::new())
         .manage(PendingSizes::new())
         .manage(Arc::new(GcloudCacheState::new()))
         .manage(UpdaterState::new())
@@ -425,6 +442,11 @@ pub fn run() {
             list_log_files,
             read_log_file,
             confirm_log_dir,
+            // MCP bridge (ADR-028)
+            mcp_set_enabled,
+            mcp_client_count,
+            mcp_client_config,
+            mcp_reply,
             // AI chat logging
             ai_chat_log_append,
             ai_chat_log_close,
