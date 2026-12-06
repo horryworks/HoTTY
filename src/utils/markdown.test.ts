@@ -51,6 +51,12 @@ describe('renderMarkdown sanitization', () => {
         expect(html).not.toContain('alert(1)');
     });
 
+    it('drops markdown images, which would load with no click', () => {
+        const html = renderMarkdown('![x](http://asset.localhost/%5C%5Cevil%5Cs%5Ca.png)');
+        expect(html).not.toContain('<img');
+        expect(html).not.toContain('asset.localhost');
+    });
+
     it('strips inline event handlers', () => {
         const html = renderMarkdown('<img src="x" onerror="alert(1)">');
         expect(html).not.toContain('onerror');

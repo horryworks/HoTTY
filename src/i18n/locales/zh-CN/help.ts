@@ -238,7 +238,7 @@ export const help = {
     localLlmBody: "设置 → AI → AI 提供商 → 本地 LLM 可连接任何提供 OpenAI 兼容 API 的服务器（Ollama、LM Studio、llama.cpp、vLLM 等），本机或局域网中的机器均可。输入其地址（例如 http://localhost:11434），服务器需要时再输入 API 密钥。不产生费用。其他机器上的服务器首次会询问一次同意。小模型可能不遵守“每次回复一条命令”的规则，因此默认只有白名单中的命令会自动执行。如果回答似乎忘记了长输出的开头，请提高服务器的上下文长度（Ollama：OLLAMA_CONTEXT_LENGTH）。",
     mcpHeading: "AI 应用（MCP）",
     mcpBody:
-      "打开“设置 → MCP → 允许 AI 应用控制”，选择你的应用（Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex），点击“复制配置”，粘贴到该应用的 MCP 设置中（Claude Desktop 为 Settings → Developer → Edit Config），然后重启该应用。之后它可以列出你的标签页、读取屏幕和日志，并查询已保存的主机。每条命令、按键（Ctrl+C 除外）、连接和关闭都会先在 HoTTY 中弹出标有应用名称的确认；拒绝或两分钟内未回答则不会执行任何操作。密码和密钥永远不会提供给它。应用读取的内容会发送到该应用所用的 AI 服务。有应用连接期间，停靠栏会显示插头图标。",
+      "打开“设置 → MCP → 允许 AI 应用控制”，选择你的应用（Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex），点击“复制配置”，粘贴到该应用的 MCP 设置中（Claude Desktop 为 Settings → Developer → Edit Config），然后重启该应用。之后它可以列出你的标签页、读取屏幕和日志，并查询已保存的主机。每条命令、按键（Ctrl+C 除外）、连接和关闭都会先在 HoTTY 中弹出标有应用名称的确认；拒绝或两分钟内未回答则不会执行任何操作。密码和密钥永远不会提供给它。应用读取的内容会发送到该应用所用的 AI 服务。有应用连接期间，停靠栏会显示插头图标。如果应用给出理由，对话框会在应用名称下显示（这是应用自己的说法）。命令会在提示符回来后返回输出。",
     ownWindowHeading: "在独立窗口中使用 AI Chat",
     ownWindowBody:
       "AI Chat 工具栏右端的窗口按钮可以把整个面板移到独立窗口：对话、正在观察的终端、以及 AI 打开的终端都会一起过去，HoTTY 窗口就能完全留给终端。同一个按钮可以移回。在该窗口中，图钉按钮让它保持在其他应用之上，位置和大小会被记住。一个对话只存在于一处，因此在接收回复、执行命令或等待你确认期间按钮会变灰。关闭该窗口会结束其中的对话；有内容会丢失时会先询问。终端标签的右键菜单中也有「在 AI Chat 窗口中查看」。",

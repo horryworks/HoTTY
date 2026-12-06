@@ -38,6 +38,21 @@ describe('sanitizeHtml', () => {
     expect(sanitizeHtml('<base href="x">')).not.toContain('<base');
   });
 
+  it('drops media tags that would load a source on render (UNC via the asset protocol)', () => {
+    const unc = 'http://asset.localhost/%5C%5Cattacker.example%5Cs%5Ca.png';
+    for (const html of [
+      `<img src="${unc}">`,
+      '<img src="///host/x.png">',
+      `<picture><source srcset="${unc}"></picture>`,
+      `<video src="${unc}" poster="${unc}"></video>`,
+      `<audio src="${unc}"><track src="${unc}"></audio>`,
+    ]) {
+      const out = sanitizeHtml(html);
+      expect(out).not.toMatch(/<(img|picture|source|video|audio|track)\b/);
+      expect(out).not.toContain('asset.localhost');
+    }
+  });
+
   it('strips inline event handler attributes', () => {
     const result = sanitizeHtml('<img src="x" onerror="alert(1)" onload="alert(2)">');
     expect(result).not.toContain('onerror');

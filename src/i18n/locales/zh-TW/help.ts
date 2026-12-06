@@ -237,7 +237,7 @@ export const help = {
     localLlmBody: "設定 → AI → AI 供應商 → 本機 LLM 可連線到任何提供 OpenAI 相容 API 的伺服器（Ollama、LM Studio、llama.cpp、vLLM 等），本機或區域網路中的機器皆可。輸入其位址（例如 http://localhost:11434），伺服器需要時再輸入 API 金鑰。不會產生費用。其他機器上的伺服器第一次會詢問一次同意。小型模型可能不遵守「每次回覆一個指令」的規則，因此預設只有白名單中的指令會自動執行。如果回答似乎忘了長輸出的開頭，請提高伺服器的上下文長度（Ollama：OLLAMA_CONTEXT_LENGTH）。",
     mcpHeading: "AI 應用程式（MCP）",
     mcpBody:
-      "開啟「設定 → MCP → 允許 AI 應用程式控制」，選擇你的應用程式（Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex），按下「複製設定」，貼到該應用程式的 MCP 設定中（Claude Desktop 為 Settings → Developer → Edit Config），然後重新啟動該應用程式。之後它可以列出你的分頁、讀取畫面與記錄，並查詢已儲存的主機。每個命令、按鍵（Ctrl+C 除外）、連線和關閉都會先在 HoTTY 中顯示標有應用程式名稱的確認；拒絕或兩分鐘內未回答就不會執行任何動作。密碼與金鑰絕不會提供給它。應用程式讀取的內容會傳送到該應用程式所用的 AI 服務。有應用程式連線期間，停靠列會顯示插頭圖示。",
+      "開啟「設定 → MCP → 允許 AI 應用程式控制」，選擇你的應用程式（Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex），按下「複製設定」，貼到該應用程式的 MCP 設定中（Claude Desktop 為 Settings → Developer → Edit Config），然後重新啟動該應用程式。之後它可以列出你的分頁、讀取畫面與記錄，並查詢已儲存的主機。每個命令、按鍵（Ctrl+C 除外）、連線和關閉都會先在 HoTTY 中顯示標有應用程式名稱的確認；拒絕或兩分鐘內未回答就不會執行任何動作。密碼與金鑰絕不會提供給它。應用程式讀取的內容會傳送到該應用程式所用的 AI 服務。有應用程式連線期間，停靠列會顯示插頭圖示。如果應用程式附上理由，對話框會在應用程式名稱下顯示（這是應用程式自己的說法）。命令會在提示字元回來後傳回輸出。",
     ownWindowHeading: "在獨立視窗中使用 AI Chat",
     ownWindowBody:
       "AI Chat 工具列右端的視窗按鈕可以把整個面板移到獨立視窗：對話、正在觀察的終端機，以及 AI 開啟的終端機都會一起過去，HoTTY 視窗就能完全留給終端機。同一個按鈕可以移回。在該視窗中，圖釘按鈕讓它保持在其他應用程式之上，位置與大小會被記住。一個對話只存在於一處，因此在接收回覆、執行指令或等待你確認期間按鈕會變灰。關閉該視窗會結束其中的對話；有內容會遺失時會先詢問。終端機分頁的右鍵選單中也有「在 AI Chat 視窗中檢視」。",

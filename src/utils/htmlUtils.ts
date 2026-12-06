@@ -1,9 +1,17 @@
 import DOMPurify from 'dompurify';
 
-/** Sanitizes HTML produced by marked to prevent XSS from malicious AI responses. */
+/**
+ * Sanitizes HTML produced by marked to prevent XSS from malicious AI responses.
+ *
+ * Media tags are dropped too: they load their source as soon as they render,
+ * with no click. `http://asset.localhost/%5C%5Chost%5Cx.png` makes the app
+ * open a UNC path, and Windows then sends the user's NTLM hash to that host.
+ * Chat images are drawn from `data:` URLs outside this markup, and transcripts
+ * never contain images, so nothing legitimate is lost.
+ */
 export function sanitizeHtml(html: string): string {
     return DOMPurify.sanitize(html, {
-        FORBID_TAGS: ['style', 'form', 'input', 'meta', 'svg', 'iframe', 'object', 'embed', 'script', 'link', 'base'],
+        FORBID_TAGS: ['style', 'form', 'input', 'meta', 'svg', 'iframe', 'object', 'embed', 'script', 'link', 'base', 'img', 'picture', 'source', 'video', 'audio', 'track'],
         FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onfocus', 'onblur', 'onchange', 'onsubmit', 'onanimationstart', 'onanimationend', 'ontransitionend'],
     });
 }

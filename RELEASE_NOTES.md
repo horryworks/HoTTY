@@ -1,5 +1,24 @@
 # Release Notes
 
+## v2.1.6-beta2
+
+**Markdown in AI Chat and the Log Viewer no longer loads images, which could leak your Windows login; AI apps get a command's output back once the prompt returns, and approval dialogs show the app's reason.**
+
+### Improvements
+
+- **A command sent by an AI app returns its output once the prompt is back.** HoTTY waits until the device stops printing and a prompt is on the last line, so slow devices and long output are not cut short. If no prompt appears within 5 seconds, the reply says so and the app reads the rest later.
+- **Approval dialogs show why the app is asking.** An app can give a one-line reason with a command, key, connect or close. It appears under **Why, according to \<app\>:**, apart from the command. It is the app's own claim and is not checked.
+
+### Bug Fixes
+
+- **Ctrl+C stops programs in local tabs again.** When HoTTY was started from a launcher that ignores Ctrl+C, every PowerShell, cmd or WSL tab inherited that, and `ping -t` could not be stopped, from the keyboard or from an AI app.
+
+### Security
+
+- **Rendered Markdown no longer loads images or other media.** An image link in an AI reply or in a `.md` transcript opened in the Log Viewer could make HoTTY open a network path as soon as it was shown. Windows then sends a hash of your login to that host. Text from a device, read by the AI, could cause such a link. Images you attach to AI Chat still show.
+- **Commands from AI apps may not contain invisible formatting characters** (zero-width spaces, right-to-left overrides), so the approval dialog cannot show text that reads differently from what is sent. The same characters are removed from the app's reason.
+- **Dependency updates:** dompurify 3.5.0, cross-spawn 7.1.1 (build tools only; clears the accepted GHSA-ghv9-86vm-4v8m). RUSTSEC-2026-0620 (curve25519-dalek) stays accepted as in beta1.
+
 ## v2.1.6-beta1
 
 **AI apps such as Claude Desktop can now read and, with your approval, operate HoTTY's terminals over MCP, and hosts can share one saved login through credential sets.**
