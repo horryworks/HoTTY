@@ -38,7 +38,7 @@ export const McpApprovalDialog: React.FC<McpApprovalDialogProps> = ({ approval, 
         refuseRef.current?.focus();
     }, [approval]);
 
-    const { kind, target, pane, detail, verdict, lastLine, client } = approval;
+    const { kind, target, pane, detail, verdict, lastLine, client, purpose } = approval;
 
     return (
         <Dialog
@@ -64,6 +64,12 @@ export const McpApprovalDialog: React.FC<McpApprovalDialogProps> = ({ approval, 
                 {pane !== null && <span className="mcp-approval-pane">{pane}</span>}
                 <span>{target}</span>
             </div>
+            {purpose && (
+                <div className="mcp-approval-purpose">
+                    <span className="mcp-approval-label">{t('dialogs.mcp.purpose', { client: client ?? 'MCP' })}</span>
+                    <span>{purpose}</span>
+                </div>
+            )}
             <pre className="mcp-approval-detail">{detail}</pre>
             {verdict && (
                 <div className={`mcp-approval-verdict ${verdict.safe ? 'safe' : 'unsure'}`} title={verdict.reason}>

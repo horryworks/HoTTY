@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "Reglas de ejecución automática: solo lectura",
     verdictUnsure: "Reglas de ejecución automática: no consta que sea solo lectura",
     screen: "Pantalla:",
+    purpose: "Motivo, según {{client}}:",
   },
   paste: {
     header: 'Confirmación de pegado',

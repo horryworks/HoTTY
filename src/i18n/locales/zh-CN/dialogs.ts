@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "自动执行规则：只读",
     verdictUnsure: "自动执行规则：无法确认只读",
     screen: "屏幕：",
+    purpose: "{{client}} 的说明：",
   },
   paste: {
     header: '粘贴确认',

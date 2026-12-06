@@ -93,6 +93,31 @@ impl LocalConfig {
 use super::sensitive_env::sanitized_env;
 
 // ---------------------------------------------------------------------------
+// Ctrl+C in local shells
+// ---------------------------------------------------------------------------
+
+/// Let programs in local tabs be stopped with Ctrl+C.
+///
+/// "Ignore Ctrl+C" is a per-process flag that Windows copies to every child.
+/// A launcher that set it (some shells, scripts and terminals do) passed it to
+/// HoTTY, and HoTTY then passed it to every shell it opened: `ping -t` in a
+/// PowerShell tab could not be stopped, from the keyboard or over MCP.
+/// Started from Explorer the flag is clear, so this only undoes an inherited
+/// one. Call once at startup, before any shell is spawned.
+pub fn accept_ctrl_c_in_children() {
+    #[cfg(windows)]
+    {
+        // SAFETY: no handler is passed; with None this call only clears the
+        // process's ignore-Ctrl+C flag, and it touches no memory of ours.
+        if let Err(e) =
+            unsafe { windows::Win32::System::Console::SetConsoleCtrlHandler(None, false) }
+        {
+            log::warn!("local: could not re-enable Ctrl+C for child shells: {e}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
 

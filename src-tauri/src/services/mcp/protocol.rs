@@ -18,6 +18,9 @@ pub const MAX_RESULT_BYTES: usize = 2 * 1024 * 1024;
 /// Longest command `send_command` accepts.
 pub const MAX_COMMAND_CHARS: usize = 1024;
 
+/// Longest `purpose` kept, in characters. Longer text is cut, not refused.
+pub const MAX_PURPOSE_CHARS: usize = 300;
+
 /// Protocol revisions this server speaks. The newest is answered when the
 /// client asks for one we do not know.
 const SUPPORTED_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -25,9 +28,8 @@ const SUPPORTED_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 pub const SERVER_NAME: &str = "hotty";
 
 /// Text shown to the AI when the app cannot be reached.
-pub const NOT_RUNNING_TEXT: &str =
-    "HoTTY is not running, or \"Allow control from Claude Desktop\" \
-     is off in HoTTY's Settings (AI tab). Ask the user to start HoTTY and turn it on.";
+pub const NOT_RUNNING_TEXT: &str = "HoTTY is not running, or \"Allow control from AI apps\" \
+     is off in HoTTY's Settings (MCP tab). Ask the user to start HoTTY and turn it on.";
 
 // ---------------------------------------------------------------------------
 // JSON-RPC helpers
@@ -123,7 +125,9 @@ pub fn answer_local(id: &Value, method: &str, params: &Value) -> Option<Value> {
 
 const INSTRUCTIONS: &str = "HoTTY is the user's terminal emulator (SSH, Telnet, serial, WSL, \
 local shells). Start with list_sessions to see the open tabs; every other tool takes a \
-session_id from that list. read_screen shows what the user sees; read_new_output returns only \
+session_id from that list. Give `purpose` with every call that needs approval: one short \
+sentence, in the user's language, saying why you are doing it; the user reads it in the \
+approval dialog next to the command. read_screen shows what the user sees; read_new_output returns only \
 what arrived since your last read of that tab; send_command returns its own output. \
 send_command, send_key (except ctrl_c), \
 connect and disconnect each show an approval dialog in HoTTY and wait for the user; a \
@@ -139,6 +143,12 @@ pub const SEND_KEYS: &[&str] = &["ctrl_c", "enter", "space", "q", "tab", "esc"];
 
 fn session_arg() -> Value {
     json!({ "type": "string", "description": "A session_id from list_sessions." })
+}
+
+fn purpose_arg() -> Value {
+    json!({ "type": "string", "maxLength": MAX_PURPOSE_CHARS,
+            "description": "Why you are doing this, in one short sentence in the user's \
+                            language. Shown to the user in the approval dialog. Always give it." })
 }
 
 fn tool(
@@ -226,7 +236,8 @@ pub fn tool_catalogue() -> Vec<Value> {
             json!({
                 "session_id": session_arg(),
                 "command": { "type": "string", "maxLength": MAX_COMMAND_CHARS,
-                             "description": "One line, no line breaks or control characters." }
+                             "description": "One line, no line breaks or control characters." },
+                "purpose": purpose_arg()
             }),
             &["session_id", "command"],
             false,
@@ -237,7 +248,8 @@ pub fn tool_catalogue() -> Vec<Value> {
              esc (approved by the user first).",
             json!({
                 "session_id": session_arg(),
-                "key": { "type": "string", "enum": SEND_KEYS }
+                "key": { "type": "string", "enum": SEND_KEYS },
+                "purpose": purpose_arg()
             }),
             &["session_id", "key"],
             false,
@@ -246,14 +258,17 @@ pub fn tool_catalogue() -> Vec<Value> {
             "connect",
             "Open a saved host-tree connection in a new visible tab. The user approves it in \
              HoTTY first; credentials stay inside HoTTY.",
-            json!({ "host_id": { "type": "string", "description": "An id from list_hosts." } }),
+            json!({
+                "host_id": { "type": "string", "description": "An id from list_hosts." },
+                "purpose": purpose_arg()
+            }),
             &["host_id"],
             false,
         ),
         tool(
             "disconnect",
             "Close a tab and its connection. The user approves it in HoTTY first.",
-            json!({ "session_id": session_arg() }),
+            json!({ "session_id": session_arg(), "purpose": purpose_arg() }),
             &["session_id"],
             false,
         ),
@@ -299,14 +314,35 @@ const MAX_CLIENT_LABEL: usize = 48;
 /// Clean a client-supplied label for display: no control characters,
 /// collapsed whitespace, bounded length. `None` when nothing is left.
 pub fn clean_label(v: Option<&Value>) -> Option<String> {
-    let raw = v?.as_str()?;
-    let words: Vec<&str> = raw
+    clean_text(v?.as_str()?, MAX_CLIENT_LABEL)
+}
+
+/// One display line from caller-supplied text: control and invisible
+/// formatting characters (bidi overrides and the like) dropped, whitespace
+/// collapsed, cut to `max` characters. `None` when nothing is left.
+fn clean_text(raw: &str, max: usize) -> Option<String> {
+    let words: Vec<String> = raw
         .split(|c: char| c.is_whitespace() || c.is_control())
+        .map(|w| {
+            w.chars()
+                .filter(|c| !is_format_char(*c))
+                .collect::<String>()
+        })
         .filter(|w| !w.is_empty())
         .collect();
     let joined = words.join(" ");
-    let out: String = joined.chars().take(MAX_CLIENT_LABEL).collect();
+    let out: String = joined.chars().take(max).collect();
     (!out.is_empty()).then_some(out)
+}
+
+/// The optional `purpose` argument, cleaned for the approval dialog.
+/// Absent or blank gives `None`; a non-string is an error.
+fn purpose(args: &Map<String, Value>) -> Result<Option<String>, String> {
+    match args.get("purpose") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(clean_text(s, MAX_PURPOSE_CHARS)),
+        Some(_) => Err("`purpose` must be a string".into()),
+    }
 }
 
 /// The label for an `initialize` request's `clientInfo`: `name version`.
@@ -417,18 +453,19 @@ pub fn parse_tool_call(params: &Value) -> Result<ToolCall, String> {
         .and_then(Value::as_str)
         .ok_or("missing tool name")?;
     let empty = Map::new();
-    let args = match params.get("arguments") {
+    let raw_args = match params.get("arguments") {
         None | Some(Value::Null) => &empty,
         Some(Value::Object(m)) => m,
         Some(_) => return Err("arguments must be an object".into()),
     };
+    let args = raw_args;
 
     let session_only = |approval: bool| -> Result<(Value, Route, bool), String> {
         let id = session_id(args)?;
         Ok((json!({ "session_id": id }), Route::Session(id), approval))
     };
 
-    let (args, route, needs_approval) = match name {
+    let (mut args, route, needs_approval) = match name {
         "list_sessions" => (json!({}), Route::AllWindows, false),
         "list_logs" => (json!({}), Route::AnyWindow, false),
         "read_screen" => {
@@ -494,6 +531,11 @@ pub fn parse_tool_call(params: &Value) -> Result<ToolCall, String> {
         }
         other => return Err(format!("unknown tool `{other}`")),
     };
+    if matches!(name, "send_command" | "send_key" | "connect" | "disconnect") {
+        if let Some(p) = purpose(raw_args)? {
+            args["purpose"] = Value::String(p);
+        }
+    }
     Ok(ToolCall {
         tool: name.to_string(),
         args,
@@ -656,6 +698,51 @@ mod tests {
         }
         // Ordinary non-ASCII text a device might take stays allowed.
         assert!(validate_command("description Büro-Switch 東京").is_ok());
+    }
+
+    #[test]
+    fn purpose_is_cleaned_and_kept_only_for_approved_tools() {
+        let call = |name: &str, purpose: Value| {
+            parse_tool_call(&json!({"name": name, "arguments": {
+                "session_id":"s1","command":"show run","key":"enter","host_id":"h1",
+                "purpose": purpose}}))
+        };
+        let c = call(
+            "send_command",
+            json!("  Check the\nrunning config\u{202E} "),
+        )
+        .unwrap();
+        assert_eq!(c.args["purpose"], "Check the running config");
+        for name in ["send_key", "connect", "disconnect"] {
+            assert_eq!(
+                call(name, json!("why")).unwrap().args["purpose"],
+                "why",
+                "{name}"
+            );
+        }
+        // Read-only tools never carry it.
+        assert!(call("read_screen", json!("why"))
+            .unwrap()
+            .args
+            .get("purpose")
+            .is_none());
+        // Absent, null or blank: no purpose, and the call still goes through.
+        assert!(call("send_command", Value::Null)
+            .unwrap()
+            .args
+            .get("purpose")
+            .is_none());
+        assert!(call("send_command", json!(" \u{200B} "))
+            .unwrap()
+            .args
+            .get("purpose")
+            .is_none());
+        assert!(call("send_command", json!(5)).is_err());
+        let long = call("send_command", json!("x".repeat(1000))).unwrap();
+        assert_eq!(
+            long.args["purpose"].as_str().unwrap().chars().count(),
+            MAX_PURPOSE_CHARS
+        );
     }
 
     #[test]

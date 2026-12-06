@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "자동 실행 규칙: 읽기 전용",
     verdictUnsure: "자동 실행 규칙: 읽기 전용인지 알 수 없음",
     screen: "화면:",
+    purpose: "{{client}}의 설명:",
   },
   paste: {
     header: '붙여넣기 확인',

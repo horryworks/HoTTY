@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "自動執行規則：唯讀",
     verdictUnsure: "自動執行規則：無法確認唯讀",
     screen: "畫面：",
+    purpose: "{{client}} 的說明：",
   },
   paste: {
     header: '貼上確認',

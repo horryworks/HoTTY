@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "Règles d’exécution automatique : lecture seule",
     verdictUnsure: "Règles d’exécution automatique : lecture seule non garantie",
     screen: "Écran :",
+    purpose: "Raison, selon {{client}} :",
   },
   paste: {
     header: 'Confirmation de collage',

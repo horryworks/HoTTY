@@ -21,6 +21,25 @@ import { classifyStatic } from './aiCommandClassifier';
  */
 const UNSAFE_COMMAND_CHARS = /[\p{Cc}\p{Cf}]/u;
 
+/** Longest `purpose` shown. Mirrors `MAX_PURPOSE_CHARS` in the backend. */
+const MAX_PURPOSE_CHARS = 300;
+
+/**
+ * The caller's `purpose` as one display line: controls and invisible
+ * formatting characters dropped, whitespace collapsed, length capped. The
+ * backend already did this; repeated because the text lands in the approval
+ * dialog next to the command.
+ */
+export function cleanPurpose(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const out = v
+    .replace(/[\p{Cf}]/gu, '')
+    .split(/[\s\p{Cc}]+/u)
+    .filter(Boolean)
+    .join(' ');
+  return [...out].slice(0, MAX_PURPOSE_CHARS).join('') || undefined;
+}
+
 /** Largest text returned for one call. The backend refuses anything above 2 MB. */
 export const MAX_TEXT_CHARS = 256 * 1024;
 /** How long an approval waits before it counts as refused. */
@@ -28,7 +47,7 @@ export const APPROVAL_TIMEOUT_MS = 120_000;
 /** Lines `read_new_output` returns the first time it sees a tab. */
 const FIRST_READ_LINES = 100;
 /** `send_command` returns once the tab has printed nothing for this long. */
-export const SETTLE_QUIET_MS = 600;
+const SETTLE_QUIET_MS = 600;
 /** Longest `send_command` waits for output after sending (well inside the backend's limit). */
 export const SETTLE_MAX_MS = 5_000;
 const SETTLE_POLL_MS = 100;
@@ -59,6 +78,8 @@ export interface McpApproval {
   lastLine?: string;
   /** The app asking, as it named itself. */
   client?: string;
+  /** Why the app says it is doing this — its own words, not checked. */
+  purpose?: string;
 }
 
 export interface McpLogFile {
@@ -150,11 +171,25 @@ function screenState(term: Terminal): string {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** Characters a shell or device prompt usually ends with. */
+const PROMPT_END = /[>#$%\]]$/;
+
+/**
+ * Whether the line under the cursor looks like a prompt: the one shown before
+ * the command, or any line ending like one. Output that only pauses (ping,
+ * a slow device) ends some other way, so a pause alone is not "done".
+ */
+function promptIsBack(term: Terminal, promptBefore: string): boolean {
+  const line = lastLine(term);
+  return line === promptBefore || PROMPT_END.test(line);
+}
+
 /**
  * Wait until the tab has been quiet for SETTLE_QUIET_MS after it first
- * changes, or SETTLE_MAX_MS in all. True when the output settled.
+ * changes with a prompt on its last line, or SETTLE_MAX_MS in all. True when
+ * the command looks finished.
  */
-async function waitForSettle(term: Terminal): Promise<boolean> {
+async function waitForSettle(term: Terminal, promptBefore: string): Promise<boolean> {
   const start = Date.now();
   let last = screenState(term);
   let changedAt: number | null = null;
@@ -164,7 +199,11 @@ async function waitForSettle(term: Terminal): Promise<boolean> {
     if (now !== last) {
       last = now;
       changedAt = Date.now();
-    } else if (changedAt !== null && Date.now() - changedAt >= SETTLE_QUIET_MS) {
+    } else if (
+      changedAt !== null &&
+      Date.now() - changedAt >= SETTLE_QUIET_MS &&
+      promptIsBack(term, promptBefore)
+    ) {
       return true;
     }
   }
@@ -259,8 +298,11 @@ export class McpToolRunner {
     return capText(note + redactSecrets(text));
   }
 
-  private async ask(req: McpRequest, a: Omit<McpApproval, 'client'>): Promise<void> {
-    if (!(await this.api.approve({ ...a, client: req.client ?? undefined }))) {
+  private async ask(req: McpRequest, a: Omit<McpApproval, 'client' | 'purpose'>): Promise<void> {
+    const approval: McpApproval = { ...a, client: req.client ?? undefined };
+    const purpose = cleanPurpose(req.args.purpose);
+    if (purpose) approval.purpose = purpose;
+    if (!(await this.api.approve(approval))) {
       throw new McpRefusal('the user refused this in HoTTY');
     }
   }
@@ -369,15 +411,16 @@ export class McpToolRunner {
           verdict: { safe: v.autoExec, reason: v.reason },
           lastLine: redactSecrets(lastLine(term)),
         });
+        const promptBefore = lastLine(term);
         this.markCursor(id, term);
         await this.api.sendInput(id, `${cmd}\r`);
         // Give the answer back with the call, so a model does not read
         // before the device has replied and conclude there was no output.
-        const settled = await waitForSettle(term);
+        const settled = await waitForSettle(term, promptBefore);
         const out = this.readNew(id, term);
         return settled
           ? out
-          : `${out}\n[still running or waiting for input after ${SETTLE_MAX_MS / 1000} s; call read_new_output for the rest]`;
+          : `${out}\n[no prompt yet after ${SETTLE_MAX_MS / 1000} s: still running or waiting for input; call read_new_output for the rest]`;
       }
 
       case 'send_key': {

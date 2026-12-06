@@ -23,6 +23,25 @@
     font-size: calc(var(--font-size-base) - 3px);
 }
 
+/* The app's own explanation. Kept visibly apart from HoTTY's text (label,
+   left rule) because the app wrote it and nothing checks it. */
+.mcp-approval-purpose {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 8px;
+    padding-left: 8px;
+    border-left: 2px solid var(--border-color);
+    font-size: calc(var(--font-size-base) - 1px);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.mcp-approval-purpose .mcp-approval-label {
+    font-size: calc(var(--font-size-base) - 2px);
+    color: var(--text-secondary);
+}
+
 .mcp-approval-detail {
     margin: 0 0 8px;
     padding: 6px 12px;

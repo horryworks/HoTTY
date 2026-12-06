@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "Auto-execute rules: read-only",
     verdictUnsure: "Auto-execute rules: not known to be read-only",
     screen: "Screen:",
+    purpose: "Why, according to {{client}}:",
   },
   paste: {
     header: 'Paste Confirmation',

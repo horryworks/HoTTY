@@ -20,6 +20,17 @@ describe('McpApprovalDialog', () => {
     expect(screen.getByText('sw-01#')).toBeTruthy();
   });
 
+  it("shows the app's purpose under a label naming the app, and nothing when there is none", () => {
+    const { unmount } = render(
+      <McpApprovalDialog approval={{ ...approval, client: 'Claude Desktop', purpose: 'Check the firmware version' }} onAnswer={() => {}} />,
+    );
+    expect(screen.getByText('Check the firmware version')).toBeTruthy();
+    expect(screen.getByText('Why, according to Claude Desktop:')).toBeTruthy();
+    unmount();
+    render(<McpApprovalDialog approval={approval} onAnswer={() => {}} />);
+    expect(screen.queryByText(/according to/)).toBeNull();
+  });
+
   it('names the app that asked in the title, or MCP when it gave no name', () => {
     const { unmount } = render(<McpApprovalDialog approval={{ ...approval, client: 'Claude Desktop' }} onAnswer={() => {}} />);
     expect(screen.getByText('Claude Desktop · Run this command?')).toBeTruthy();

@@ -244,6 +244,7 @@ pub fn run_mcp_bridge() -> i32 {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    services::local::accept_ctrl_c_in_children();
     tauri::Builder::default()
         // MUST be the first plugin registered (tauri-plugin-single-instance
         // requirement). A second EXE launch is forwarded here instead of

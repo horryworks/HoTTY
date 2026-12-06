@@ -4,6 +4,7 @@ import {
   McpToolRunner,
   McpRefusal,
   capText,
+  cleanPurpose,
   MAX_TEXT_CHARS,
   SETTLE_MAX_MS,
   type McpApi,
@@ -177,6 +178,24 @@ describe('McpToolRunner — writing', () => {
     expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'command', client: 'Cursor 1.2' }));
   });
 
+  it("shows the app's stated purpose in the approval, cleaned to one line", async () => {
+    vi.useFakeTimers();
+    const { runner, api } = setup();
+    await settled(
+      runner.run(call('send_command', { session_id: 's1', command: 'show clock', purpose: ' Check\nthe time\u202E ' })),
+    );
+    expect(api.approve).toHaveBeenLastCalledWith(expect.objectContaining({ purpose: 'Check the time' }));
+    await runner.run(call('disconnect', { session_id: 's1', purpose: 'Done here' }));
+    expect(api.approve).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'disconnect', purpose: 'Done here' }));
+  });
+
+  it('leaves purpose out when the app gave none', async () => {
+    vi.useFakeTimers();
+    const { runner, api } = setup();
+    await settled(runner.run(call('send_command', { session_id: 's1', command: 'show clock' })));
+    expect(vi.mocked(api.approve).mock.calls[0][0]).not.toHaveProperty('purpose');
+  });
+
   it('returns the output once the tab goes quiet', async () => {
     vi.useFakeTimers();
     const { runner, api, push } = setup();
@@ -189,7 +208,7 @@ describe('McpToolRunner — writing', () => {
     const out = (await p) as string;
     expect(out).toContain('12:00:00 JST');
     expect(out.trim().endsWith('sw-01#')).toBe(true);
-    expect(out).not.toContain('still running');
+    expect(out).not.toContain('no prompt yet');
     // The read position moved past it: nothing new to read now.
     const again = (await runner.run(call('read_new_output', { session_id: 's1' }))) as string;
     expect(again).not.toContain('12:00:00');
@@ -208,8 +227,39 @@ describe('McpToolRunner — writing', () => {
     });
     const out = (await settled(runner.run(call('send_command', { session_id: 's1', command: 'ping 192.0.2.1' })))) as string;
     expect(out).toContain('reply 0');
-    expect(out).toContain('still running');
+    expect(out).toContain('no prompt yet');
     vi.clearAllTimers();
+  });
+
+  it('a pause in the output is not the end while no prompt has come back', async () => {
+    vi.useFakeTimers();
+    const { runner, api, push } = setup();
+    vi.mocked(api.sendInput).mockImplementation(async () => {
+      // One line a second, like ping: each gap is longer than the quiet window.
+      let n = 0;
+      const tick = () => {
+        push(`Reply from 192.0.2.1: time=1ms TTL=64 n${n++}`);
+        setTimeout(tick, 1000);
+      };
+      setTimeout(tick, 100);
+    });
+    const out = (await settled(runner.run(call('send_command', { session_id: 's1', command: 'ping -t 192.0.2.1' })))) as string;
+    expect(out).toContain('n3');
+    expect(out).toContain('no prompt yet');
+    vi.clearAllTimers();
+  });
+
+  it('a prompt that changed still counts as done', async () => {
+    vi.useFakeTimers();
+    const { runner, api, push } = setup();
+    vi.mocked(api.sendInput).mockImplementation(async () => {
+      setTimeout(() => push('configure terminal', 'sw-01(config)#'), 200);
+    });
+    const p = runner.run(call('send_command', { session_id: 's1', command: 'configure terminal' }));
+    await vi.advanceTimersByTimeAsync(1500);
+    const out = (await p) as string;
+    expect(out.trim().endsWith('sw-01(config)#')).toBe(true);
+    expect(out).not.toContain('no prompt yet');
   });
 
   it('sends nothing when the user refuses', async () => {
@@ -287,5 +337,14 @@ describe('capText', () => {
     const out = capText(long);
     expect(out.endsWith('END')).toBe(true);
     expect(out.startsWith('[…3 earlier characters omitted]')).toBe(true);
+  });
+});
+
+describe('cleanPurpose', () => {
+  it('drops non-strings, blanks and invisible characters, and caps the length', () => {
+    expect(cleanPurpose(5)).toBeUndefined();
+    expect(cleanPurpose(' \u200B ')).toBeUndefined();
+    expect(cleanPurpose('a\u0007b\u2066c')).toBe('a bc');
+    expect([...cleanPurpose('x'.repeat(1000))!]).toHaveLength(300);
   });
 });

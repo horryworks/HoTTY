@@ -32,6 +32,7 @@ export const dialogs = {
     verdictSafe: "自動実行の判定：読み取りだけ",
     verdictUnsure: "自動実行の判定：読み取りだけとは言えない",
     screen: "画面：",
+    purpose: "{{client}} による説明：",
   },
   paste: {
     header: '貼り付けの確認',
