@@ -12,7 +12,9 @@ import DOMPurify from 'dompurify';
 export function sanitizeHtml(html: string): string {
     return DOMPurify.sanitize(html, {
         FORBID_TAGS: ['style', 'form', 'input', 'meta', 'svg', 'iframe', 'object', 'embed', 'script', 'link', 'base', 'img', 'picture', 'source', 'video', 'audio', 'track'],
-        FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onfocus', 'onblur', 'onchange', 'onsubmit', 'onanimationstart', 'onanimationend', 'ontransitionend'],
+        // `background` (table/td) loads like an <img>; the rest only matter
+        // if a media tag ever slips back in, and cost nothing.
+        FORBID_ATTR: ['background', 'poster', 'srcset', 'lowsrc', 'dynsrc', 'ping', 'style', 'onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onfocus', 'onblur', 'onchange', 'onsubmit', 'onanimationstart', 'onanimationend', 'ontransitionend'],
     });
 }
 

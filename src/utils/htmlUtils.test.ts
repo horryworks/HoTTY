@@ -46,6 +46,8 @@ describe('sanitizeHtml', () => {
       `<picture><source srcset="${unc}"></picture>`,
       `<video src="${unc}" poster="${unc}"></video>`,
       `<audio src="${unc}"><track src="${unc}"></audio>`,
+      `<table background="${unc}"><tr><td background="${unc}">x</td><th background="${unc}">y</th></tr></table>`,
+      `<a href="#" ping="${unc}">x</a>`,
     ]) {
       const out = sanitizeHtml(html);
       expect(out).not.toMatch(/<(img|picture|source|video|audio|track)\b/);

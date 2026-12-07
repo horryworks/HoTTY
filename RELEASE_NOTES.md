@@ -1,5 +1,13 @@
 # Release Notes
 
+## v2.1.6-beta3
+
+**Closes the rest of the Markdown login leak: a table's background image in an AI reply or a `.md` file could still make Windows send your login hash.**
+
+### Security
+
+- **Rendered Markdown no longer loads a table's background image.** beta2 stopped images and other media, but a table or cell with a `background` attribute still opened a network path as soon as it was shown, and Windows then sent a hash of your login to that host. The attribute is now removed, along with others that load a source (`poster`, `srcset`, `ping`).
+
 ## v2.1.6-beta2
 
 **Markdown in AI Chat and the Log Viewer no longer loads images, which could leak your Windows login; AI apps get a command's output back once the prompt returns, and approval dialogs show the app's reason.**
