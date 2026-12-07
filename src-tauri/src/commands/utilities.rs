@@ -2,6 +2,7 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 
+use crate::services::background_image;
 use crate::services::log_manager::LogManager;
 
 // ---------------------------------------------------------------------------
@@ -38,23 +39,36 @@ pub fn log_debug(level: String, category: String, message: String) {
 }
 
 // ---------------------------------------------------------------------------
-// select_image  — open a file dialog to select an image file
+// select_image  — pick a pane background and copy it into the app folder
 // ---------------------------------------------------------------------------
 
+/// Pick a pane background via the native file dialog and copy it into the
+/// app's `backgrounds` folder. Returns the URL the webview loads it from
+/// (served by the `hottybg` scheme registered in `lib.rs`), or None on cancel.
+///
+/// The source path comes only from the user's own click in the OS dialog;
+/// no path from the webview is ever read.
 #[tauri::command]
 pub async fn select_image(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri::Manager;
     use tauri_plugin_dialog::DialogExt;
 
-    let file_path = app
+    let Some(picked) = app
         .dialog()
         .file()
-        .add_filter(
-            "Images",
-            &["png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "svg"],
-        )
-        .blocking_pick_file();
-
-    Ok(file_path.map(|p| p.to_string()))
+        .add_filter("Images", &background_image::extensions())
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let src = picked.into_path().map_err(|e| e.to_string())?;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join(background_image::DIR_NAME);
+    let name = background_image::import(&src, &dir).map_err(|e| e.to_string())?;
+    Ok(Some(background_image::url_for(&name)))
 }
 
 // ---------------------------------------------------------------------------

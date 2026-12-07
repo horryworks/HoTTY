@@ -69,7 +69,7 @@ export const settings = {
     unusedPaneBackground: 'Фон неиспользуемой панели',
     paneBackgroundColor: 'цвет',
     paneBackgroundImage: 'изображение',
-    paneBackgroundImagePlaceholder: 'напр. http://asset.localhost/...',
+    imageNotUsable: 'Не удалось использовать это изображение',
     browse: 'Обзор…',
     clearImage: 'Очистить изображение',
     clear: 'Очистить',

@@ -58,12 +58,12 @@ describe('GridLayout', () => {
 
   it('applies backgroundImage url when mode is image and image is set', () => {
     useSettingsStore.getState().update('paneBackgroundMode', 'image');
-    useSettingsStore.getState().update('paneBackgroundImage', 'http://asset.localhost/foo.png');
+    useSettingsStore.getState().update('paneBackgroundImage', 'http://hottybg.localhost/0123456789abcdef0123456789abcdef.png');
     const { container } = render(
       <GridLayout renderPane={() => null} onDropSession={() => {}} />
     );
     const cell = container.querySelector('.grid-layout-cell') as HTMLElement;
-    expect(cell.style.backgroundImage).toContain('http://asset.localhost/foo.png');
+    expect(cell.style.backgroundImage).toContain('http://hottybg.localhost/0123456789abcdef0123456789abcdef.png');
   });
 
   it('calls onDropSession with the session id and pane id on drop', () => {

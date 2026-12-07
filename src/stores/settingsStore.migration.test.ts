@@ -284,3 +284,32 @@ describe('settingsStore v39 migration (MCP bridge)', () => {
     expect(s.mcpEnabled).toBe(false);
   });
 });
+
+describe('settingsStore v40 migration (pane background off the asset protocol)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('drops an old asset-protocol background so it is picked again', async () => {
+    const s = await rehydrateFrom(
+      { language: 'en', paneBackgroundMode: 'image', paneBackgroundImage: 'http://asset.localhost/C%3A%5Cpics%5Cbg.png' },
+      39,
+    );
+    expect(s.paneBackgroundImage).toBe('');
+    expect(s.paneBackgroundMode).toBe('image');
+  });
+
+  it('drops a UNC path hidden in an asset URL', async () => {
+    const s = await rehydrateFrom(
+      { language: 'en', paneBackgroundImage: 'http://asset.localhost/%5C%5Chost%5Cs%5Ca.png' },
+      39,
+    );
+    expect(s.paneBackgroundImage).toBe('');
+  });
+
+  it('keeps a background the backend already copied', async () => {
+    const url = 'http://hottybg.localhost/0123456789abcdef0123456789abcdef.png';
+    const s = await rehydrateFrom({ language: 'en', paneBackgroundImage: url }, 39);
+    expect(s.paneBackgroundImage).toBe(url);
+  });
+});

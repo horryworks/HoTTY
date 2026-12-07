@@ -86,9 +86,9 @@ describe('settingsStore', () => {
 
   it('updates pane background mode and image', () => {
     useSettingsStore.getState().update('paneBackgroundMode', 'image');
-    useSettingsStore.getState().update('paneBackgroundImage', 'http://asset.localhost/foo.png');
+    useSettingsStore.getState().update('paneBackgroundImage', 'http://hottybg.localhost/0123456789abcdef0123456789abcdef.png');
     expect(useSettingsStore.getState().paneBackgroundMode).toBe('image');
-    expect(useSettingsStore.getState().paneBackgroundImage).toBe('http://asset.localhost/foo.png');
+    expect(useSettingsStore.getState().paneBackgroundImage).toBe('http://hottybg.localhost/0123456789abcdef0123456789abcdef.png');
   });
 
   it('updates the theme field', () => {

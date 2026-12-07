@@ -1,4 +1,4 @@
-import { invoke, convertFileSrc } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
@@ -547,6 +547,10 @@ export const tauriService = {
   // File dialogs
   // -----------------------------------------------------------------------
 
+  /**
+   * Pick a pane background. The backend copies the file into the app folder
+   * and returns the `hottybg` URL to load it from; null when cancelled.
+   */
   async selectImage(): Promise<string | null> {
     return invoke<string | null>('select_image');
   },
@@ -564,16 +568,6 @@ export const tauriService = {
   async selectFile(title: string): Promise<string | null> {
     const selected = await dialogOpen({ multiple: false, directory: false, title });
     return typeof selected === 'string' ? selected : null;
-  },
-
-  /**
-   * Convert an absolute filesystem path into a URL the webview can load through
-   * Tauri's asset protocol (scoped by `assetProtocol.scope` in
-   * `tauri.conf.json`). Synchronous — `convertFileSrc` is pure string rewriting,
-   * not IPC — so callers must not await it.
-   */
-  toAssetUrl(path: string): string {
-    return convertFileSrc(path);
   },
 
   async confirmLogDir(path: string): Promise<boolean> {

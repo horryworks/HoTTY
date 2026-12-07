@@ -69,7 +69,7 @@ export const settings = {
     unusedPaneBackground: 'Arrière-plan des volets inutilisés',
     paneBackgroundColor: 'couleur',
     paneBackgroundImage: 'image',
-    paneBackgroundImagePlaceholder: 'ex. http://asset.localhost/...',
+    imageNotUsable: 'Cette image ne peut pas être utilisée',
     browse: 'Parcourir…',
     clearImage: "Effacer l'image",
     clear: 'Effacer',

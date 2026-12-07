@@ -495,3 +495,12 @@
   font-size: calc(var(--font-size-base) - 1px);
   color: var(--text-secondary);
 }
+
+/* Pane background preview (Appearance tab) */
+.settings-bg-thumb {
+  height: 40px;
+  max-width: 120px;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}

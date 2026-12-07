@@ -4,8 +4,10 @@ import DOMPurify from 'dompurify';
  * Sanitizes HTML produced by marked to prevent XSS from malicious AI responses.
  *
  * Media tags are dropped too: they load their source as soon as they render,
- * with no click. `http://asset.localhost/%5C%5Chost%5Cx.png` makes the app
- * open a UNC path, and Windows then sends the user's NTLM hash to that host.
+ * with no click. While Tauri's asset protocol was on,
+ * `http://asset.localhost/%5C%5Chost%5Cx.png` made the app open a UNC path and
+ * Windows sent the user's NTLM hash to that host. The protocol is off now;
+ * this ban stays so no future local scheme can be reached from markup.
  * Chat images are drawn from `data:` URLs outside this markup, and transcripts
  * never contain images, so nothing legitimate is lost.
  */

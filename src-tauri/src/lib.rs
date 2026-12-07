@@ -182,6 +182,45 @@ fn cleanup_window_web_browsers(app: &tauri::AppHandle, label: &str) {
     services::web_browser::destroy_for_window(&state, label);
 }
 
+/// Answer a `hottybg` request: only for app webviews, and only a file name
+/// that `background_image` wrote into its own folder.
+fn serve_background_image<R: tauri::Runtime>(
+    ctx: &tauri::UriSchemeContext<'_, R>,
+    request: &tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::{header, Response, StatusCode};
+
+    let not_found = || {
+        Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .unwrap_or_default()
+    };
+    if !is_app_webview(ctx.webview_label()) {
+        return not_found();
+    }
+    let Ok(data_dir) = ctx.app_handle().path().app_data_dir() else {
+        return not_found();
+    };
+    let dir = data_dir.join(services::background_image::DIR_NAME);
+    let Some((path, mime)) = services::background_image::resolve(&dir, request.uri().path()) else {
+        return not_found();
+    };
+    match std::fs::read(&path) {
+        Ok(bytes) => Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+            // An SVG background must not run script or fetch anything.
+            .header(
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'",
+            )
+            .body(bytes)
+            .unwrap_or_else(|_| not_found()),
+        Err(_) => not_found(),
+    }
+}
+
 /// Whether a webview is one of HoTTY's own app webviews — the `main` window or a
 /// `win-*` window (`win-N`, `win-ai-N`) — rather than a Web Browser pane's child
 /// webview (`wb-child-*`), which shows a remote page.
@@ -335,6 +374,11 @@ pub fn run() {
                 let updater: tauri::State<UpdaterState> = window.app_handle().state();
                 updater.cancel_for_window(window.label());
             }
+        })
+        // Pane background images (replaces Tauri's asset protocol, which
+        // resolved UNC paths before its scope check — see background_image.rs).
+        .register_uri_scheme_protocol(services::background_image::SCHEME, |ctx, request| {
+            serve_background_image(&ctx, &request)
         })
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {

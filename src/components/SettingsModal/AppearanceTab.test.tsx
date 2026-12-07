@@ -10,12 +10,19 @@ vi.mock('../../services/tauriService', () => ({
       { family: 'Consolas' },
       { family: 'Courier New' },
     ]),
-    // Background-image browse: the picker and the asset-URL conversion both go
-    // through tauriService now rather than the Tauri API directly.
-    selectImage: vi.fn().mockResolvedValue(null),
-    toAssetUrl: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
+    // Background-image browse: the backend copies the picked file and
+    // returns the URL to load it from.
+    selectImage: (...args: unknown[]) => selectImageMock(...args),
   },
 }));
+
+const selectImageMock = vi.fn();
+const logErrorMock = vi.fn();
+vi.mock('../../utils/logger', () => ({
+  logError: (...args: unknown[]) => logErrorMock(...args),
+}));
+
+const BG_URL = 'http://hottybg.localhost/0123456789abcdef0123456789abcdef.png';
 
 function renderTab() {
   return render(
@@ -146,6 +153,44 @@ describe('AppearanceTab', () => {
     renderTab();
     await waitFor(() => {
       expect(screen.getByText('Rescan')).toBeTruthy();
+    });
+  });
+
+  describe('pane background image', () => {
+    beforeEach(() => {
+      selectImageMock.mockReset();
+      logErrorMock.mockReset();
+      useSettingsStore.getState().update('paneBackgroundMode', 'image');
+    });
+
+    it('stores the URL the backend returns and shows a preview', async () => {
+      selectImageMock.mockResolvedValue(BG_URL);
+      const { container } = renderTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse…' }));
+      await waitFor(() => expect(useSettingsStore.getState().paneBackgroundImage).toBe(BG_URL));
+      expect(container.querySelector('img.settings-bg-thumb')?.getAttribute('src')).toBe(BG_URL);
+    });
+
+    it('keeps the old image when the dialog is cancelled', async () => {
+      useSettingsStore.getState().update('paneBackgroundImage', BG_URL);
+      selectImageMock.mockResolvedValue(null);
+      renderTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse…' }));
+      await waitFor(() => expect(selectImageMock).toHaveBeenCalled());
+      expect(useSettingsStore.getState().paneBackgroundImage).toBe(BG_URL);
+    });
+
+    it('reports a file that cannot be copied', async () => {
+      selectImageMock.mockRejectedValue('The image is larger than 20 MB');
+      renderTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse…' }));
+      await waitFor(() => expect(logErrorMock).toHaveBeenCalled());
+      expect(useSettingsStore.getState().paneBackgroundImage).toBe('');
+    });
+
+    it('has no free-text URL field', () => {
+      renderTab();
+      expect(screen.queryByPlaceholderText(/asset\.localhost/)).toBeNull();
     });
   });
 });

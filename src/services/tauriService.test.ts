@@ -12,7 +12,6 @@ vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => mockInvoke(...args),
-  convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: vi.fn().mockResolvedValue('0.0.0') }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
@@ -256,11 +255,13 @@ describe('tauriService file dialog commands', () => {
   });
 });
 
-describe('tauriService asset URLs', () => {
-  it('toAssetUrl converts a filesystem path for the webview', () => {
-    expect(tauriService.toAssetUrl('C:/pics/bg.png')).toBe(
-      'asset://localhost/C%3A%2Fpics%2Fbg.png',
+describe('tauriService pickers and links', () => {
+  it('selectImage returns the URL the backend gives for the copied image', async () => {
+    mockInvoke.mockResolvedValue('http://hottybg.localhost/0123456789abcdef0123456789abcdef.png');
+    expect(await tauriService.selectImage()).toBe(
+      'http://hottybg.localhost/0123456789abcdef0123456789abcdef.png',
     );
+    expect(mockInvoke).toHaveBeenCalledWith('select_image');
   });
 
   it('openExternal forwards the URL to open_external', async () => {

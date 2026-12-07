@@ -69,7 +69,7 @@ export const settings = {
     unusedPaneBackground: '未使用窗格的背景',
     paneBackgroundColor: '色彩',
     paneBackgroundImage: '影像',
-    paneBackgroundImagePlaceholder: '例如 http://asset.localhost/...',
+    imageNotUsable: '無法使用此圖片',
     browse: '瀏覽…',
     clearImage: '清除影像',
     clear: '清除',

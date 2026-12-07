@@ -69,7 +69,7 @@ export const settings = {
     unusedPaneBackground: '未使用ペインの背景',
     paneBackgroundColor: '色',
     paneBackgroundImage: '画像',
-    paneBackgroundImagePlaceholder: '例: http://asset.localhost/...',
+    imageNotUsable: 'この画像は使えません',
     browse: '参照…',
     clearImage: '画像をクリア',
     clear: 'クリア',

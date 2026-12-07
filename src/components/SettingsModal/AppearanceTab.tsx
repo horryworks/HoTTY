@@ -5,6 +5,7 @@ import { DEFAULT_THEMES, DEFAULT_THEME_IDS, isBuiltInThemeId } from '../../theme
 import { tauriService } from '../../services/tauriService';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import HelpTooltip from '../HelpTooltip/HelpTooltip';
+import { logError } from '../../utils/logger';
 import type { Encoding, PromptPattern, Theme } from '../../types/appTypes';
 
 interface AppearanceTabProps {
@@ -195,30 +196,23 @@ export function AppearanceTab({ themesData, onOpenCustomThemeCreator, onDeleteTh
           </div>
         )}
         {settings.paneBackgroundMode === 'image' && (
-          <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
-            <input
-              type="text"
-              value={settings.paneBackgroundImage}
-              onChange={(e) => update('paneBackgroundImage', e.target.value)}
-              placeholder={t('settings.appearance.paneBackgroundImagePlaceholder')}
-              className="settings-input"
-              style={{
-                flex: 1,
-                padding: '5px 8px',
-                background: 'var(--input-bg)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '4px',
-                color: 'var(--text-primary)',
-                fontFamily: 'var(--font-family)',
-                fontSize: 'var(--font-size-base)',
-                outline: 'none',
-              }}
-            />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+            {settings.paneBackgroundImage && (
+              <img
+                src={settings.paneBackgroundImage}
+                alt=""
+                className="settings-bg-thumb"
+              />
+            )}
             <button
               type="button"
               onClick={async () => {
-                const path = await tauriService.selectImage();
-                if (path) update('paneBackgroundImage', tauriService.toAssetUrl(path));
+                try {
+                  const url = await tauriService.selectImage();
+                  if (url) update('paneBackgroundImage', url);
+                } catch (err) {
+                  logError('Settings', t('settings.appearance.imageNotUsable'), err);
+                }
               }}
             >
               {t('settings.appearance.browse')}

@@ -259,6 +259,14 @@ interface SettingsActions {
   reset: () => void;
 }
 
+/** Where the backend serves a picked pane background from (`hottybg` scheme). */
+export const PANE_BACKGROUND_URL_PREFIX = 'http://hottybg.localhost/';
+
+/** True for a background URL the backend handed out; anything else is dropped. */
+export function isPaneBackgroundUrl(value: unknown): value is string {
+  return typeof value === 'string' && value.startsWith(PANE_BACKGROUND_URL_PREFIX);
+}
+
 const DEFAULTS: SettingsState = {
   language: 'en',
   theme: 'dark',
@@ -363,7 +371,7 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
     }),
     {
       name: 'hotty-settings',
-      version: 39,
+      version: 40,
       migrate: (persistedState, version) => {
         const state = (persistedState ?? {}) as Partial<SettingsState>;
         if (version < 2 && state.theme === undefined) {
@@ -612,6 +620,14 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
         if (version < 39) {
           // MCP bridge (ADR-028): off until the user turns it on.
           state.mcpEnabled ??= DEFAULTS.mcpEnabled;
+        }
+        if (version < 40) {
+          // The asset protocol is gone (it could make Windows send the login
+          // hash to a UNC host). A background now has to be picked again so it
+          // is copied into the app folder; drop any other URL.
+          if (!isPaneBackgroundUrl(state.paneBackgroundImage)) {
+            state.paneBackgroundImage = '';
+          }
         }
         return state as SettingsState;
       },

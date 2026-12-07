@@ -1,5 +1,18 @@
 # Release Notes
 
+## v2.1.6-beta4
+
+**Pane background images no longer go through Tauri's file protocol, which could still make Windows send your login hash; pick your background image again after updating.**
+
+### Improvements
+
+- **The background image setting shows a preview of the picked image** instead of a URL field.
+
+### Security
+
+- **HoTTY no longer serves files from anywhere on disk to its own window.** A pane background used to be loaded through Tauri's asset protocol, which allowed every image file on the PC. A request for an image on a network path made Windows send a hash of your login to that host before the request was even checked, so narrowing the allowed paths could not fix it. The picked image is now copied into HoTTY's own data folder and served only from there, and only to HoTTY's windows (not to pages in the Web Browser pane).
+  - **After updating, pick your background image again** in **Settings → Appearance**. The old setting is cleared because it pointed at the removed protocol.
+
 ## v2.1.6-beta3
 
 **Closes the rest of the Markdown login leak: a table's background image in an AI reply or a `.md` file could still make Windows send your login hash.**

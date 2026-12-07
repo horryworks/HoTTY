@@ -69,7 +69,7 @@ export const settings = {
     unusedPaneBackground: '사용하지 않는 창 배경',
     paneBackgroundColor: '색상',
     paneBackgroundImage: '이미지',
-    paneBackgroundImagePlaceholder: '예: http://asset.localhost/...',
+    imageNotUsable: '이 이미지를 사용할 수 없습니다',
     browse: '찾아보기…',
     clearImage: '이미지 지우기',
     clear: '지우기',

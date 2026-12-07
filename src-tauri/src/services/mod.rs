@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod atomic_file;
+pub mod background_image;
 pub mod base_url;
 pub mod chat_log;
 pub mod dpapi;
