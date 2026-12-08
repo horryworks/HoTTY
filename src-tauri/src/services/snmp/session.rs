@@ -557,6 +557,13 @@ pub async fn walk_columns(
     Ok(out)
 }
 
+/// True once one chunk has collected more than its share of rows. `start` is
+/// where this chunk's rows begin in the shared output; counting from 0 instead
+/// cut a later chunk short on any device with more than ~250 interfaces.
+fn chunk_over_row_cap(start: usize, rows_now: usize, columns: usize) -> bool {
+    rows_now - start > MAX_ROWS * columns
+}
+
 async fn walk_chunk(
     session: &mut AsyncSession,
     target: &SnmpTarget,
@@ -564,6 +571,9 @@ async fn walk_chunk(
     repetitions: &mut u32,
     out: &mut Vec<WalkedValue>,
 ) -> Result<(), SnmpError> {
+    // `out` also holds the rows of the chunks walked before this one; the row
+    // cap is for this chunk's own rows.
+    let start = out.len();
     // (column index within `chunk`, next OID to ask from)
     let mut active: Vec<(usize, Oid<'static>)> = Vec::with_capacity(chunk.len());
     for (i, col) in chunk.iter().enumerate() {
@@ -635,7 +645,7 @@ async fn walk_chunk(
             }
         }
 
-        if out.len() > MAX_ROWS * chunk.len() {
+        if chunk_over_row_cap(start, out.len(), chunk.len()) {
             log::warn!("snmp: interface table exceeded {MAX_ROWS} rows; truncating");
             break;
         }
@@ -676,6 +686,14 @@ mod tests {
         assert_eq!(classify_error_status(6), AgentStatus::Fatal);
         assert_eq!(classify_error_status(16), AgentStatus::Fatal);
         assert_eq!(classify_error_status(5), AgentStatus::Retryable);
+    }
+
+    #[test]
+    fn row_cap_counts_only_this_chunks_rows() {
+        // 300 interfaces: the first chunk (4 columns) left 1200 rows behind.
+        assert!(!chunk_over_row_cap(1200, 1200 + 15, 2));
+        assert!(!chunk_over_row_cap(1200, 1200 + 2 * 300, 2));
+        assert!(chunk_over_row_cap(1200, 1200 + 2 * MAX_ROWS + 1, 2));
     }
 
     #[test]

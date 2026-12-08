@@ -5,15 +5,21 @@ import { tauriService } from '../../services/tauriService';
 import { logError } from '../../utils/logger';
 import i18n from '../../i18n';
 import type { SshHostKeyPromptPayload } from '../../types/appTypes';
+import { enqueuePrompt } from '../../utils/promptQueue';
 import './SshHostKeyModal.css';
 
 export function SshHostKeyModal() {
   const { t } = useTranslation();
-  const [prompt, setPrompt] = useState<SshHostKeyPromptPayload | null>(null);
+  // A queue, not one slot: "Open All" on a folder can raise a prompt for
+  // several hosts at once, and a single slot let the second one replace the
+  // first, which then sat unanswered until the backend timed it out. A repeat
+  // for the same session replaces its own entry in place.
+  const [queue, setQueue] = useState<SshHostKeyPromptPayload[]>([]);
+  const prompt = queue[0] ?? null;
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    tauriService.onSshHostKeyPrompt((p) => setPrompt(p)).then((fn) => {
+    tauriService.onSshHostKeyPrompt((p) => setQueue((q) => enqueuePrompt(q, p))).then((fn) => {
       unlisten = fn;
     }).catch((e) => {
       logError('SSH', i18n.t('notifications.errors.sshHostKeyListen'), e);
@@ -39,7 +45,7 @@ export function SshHostKeyModal() {
         // Close even on failure: a dialog that cannot be dismissed locks the
         // window it sits in. The backend still rejects an unanswered key.
         // Compare first so a newer prompt that arrived meanwhile stays up.
-        setPrompt((current) => (current === prompt ? null : current));
+        setQueue((q) => q.filter((item) => item !== prompt));
       }
     },
     [prompt],

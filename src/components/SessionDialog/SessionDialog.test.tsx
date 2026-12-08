@@ -6,6 +6,7 @@ import type { SessionRecordStatus } from '../../types/appTypes';
 import { STORAGE_KEYS } from '../../constants/storage';
 import { useBookmarkStore } from '../../stores/bookmarkStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { tauriService } from '../../services/tauriService';
 
 const makeSessions = (entries: Array<[string, SessionRecordStatus]>): Map<string, SessionRecord> => {
   const m = new Map<string, SessionRecord>();
@@ -572,6 +573,68 @@ describe('SessionDialog', () => {
       // Connecting rebuilds the host entry; the enable password must survive it.
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
       expect(saved[0].entry.enablePassword).toBe('[SAFE]en-pass');
+    });
+
+    it('a slow decrypt for an earlier host never fills the form of the host picked after it', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-a', type: 'host', name: 'Host A', entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, username: 'alice', password: '[SAFE]pass-a' } },
+        { id: 'host-b', type: 'host', name: 'Host B', entry: { protocol: 'ssh', host: '192.0.2.2', port: 22, username: 'bob', password: 'pass-b' } },
+      ]));
+      const decrypt = vi.mocked(tauriService.dpapiDecryptBatch);
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      decrypt.mockImplementation(async (values: string[]) => {
+        if (values.includes('[SAFE]pass-a')) await gate;
+        return values.map((v) => v.replace(/^\[SAFE\]/, ''));
+      });
+      render(<SessionDialog {...defaultProps} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Host A'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByText('Host B'));
+      });
+      await act(async () => {
+        release();
+      });
+      const field = (label: string) =>
+        screen.getByText(label).parentElement!.querySelector('input') as HTMLInputElement;
+      expect(field('Password').value).toBe('pass-b');
+      expect(field('Username').value).toBe('bob');
+    });
+
+    it('keeps the form locked while the newest host decrypts, even when an older one finishes first', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-a', type: 'host', name: 'Host A', entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, username: 'alice', password: '[SAFE]pass-a' } },
+        { id: 'host-b', type: 'host', name: 'Host B', entry: { protocol: 'ssh', host: '192.0.2.2', port: 22, username: 'bob', password: '[SAFE]pass-b' } },
+      ]));
+      const gates: Record<string, () => void> = {};
+      const gateFor = (key: string) => new Promise<void>((r) => { gates[key] = r; });
+      const gateA = gateFor('a');
+      const gateB = gateFor('b');
+      vi.mocked(tauriService.dpapiDecryptBatch).mockImplementation(async (values: string[]) => {
+        if (values.includes('[SAFE]pass-a')) await gateA;
+        if (values.includes('[SAFE]pass-b')) await gateB;
+        return values.map((v) => v.replace(/^\[SAFE\]/, ''));
+      });
+      render(<SessionDialog {...defaultProps} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Host A'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByText('Host B'));
+      });
+      await act(async () => {
+        gates.a();
+      });
+      const field = (label: string) =>
+        screen.getByText(label).parentElement!.querySelector('input') as HTMLInputElement;
+      expect(field('Password').disabled).toBe(true);
+      await act(async () => {
+        gates.b();
+      });
+      expect(field('Password').disabled).toBe(false);
+      expect(field('Password').value).toBe('pass-b');
     });
 
     it('does not clear the draft while the session is still in the "connecting" state', async () => {

@@ -219,7 +219,7 @@ async fn execute_ping(target: &str) -> PingResult {
             let stderr = String::from_utf8_lossy(&out.stderr);
             let combined = format!("{stdout}{stderr}");
 
-            if out.status.success() {
+            if is_echo_reply(out.status.success(), &combined) {
                 let rtt = parse_rtt(&combined);
                 let ttl = parse_ttl(&combined);
                 PingResult {
@@ -275,6 +275,23 @@ fn parse_rtt(output: &str) -> Option<u32> {
             .and_then(|cap| cap.get(1))
             .and_then(|m| m.as_str().parse().ok())
     })
+}
+
+/// Whether ping got an echo reply from the target. Windows `ping.exe` exits 0
+/// for any reply, including a router's "Destination host unreachable", which
+/// has neither a TTL nor a round-trip time. An IPv4 echo reply carries a TTL;
+/// Windows prints none for IPv6 (`Reply from ::1: time<1ms`), so a reply line
+/// with a time also counts. The statistics line (`Minimum = 0ms, …`) is not a
+/// reply line: it is the one with commas (`,` / `、` / `，` when localized).
+fn is_echo_reply(exit_ok: bool, output: &str) -> bool {
+    use std::sync::OnceLock;
+    static TIME: OnceLock<regex_lite::Regex> = OnceLock::new();
+    let time = TIME.get_or_init(|| regex_lite::Regex::new(r"(?i)[=<]\s*\d+\s*ms\b").unwrap());
+    exit_ok
+        && (parse_ttl(output).is_some()
+            || output
+                .lines()
+                .any(|line| time.is_match(line) && !line.contains([',', '、', '，'])))
 }
 
 /// Parse TTL from ping output (e.g., "TTL=59").
@@ -362,6 +379,15 @@ pub async fn start_monitor(
         .filter(|t| is_valid_ping_target(t))
         .collect();
 
+    // Stop existing monitor. Fully tear it down (cancel, then abort if it does
+    // not stop) before starting the replacement — dropping the handle alone
+    // would leave the old loop emitting under the same session id. Done before
+    // the target check: a restart whose new list holds no valid target must
+    // still stop the old one, not leave it pinging the old list.
+    if let Some(existing) = monitors.remove(&config.session_id) {
+        shutdown(existing).await;
+    }
+
     if valid_targets.is_empty() {
         log::warn!(
             "ping-monitor: no valid targets for session {}",
@@ -372,13 +398,6 @@ pub async fn start_monitor(
 
     let session_id = config.session_id;
     let window_label = config.window_label;
-
-    // Stop existing monitor. Fully tear it down (cancel, then abort if it does
-    // not stop) before starting the replacement — dropping the handle alone
-    // would leave the old loop emitting under the same session id.
-    if let Some(existing) = monitors.remove(&session_id) {
-        shutdown(existing).await;
-    }
 
     let interval = config.interval_ms.max(MIN_INTERVAL_MS);
     let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
@@ -555,6 +574,42 @@ mod tests {
         assert!(!is_valid_ping_target("host&cmd"));
         assert!(!is_valid_ping_target("host$(evil)"));
         assert!(!is_valid_ping_target(&"a".repeat(254)));
+    }
+
+    #[test]
+    fn unreachable_from_a_router_is_not_a_reply() {
+        let out = "Pinging 192.0.2.9 with 32 bytes of data:\r\n\
+                   Reply from 192.0.2.1: Destination host unreachable.\r\n";
+        assert!(!is_echo_reply(true, out));
+        assert!(is_echo_reply(
+            true,
+            "Reply from 192.0.2.9: bytes=32 time=1ms TTL=64"
+        ));
+        assert!(is_echo_reply(
+            true,
+            "64 bytes from 192.0.2.9: icmp_seq=1 ttl=64 time=0.4 ms"
+        ));
+        assert!(!is_echo_reply(
+            false,
+            "Reply from 192.0.2.9: bytes=32 time=1ms TTL=64"
+        ));
+    }
+
+    #[test]
+    fn an_ipv6_reply_without_ttl_is_a_reply() {
+        let out = "Pinging 2001:db8::1 with 32 bytes of data:\r\n\
+                   Reply from 2001:db8::1: time=3ms\r\n\r\n\
+                   Ping statistics for 2001:db8::1:\r\n    \
+                   Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),\r\n\
+                   Approximate round trip times in milli-seconds:\r\n    \
+                   Minimum = 3ms, Maximum = 3ms, Average = 3ms\r\n";
+        assert!(is_echo_reply(true, out));
+        assert!(is_echo_reply(true, "Reply from ::1: time<1ms"));
+        // The statistics line alone is not a reply.
+        assert!(!is_echo_reply(
+            true,
+            "Reply from 192.0.2.1: Destination host unreachable.\r\n    Minimum = 0ms, Maximum = 0ms, Average = 0ms"
+        ));
     }
 
     #[test]

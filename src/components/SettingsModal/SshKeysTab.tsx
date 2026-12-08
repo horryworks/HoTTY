@@ -63,10 +63,20 @@ export function SshKeysTab() {
     }
   }, [pendingDelete, refresh]);
 
-  const defaultName = uniqueSshKeyName(
-    suggestSshKeyName('ed25519'),
-    keys.map((k) => k.name),
-  );
+  // Chosen when Generate is pressed and held while the dialog is open. Worked
+  // out on every render, it changed the moment the new key appeared in the
+  // list (onGenerated refreshes it), and the dialog's reset-on-new-default
+  // wiped the "key created" view with the public key on it.
+  const [defaultName, setDefaultName] = useState('');
+  const openGenerate = () => {
+    setDefaultName(
+      uniqueSshKeyName(
+        suggestSshKeyName('ed25519'),
+        keys.map((k) => k.name),
+      ),
+    );
+    setGenerateOpen(true);
+  };
 
   return (
     <>
@@ -77,7 +87,7 @@ export function SshKeysTab() {
         <button
           type="button"
           className="settings-button"
-          onClick={() => setGenerateOpen(true)}
+          onClick={openGenerate}
           disabled={!available}
         >
           {t('settings.sshKeys.generateButton')}

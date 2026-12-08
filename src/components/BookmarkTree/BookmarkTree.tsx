@@ -97,7 +97,9 @@ export const BookmarkTree: React.FC<BookmarkTreeProps> = ({ onOpenBookmark, onNe
     }
   }, [contextMenu]);
 
-  const toggle = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+  // Folders start open (`expanded[id] ?? true` below), so an untouched one
+  // must toggle from true, or the first click does nothing.
+  const toggle = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
 
   // Resolve the folder a new node should go into based on the current selection
   // (selected folder → into it; selected bookmark → its parent; nothing → root).

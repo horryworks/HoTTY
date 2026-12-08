@@ -76,6 +76,21 @@ describe('TabStrip', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it('Enter on a focused close button does not select the tab', () => {
+    const onSelect = vi.fn();
+    render(
+      <TabStrip
+        tabs={baseTabs}
+        activeTabId="t1"
+        onSelect={onSelect}
+        onClose={() => {}}
+        onAdd={() => {}}
+      />
+    );
+    fireEvent.keyDown(screen.getAllByLabelText(/Close/)[1], { key: 'Enter' });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('shows a close button even with one tab (closing the last tab closes the pane)', () => {
     const onClose = vi.fn();
     render(

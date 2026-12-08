@@ -73,8 +73,6 @@ export const sessionDialog = {
     none: '無',
     odd: '奇同位',
     even: '偶同位',
-    mark: '標記',
-    space: '空格',
   },
   stopBitsLabel: '停止位元',
   flowControlLabel: '流量控制',

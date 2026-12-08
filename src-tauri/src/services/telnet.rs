@@ -305,18 +305,24 @@ impl TelnetSession {
     }
 }
 
-fn naws_frame(cols: u16, rows: u16) -> [u8; 9] {
-    [
-        IAC,
-        SB,
-        NAWS,
+fn naws_frame(cols: u16, rows: u16) -> Vec<u8> {
+    let mut frame = vec![IAC, SB, NAWS];
+    // RFC 1073 / RFC 854: a 255 byte inside a subnegotiation is sent twice, or
+    // the receiver reads it as IAC and the frame falls apart (255 columns, or
+    // any width whose low byte is 0xFF).
+    for b in [
         (cols >> 8) as u8,
         (cols & 0xFF) as u8,
         (rows >> 8) as u8,
         (rows & 0xFF) as u8,
-        IAC,
-        SE,
-    ]
+    ] {
+        frame.push(b);
+        if b == IAC {
+            frame.push(IAC);
+        }
+    }
+    frame.extend_from_slice(&[IAC, SE]);
+    frame
 }
 
 #[async_trait]
@@ -922,6 +928,18 @@ mod tests {
         assert_eq!(f, [IAC, SB, NAWS, 0, 80, 0, 24, IAC, SE]);
         let f = naws_frame(300, 100);
         assert_eq!(f, [IAC, SB, NAWS, 1, 44, 0, 100, IAC, SE]);
+    }
+
+    #[test]
+    fn naws_frame_doubles_a_255_byte() {
+        assert_eq!(
+            naws_frame(255, 24),
+            [IAC, SB, NAWS, 0, IAC, IAC, 0, 24, IAC, SE]
+        );
+        assert_eq!(
+            naws_frame(511, 255),
+            [IAC, SB, NAWS, 1, IAC, IAC, 0, IAC, IAC, IAC, SE]
+        );
     }
 
     #[test]

@@ -31,6 +31,15 @@ describe('PasteConfirmationModal', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('Enter on a focused Cancel does not paste', () => {
+    const onConfirm = vi.fn();
+    render(
+      <PasteConfirmationModal content={'a\nb'} onConfirm={onConfirm} onCancel={() => {}} />
+    );
+    fireEvent.keyDown(screen.getByText('Cancel'), { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('Escape key triggers onCancel', () => {
     const onCancel = vi.fn();
     render(

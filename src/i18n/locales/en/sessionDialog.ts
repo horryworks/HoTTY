@@ -74,8 +74,6 @@ export const sessionDialog = {
     none: 'None',
     odd: 'Odd',
     even: 'Even',
-    mark: 'Mark',
-    space: 'Space',
   },
   stopBitsLabel: 'Stop Bits',
   flowControlLabel: 'Flow Control',

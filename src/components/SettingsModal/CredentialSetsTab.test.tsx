@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { tauriService } from '../../services/tauriService';
 import { CredentialSetsTab } from './CredentialSetsTab';
 import { __reloadCredentialSetsForTests, getCredentialSets } from '../../hooks/useCredentialSets';
 import { STORAGE_KEYS } from '../../constants/storage';
@@ -71,5 +72,52 @@ describe('CredentialSetsTab', () => {
       const saved: HostTreeNode[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE) ?? '[]');
       expect(saved.find((n) => n.id === 'h1')?.entry?.credentialId).toBeUndefined();
     });
+  });
+
+  it('a cancelled edit stays closed when the decrypt answers late', async () => {
+    seed([{ id: 's1', name: 'site-a', username: 'netops', password: '[SAFE]pw-1' }]);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    vi.mocked(tauriService.dpapiDecryptBatch).mockImplementation(async (values: string[]) => {
+      if (values.includes('[SAFE]pw-1')) await gate;
+      return values.map((v) => v.replace(/^\[SAFE\]/, ''));
+    });
+    render(<CredentialSetsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => {
+      release();
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a late answer for a closed edit does not unlock the next set before its own decrypt', async () => {
+    seed([
+      { id: 's1', name: 'site-a', username: 'netops', password: '[SAFE]pw-1' },
+      { id: 's2', name: 'site-b', username: 'ops', password: '[SAFE]pw-2' },
+    ]);
+    const gates: Record<string, () => void> = {};
+    const gate1 = new Promise<void>((r) => { gates.one = r; });
+    const gate2 = new Promise<void>((r) => { gates.two = r; });
+    vi.mocked(tauriService.dpapiDecryptBatch).mockImplementation(async (values: string[]) => {
+      if (values.includes('[SAFE]pw-1')) await gate1;
+      if (values.includes('[SAFE]pw-2')) await gate2;
+      return values.map((v) => v.replace(/^\[SAFE\]/, ''));
+    });
+    render(<CredentialSetsTab />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => {
+      gates.one();
+    });
+    expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      gates.two();
+    });
+    expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

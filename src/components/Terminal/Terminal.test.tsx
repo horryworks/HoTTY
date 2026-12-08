@@ -211,6 +211,10 @@ describe('TerminalView (3-rail layout)', () => {
 
     const input = container.querySelector('.terminal-context-menu-input') as HTMLTextAreaElement;
     expect(input).toBeTruthy();
+    // A right-click inside the box is the text field's, not a terminal paste.
+    term.getSelection.mockReturnValue('');
+    fireEvent.contextMenu(input);
+    expect(onPasteRequest).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'what is this?' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onAskAiSubmit).toHaveBeenCalledWith('s1', 'selected text', 'what is this?');

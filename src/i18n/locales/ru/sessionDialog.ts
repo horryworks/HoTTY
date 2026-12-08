@@ -73,8 +73,6 @@ export const sessionDialog = {
     none: 'Нет',
     odd: 'Нечётная',
     even: 'Чётная',
-    mark: 'Маркер',
-    space: 'Пробел',
   },
   stopBitsLabel: 'Стоп-биты',
   flowControlLabel: 'Управление потоком',

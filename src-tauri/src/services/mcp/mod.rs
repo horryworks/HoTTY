@@ -43,9 +43,15 @@ const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(130);
 /// Simultaneous MCP clients (Claude Desktop, Claude Code, …).
 const MAX_CLIENTS: usize = 4;
+/// How often the server tries again for a pipe name someone still holds.
+#[cfg(windows)]
+const FIRST_INSTANCE_RETRY: Duration = Duration::from_secs(2);
 
 /// Event a window receives for each call it must answer.
 pub const REQUEST_EVENT: &str = "mcp-request";
+/// Sent to the asked window when a call it has not answered is abandoned
+/// (payload: the request id). The window drops that call's approval.
+pub const CANCEL_EVENT: &str = "mcp-request-cancelled";
 /// Broadcast when the number of connected MCP clients changes.
 pub const CLIENTS_EVENT: &str = "mcp-clients";
 
@@ -118,11 +124,31 @@ impl McpState {
         (id, rx)
     }
 
-    fn forget(&self, id: u64) {
+    /// Drop a request; returns the asked window's label if it had not answered.
+    fn forget(&self, id: u64) -> Option<String> {
         self.pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
+            .remove(&id)
+            .map(|p| p.label)
+    }
+}
+
+/// Forgets one pending request when dropped. If the window had not answered
+/// yet — the call timed out, or the client hung up and its call task was
+/// aborted — the window is told, so an approval for nobody leaves its screen
+/// instead of still sending the command when Allow is pressed.
+struct ForgetOnDrop<'a> {
+    state: &'a McpState,
+    id: u64,
+    app: Option<&'a AppHandle>,
+}
+
+impl Drop for ForgetOnDrop<'_> {
+    fn drop(&mut self) {
+        if let (Some(label), Some(app)) = (self.state.forget(self.id), self.app) {
+            let _ = app.emit_to(label.as_str(), CANCEL_EVENT, self.id);
+        }
     }
 }
 
@@ -155,6 +181,15 @@ fn pick_window(app: &AppHandle) -> Option<String> {
 async fn ask_window(app: &AppHandle, label: &str, call: &ToolCall) -> Result<Value, String> {
     let state = app.state::<McpState>();
     let (id, rx) = state.register(label);
+    // Removes the entry however this future ends — answered, timed out, or
+    // dropped because the client hung up and its call task was aborted (which
+    // used to leave the entry in `pending` for good, and its approval on
+    // screen). Removing an answered id again is a no-op.
+    let _forget = ForgetOnDrop {
+        state: &state,
+        id,
+        app: Some(app),
+    };
     let payload = RequestPayload {
         request_id: id,
         tool: &call.tool,
@@ -162,7 +197,6 @@ async fn ask_window(app: &AppHandle, label: &str, call: &ToolCall) -> Result<Val
         client: call.client.as_deref(),
     };
     if let Err(e) = app.emit_to(label, REQUEST_EVENT, payload) {
-        state.forget(id);
         return Err(format!("could not reach the HoTTY window: {e}"));
     }
     let limit = if call.needs_approval {
@@ -173,14 +207,11 @@ async fn ask_window(app: &AppHandle, label: &str, call: &ToolCall) -> Result<Val
     match tokio::time::timeout(limit, rx).await {
         Ok(Ok(r)) => r,
         Ok(Err(_)) => Err("the HoTTY window went away".into()),
-        Err(_) => {
-            state.forget(id);
-            Err(if call.needs_approval {
-                "the user did not answer the approval in HoTTY in time".into()
-            } else {
-                "the HoTTY window did not answer in time".into()
-            })
-        }
+        Err(_) => Err(if call.needs_approval {
+            "the user did not answer the approval in HoTTY in time".into()
+        } else {
+            "the HoTTY window did not answer in time".into()
+        }),
     }
 }
 
@@ -325,14 +356,22 @@ async fn serve(app: AppHandle) {
     // Dropping the JoinSet (when this task is aborted) aborts every client.
     let mut clients: JoinSet<()> = JoinSet::new();
     let mut first = true;
+    let mut warned = false;
     loop {
         let server = match pipe::create_server(&name, first) {
             Ok(s) => s,
             Err(e) if first => {
-                // Another HoTTY (an installed copy beside a dev build) already
-                // serves this user. Leave it to that one.
-                log::warn!("mcp: pipe is already taken, not serving: {e}");
-                return;
+                // The name is held — by the previous server of a quick off/on,
+                // whose aborted task has not closed its instances yet, or by
+                // another process. Wait and try again rather than giving up:
+                // `McpState.server` still holds this task, so a later
+                // `set_enabled(true)` would not start another one.
+                if !warned {
+                    log::warn!("mcp: pipe is taken, retrying: {e}");
+                    warned = true;
+                }
+                tokio::time::sleep(FIRST_INSTANCE_RETRY).await;
+                continue;
             }
             Err(e) => {
                 log::warn!("mcp: cannot create pipe instance: {e}");
@@ -453,5 +492,31 @@ mod tests {
             "answered twice"
         );
         assert!(s.complete("main", 999, Ok(json!(1))).is_err());
+    }
+
+    #[test]
+    fn a_dropped_wait_forgets_its_request() {
+        let s = McpState::new();
+        let (id, _rx) = s.register("main");
+        drop(ForgetOnDrop {
+            state: &s,
+            id,
+            app: None,
+        });
+        assert!(
+            s.pending.lock().unwrap().is_empty(),
+            "an abandoned call must not stay pending"
+        );
+        assert!(s.complete("main", id, Ok(json!(1))).is_err());
+    }
+
+    #[test]
+    fn forget_reports_only_an_unanswered_request() {
+        let s = McpState::new();
+        let (id, _rx) = s.register("win-2");
+        assert_eq!(s.forget(id).as_deref(), Some("win-2"));
+        let (id2, _rx2) = s.register("main");
+        s.complete("main", id2, Ok(json!(1))).unwrap();
+        assert_eq!(s.forget(id2), None, "an answered call needs no cancel");
     }
 }

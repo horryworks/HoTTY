@@ -16,7 +16,9 @@ export function PasteConfirmationModal({ content, onConfirm, onCancel }: PasteCo
   useEffect(() => {
     confirmButtonRef.current?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
+      // A focused button answers Enter itself. Taking it here as well turned
+      // Enter on a focused Cancel into "paste".
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         onConfirm();
       }

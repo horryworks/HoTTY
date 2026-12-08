@@ -183,6 +183,18 @@ describe('GcpInstancesPane', () => {
     expect(screen.getAllByText('us-central1-a').length).toBeGreaterThanOrEqual(1);
   });
 
+  it('a VM row answers Enter (connect) and Space (select) like the button it says it is', async () => {
+    setSnapshot(populatedSnapshot());
+    const onSelectInstance = vi.fn();
+    const onActivateInstance = vi.fn();
+    render(<GcpInstancesPane onSelectInstance={onSelectInstance} onActivateInstance={onActivateInstance} />);
+    await waitFor(() => expect(screen.getByText('vm-prod')).toBeTruthy());
+    fireEvent.keyDown(rowOf('vm-prod'), { key: ' ' });
+    expect(onSelectInstance).toHaveBeenCalledWith(expect.objectContaining({ instance: 'vm-prod' }));
+    fireEvent.keyDown(rowOf('vm-prod'), { key: 'Enter' });
+    expect(onActivateInstance).toHaveBeenCalledWith(expect.objectContaining({ instance: 'vm-prod' }));
+  });
+
   it('shows a project error when projectErrors has an entry', async () => {
     const snap = populatedSnapshot();
     snap.projectErrors = { 'proj-a': 'permission denied' };

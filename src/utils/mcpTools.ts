@@ -80,6 +80,8 @@ export interface McpApproval {
   client?: string;
   /** Why the app says it is doing this — its own words, not checked. */
   purpose?: string;
+  /** The MCP call this approval belongs to; its cancel drops the approval. */
+  requestId?: number;
 }
 
 export interface McpLogFile {
@@ -299,7 +301,7 @@ export class McpToolRunner {
   }
 
   private async ask(req: McpRequest, a: Omit<McpApproval, 'client' | 'purpose'>): Promise<void> {
-    const approval: McpApproval = { ...a, client: req.client ?? undefined };
+    const approval: McpApproval = { ...a, client: req.client ?? undefined, requestId: req.requestId };
     const purpose = cleanPurpose(req.args.purpose);
     if (purpose) approval.purpose = purpose;
     if (!(await this.api.approve(approval))) {

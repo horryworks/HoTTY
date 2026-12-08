@@ -189,6 +189,13 @@ describe('McpToolRunner — writing', () => {
     expect(api.approve).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'disconnect', purpose: 'Done here' }));
   });
 
+  it('tags the approval with its request id, so a cancel of that call can drop it', async () => {
+    vi.useFakeTimers();
+    const { runner, api } = setup();
+    await settled(runner.run({ ...call('send_command', { session_id: 's1', command: 'show clock' }), requestId: 42 }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ requestId: 42 }));
+  });
+
   it('leaves purpose out when the app gave none', async () => {
     vi.useFakeTimers();
     const { runner, api } = setup();

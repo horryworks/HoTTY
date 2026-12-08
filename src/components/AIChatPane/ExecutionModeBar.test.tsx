@@ -64,6 +64,33 @@ describe('ExecutionModeBar (mode pair + limit popover)', () => {
         expect(useSettingsStore.getState().maxConsecutiveAutoExecutions).toBe(3);
     });
 
+    it('emptying the field mid-edit keeps the limit instead of going unlimited', () => {
+        setAuto(5);
+        render(<ExecutionModeBar paused={false} onPausedChange={() => {}} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Max 5' }));
+        const input = screen.getByLabelText('Max consecutive runs') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: '' } });
+        expect(useSettingsStore.getState().maxConsecutiveAutoExecutions).toBe(5);
+        // The field stays empty for the next digit instead of snapping back to 5.
+        expect(input.value).toBe('');
+        fireEvent.change(input, { target: { value: '3' } });
+        expect(useSettingsStore.getState().maxConsecutiveAutoExecutions).toBe(3);
+    });
+
+    it('typing 0 then un-checking ∞ shows the restored limit, not a stale 0', () => {
+        setAuto(5);
+        render(<ExecutionModeBar paused={false} onPausedChange={() => {}} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Max 5' }));
+        const input = screen.getByLabelText('Max consecutive runs') as HTMLInputElement;
+        // No blur: a field disabled while focused may never get one.
+        fireEvent.change(input, { target: { value: '0' } });
+        expect(useSettingsStore.getState().maxConsecutiveAutoExecutions).toBe(0);
+        fireEvent.click(screen.getByRole('checkbox'));
+        const restored = useSettingsStore.getState().maxConsecutiveAutoExecutions;
+        expect(restored).toBeGreaterThan(0);
+        expect(input.value).toBe(String(restored));
+    });
+
     it('toggling Unlimited (∞) sets max to 0, and un-checking restores a sane default', () => {
         setAuto(5);
         render(<ExecutionModeBar paused={false} onPausedChange={() => {}} />);

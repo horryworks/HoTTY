@@ -87,6 +87,14 @@ describe('validateSshKeyComment', () => {
     expect(validateSshKeyComment(`carriage${String.fromCharCode(13)}return`)).toBe('hasLineBreak');
     expect(validateSshKeyComment(`bell${String.fromCharCode(7)}`)).toBe('hasLineBreak');
     expect(validateSshKeyComment(String.fromCharCode(127))).toBe('hasLineBreak');
+    // C1 controls, which the backend's char::is_control also refuses.
+    expect(validateSshKeyComment(`x${String.fromCharCode(0x85)}y`)).toBe('hasLineBreak');
+  });
+
+  it('counts the length in UTF-8 bytes, as the backend does', () => {
+    // 50 three-byte characters are 150 bytes: over the 128 the backend allows.
+    expect(validateSshKeyComment('あ'.repeat(50))).toBe('tooLong');
+    expect(validateSshKeyComment('あ'.repeat(42))).toBe(null);
   });
 
   it('rejects an overlong comment', () => {

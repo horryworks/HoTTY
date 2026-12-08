@@ -202,6 +202,57 @@ describe('redactSecrets — PEM private keys', () => {
     }
   });
 
+  it('redacts a key whose END line is outside the text', () => {
+    const head = [
+      '$ cat id_ed25519',
+      '-----BEGIN OPENSSH PRIVATE KEY-----',
+      'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB',
+      'AAAAMwAAAAtzc2gtZWQyNTUxOQAAACBmYWtlZmFrZWZha2VmYWtl',
+    ].join('\n');
+    const out = redactSecrets(head);
+    expect(out).not.toContain('b3BlbnNzaC1rZXktdjEA');
+    expect(out).not.toContain('AAAAMwAAAAtzc2gt');
+    expect(out).toContain('$ cat id_ed25519');
+    expect(out).toContain('-----BEGIN OPENSSH PRIVATE KEY-----\n<redacted>');
+  });
+
+  it('redacts a key whose BEGIN line is outside the text', () => {
+    const tail = [
+      'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB',
+      'AAAAMwAAAAtzc2gtZWQyNTUxOQAAACBmYWtlZmFrZWZha2VmYWtl',
+      'Ag==',
+      '-----END OPENSSH PRIVATE KEY-----',
+      'user@host:~$',
+    ].join('\n');
+    const out = redactSecrets(tail);
+    expect(out).not.toContain('b3BlbnNzaC1rZXktdjEA');
+    expect(out).not.toContain('Ag==');
+    expect(out).toContain('<redacted>\n-----END OPENSSH PRIVATE KEY-----');
+    expect(out).toContain('user@host:~$');
+  });
+
+  it('stays fast on long output made of base64-looking lines', () => {
+    // `seq 1 200000`: every line is base64-shaped and no END follows. A
+    // lookahead regex backtracked line by line here (quadratic).
+    const lines = Array.from({ length: 200_000 }, (_, i) => String(i + 1)).join('\n');
+    const started = performance.now();
+    expect(redactSecrets(lines)).toBe(lines);
+    expect(redactSecrets(`${lines}\n-----END RSA PRIVATE KEY-----`)).toBe(
+      '<redacted>\n-----END RSA PRIVATE KEY-----',
+    );
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it('keeps CRLF line ends around a redacted tail', () => {
+    const tail = 'QUJD\r\nREVG\r\n-----END RSA PRIVATE KEY-----\r\n$ ';
+    expect(redactSecrets(tail)).toBe('<redacted>\n-----END RSA PRIVATE KEY-----\r\n$ ');
+  });
+
+  it('leaves a whole key redacted exactly once', () => {
+    const pem = '-----BEGIN RSA PRIVATE KEY-----\nSECRETBODY\n-----END RSA PRIVATE KEY-----';
+    expect(redactSecrets(pem)).toBe('-----BEGIN RSA PRIVATE KEY-----\n<redacted>\n-----END RSA PRIVATE KEY-----');
+  });
+
   it('leaves a public key alone', () => {
     const pub = '-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQ\n-----END PUBLIC KEY-----';
     expect(redactSecrets(pub)).toBe(pub);

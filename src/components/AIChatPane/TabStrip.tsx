@@ -70,6 +70,10 @@ export const TabStrip: React.FC<TabStripProps> = ({ tabs, activeTabId, onSelect,
                                 setMenuTabId(tab.id);
                             }}
                             onKeyDown={(e) => {
+                                // Keys pressed on the close button bubble up here;
+                                // leave them to the button, or Enter selects the
+                                // tab instead of closing it.
+                                if (e.target !== e.currentTarget) return;
                                 if (e.key === 'Enter' || e.key === ' ') {
                                     e.preventDefault();
                                     onSelect(tab.id);

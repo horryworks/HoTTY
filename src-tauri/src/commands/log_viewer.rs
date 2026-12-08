@@ -87,6 +87,17 @@ fn is_listed_extension(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Log text for the viewer. Files HoTTY writes are UTF-8, but the approved
+/// folders also hold logs from other tools (Shift-JIS captures, raw serial
+/// dumps); one byte that is not UTF-8 used to refuse the whole file. Those
+/// bytes now show as U+FFFD and the rest of the file reads.
+fn decode_log_text(bytes: Vec<u8>) -> String {
+    match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+    }
+}
+
 /// Get the real/canonical path, resolving symlinks.
 fn resolve_real_path(path: &Path) -> Result<std::path::PathBuf, String> {
     let canonical = path
@@ -273,8 +284,8 @@ pub async fn read_log_file(
     }
 
     // Read file contents using the re-canonicalized path (TOCTOU mitigation).
-    let content = std::fs::read_to_string(&recheck_path)
-        .map_err(|e| humanize_fs_error("the log file", &e))?;
+    let bytes = std::fs::read(&recheck_path).map_err(|e| humanize_fs_error("the log file", &e))?;
+    let content = decode_log_text(bytes);
 
     Ok(ReadLogFileResult {
         content: Some(content),
@@ -334,6 +345,17 @@ pub async fn confirm_log_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_log_with_non_utf8_bytes_still_reads() {
+        // Shift-JIS for a Japanese word, between ASCII lines.
+        let bytes = b"show ver\r\n\x82\xa0\x82\xa2\r\nend\r\n".to_vec();
+        let text = decode_log_text(bytes);
+        assert!(text.starts_with("show ver\r\n"));
+        assert!(text.ends_with("end\r\n"));
+        assert!(text.contains('\u{FFFD}'));
+        assert_eq!(decode_log_text(b"ok\n".to_vec()), "ok\n");
+    }
 
     #[test]
     fn is_allowed_extension_works() {

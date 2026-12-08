@@ -17,6 +17,14 @@ describe('BookmarkTree', () => {
     expect(screen.getByText('Grafana')).toBeTruthy();
   });
 
+  it('collapses an untouched folder on the first click', () => {
+    const fid = useBookmarkStore.getState().addFolder(null, 'Tools');
+    useBookmarkStore.getState().addBookmark(fid, 'Grafana', 'http://graf');
+    render(<BookmarkTree onOpenBookmark={() => {}} />);
+    fireEvent.click(screen.getByText('Tools'));
+    expect(screen.queryByText('Grafana')).toBeNull();
+  });
+
   it('shows the empty hint when there are no bookmarks', () => {
     render(<BookmarkTree onOpenBookmark={() => {}} />);
     expect(screen.getByText(/No bookmarks yet/)).toBeTruthy();

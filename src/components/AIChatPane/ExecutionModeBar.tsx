@@ -39,6 +39,7 @@ export const ExecutionModeBar: React.FC<ExecutionModeBarProps> = ({ paused, onPa
         useSettingsStore.getState().update('commandExecutionMode', mode);
     };
 
+    const [maxDraft, setMaxDraft] = useState<string | null>(null);
     const setMax = (n: number) => {
         const clamped = Math.max(0, Math.min(100, Number.isFinite(n) ? Math.floor(n) : 0));
         useSettingsStore.getState().update('maxConsecutiveAutoExecutions', clamped);
@@ -99,8 +100,20 @@ export const ExecutionModeBar: React.FC<ExecutionModeBarProps> = ({ paused, onPa
                                 min={0}
                                 max={100}
                                 step={1}
-                                value={maxConsecutiveAutoExecutions}
-                                onChange={(e) => setMax(parseInt(e.target.value, 10))}
+                                // What is typed is held as text while the field has
+                                // focus, so it can be emptied on the way to a new
+                                // number. An empty field is mid-edit, not 0 — 0 means
+                                // unlimited, which would also disable this input.
+                                value={maxDraft ?? String(maxConsecutiveAutoExecutions)}
+                                onChange={(e) => {
+                                    const n = parseInt(e.target.value, 10);
+                                    // 0 turns the limit off and disables this field;
+                                    // a disabled field may never blur, so keep no
+                                    // draft that would outlive it.
+                                    setMaxDraft(Number.isFinite(n) && n <= 0 ? null : e.target.value);
+                                    if (Number.isFinite(n)) setMax(n);
+                                }}
+                                onBlur={() => setMaxDraft(null)}
                                 disabled={isUnlimited}
                                 aria-label={t('aiChat.executionMode.maxConsecutiveRuns')}
                             />
@@ -108,7 +121,10 @@ export const ExecutionModeBar: React.FC<ExecutionModeBarProps> = ({ paused, onPa
                                 <input
                                     type="checkbox"
                                     checked={isUnlimited}
-                                    onChange={(e) => setMax(e.target.checked ? 0 : DEFAULT_MAX_WHEN_LIMITED)}
+                                    onChange={(e) => {
+                                        setMaxDraft(null);
+                                        setMax(e.target.checked ? 0 : DEFAULT_MAX_WHEN_LIMITED);
+                                    }}
                                 />
                                 <span>∞</span>
                             </label>

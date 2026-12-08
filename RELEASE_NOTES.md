@@ -1,5 +1,58 @@
 # Release Notes
 
+## v2.1.6
+
+**AI apps such as Claude Desktop can read and, with your approval, operate HoTTY's terminals over MCP, and hosts can share one saved login through credential sets. Rendered Markdown and pane backgrounds no longer make Windows send your login hash, and automatic command execution closes more ways around its checks.**
+
+Rolls up v2.1.6-beta1 to beta4, plus the fixes below. **After updating, pick your pane background image again** in **Settings → Appearance**.
+
+### New Features
+
+- **Control from AI apps (MCP).** Turn on **Settings → MCP → Allow control from AI apps**, pick your app (Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI or Codex) and press **Copy setting** to get the snippet for its MCP settings. The app can then list your tabs, read their screens, new output and logs, and look up saved hosts. Off by default.
+  - **Every action that reaches a device asks first.** A command, a key (except Ctrl+C), a connect and a close each show an approval dialog in HoTTY, titled with the app's name and with the app's one-line reason under **Why, according to \<app\>:**. Nothing runs if you refuse, or if nobody answers within two minutes.
+  - **A command returns its output once the prompt is back,** so slow devices and long output are not cut short. If no prompt appears within 5 seconds, the reply says so and the app reads the rest later.
+  - **Passwords and keys are never available to the app.** A connect uses the host's saved login without showing it, and output read by the app has secrets masked, as for AI Chat.
+  - **A plug icon in the dock** shows while an app is connected. The connection is a local named pipe that only your own Windows account can open.
+- **Credential sets.** Keep a username, password and enable password once in **Settings → Credentials**, then pick the set in a host's **Credentials** field instead of typing them for every host. Change the set and every host that uses it logs in with the new values. `Ctrl+Shift+E` sends the set's enable password. Deleting a set warns how many hosts use it.
+- **Exported host trees carry their sets.** An `.htree` export includes the credential sets its hosts use, encrypted with the export password. A tree that uses no set is still written in the old format, so older HoTTY builds can read it.
+
+### Improvements
+
+- **The background image setting shows a preview of the picked image** instead of a URL field.
+- **The GCP instance list works from the keyboard:** Enter connects to the selected VM, Space selects it.
+- **Logs that are not UTF-8 open in the Log Viewer.** A file with Shift-JIS text or raw serial bytes used to be refused whole; the odd bytes now show as `�` and the rest reads.
+- **AI providers that send `data:{…}` without a space** (some OpenAI-compatible local servers) are read correctly.
+
+### Bug Fixes
+
+- **Serial connections with flow control connect.** Choosing XON/XOFF or RTS/CTS always failed. Mark and Space parity and 1.5 stop bits, which the serial library cannot set, are no longer offered.
+- **Passwords no longer land on the wrong host or device.** Switching quickly between hosts in the New Session dialog, or between saved devices in Interface Traffic, could fill in the previous one's username and password or SNMP community. A credential set edit that was closed while loading no longer reopens with its password filled in, and the next set's form stays locked until its own values are in.
+- **Two host-key or VM-start prompts at once both stay on screen.** The second one used to replace the first, which then timed out.
+- **Ctrl+C stops programs in local tabs again** when HoTTY was started from a launcher that ignores Ctrl+C.
+- **Turning MCP off and on quickly** no longer leaves it unable to accept apps. **An approval whose app has hung up or timed out** leaves the screen instead of still sending the command when allowed.
+- **Telnet window sizes with a 255** (such as 255 columns) no longer corrupt the size message sent to the device.
+- **Interface Traffic shows every interface on devices with more than about 250 of them.**
+- **Ping Monitor:** a router's "Destination host unreachable" is no longer counted as a reply, IPv6 replies are counted, and restarting with no valid target stops the old monitor.
+- **AI Chat:** emptying the auto-run limit field no longer switches to unlimited, and the field can be cleared and retyped; Enter on a tab's close button closes it; right-clicking the Ask AI box no longer pastes into the terminal.
+- **Paste confirmation:** Enter on a focused **Cancel** no longer pastes.
+- **SSH keys:** the public key stays on screen after a key is generated, and a comment's length is counted in bytes, as the key file does, so a long non-ASCII comment is refused before you press Generate.
+- **Host Tree:** a folder or host cannot be saved without a name (and a host without an address). A bookmark folder closes on the first click.
+
+### Security
+
+- **Rendered Markdown no longer loads images, media or a table's background image.** An image link in an AI reply or in a `.md` transcript opened in the Log Viewer could make HoTTY open a network path as soon as it was shown, and Windows then sent a hash of your login to that host. Images you attach to AI Chat still show.
+- **HoTTY no longer serves files from anywhere on disk to its own window.** Pane backgrounds were loaded through Tauri's asset protocol, where a request for an image on a network path sent the same hash before it was checked. The picked image is now copied into HoTTY's data folder and served only from there, and only to HoTTY's windows.
+- **More commands ask before automatic execution:**
+  - a network path hidden after a comma (`Get-Content x,\\host\s`), or between curly quotes in PowerShell;
+  - a parameter written with an en or em dash, which PowerShell reads as `-` (`Get-Process –cn host`);
+  - `tasklist /s`, `systeminfo /s`, `Get-Process` / `Get-Service -ComputerName` and `Get-NetAdapter` / `Get-NetIPAddress` / `Get-NetRoute -CimSession`, which log in to another computer as you;
+  - a `$VAR` between curly quotes on bash or sh, where they are not quotes and the variable expands.
+- **Partial private keys are masked.** A key cut off at the edge of what AI Chat or an AI app reads, with only its BEGIN or END line, used to go out in the clear.
+- **Commands from AI apps may not contain invisible formatting characters**, so the approval dialog cannot show text that reads differently from what is sent.
+- **The approval dialog cannot be double-clicked through,** and **an imported host can only use a credential set from the same file**, so a crafted `.htree` cannot point a host at your saved login.
+- **Dependency updates:** serde_json 1.0.157 (fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650; a crafted reply could crash HoTTY. Taken one day after its release because the crash reaches HoTTY through AI replies), russh 0.65.0, dompurify 3.5.0, i18next 26.3.4, url 2.5.9, cookie 0.18.3, cross-spawn 7.1.1 and minimatch 11.0.8 (build tools only).
+- **Accepted, not exploitable in HoTTY:** RUSTSEC-2026-0620 (curve25519-dalek 5.0.0) affects only its AVX-512 backend, which HoTTY's build does not select.
+
 ## v2.1.6-beta4
 
 **Pane background images no longer go through Tauri's file protocol, which could still make Windows send your login hash; pick your background image again after updating.**

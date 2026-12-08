@@ -247,6 +247,32 @@ describe('InterfaceTrafficPane', () => {
       expect((screen.getByPlaceholderText('192.0.2.10') as HTMLInputElement).value).toBe('192.0.2.10');
     });
 
+    it('a slow decrypt for one device never fills the secrets of the device picked after it', async () => {
+      const dev = (host: string, sysName: string, community: string) => ({
+        host, port: 161, version: 'v2c' as const, username: '', securityLevel: 'authPriv' as const,
+        authProtocol: 'sha256' as const, privProtocol: 'aes128' as const, contextName: '', intervalMs: 10000,
+        remember: true, sysName, community,
+      });
+      act(() => useSettingsStore.getState().update('snmpDevices', [
+        dev('192.0.2.10', 'sw-01', '[SAFE]a-comm'),
+        dev('192.0.2.11', 'sw-02', 'b-comm'),
+      ]));
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      mockDecrypt.mockImplementation(async (v: string) => {
+        await gate;
+        return v.replace(/^\[SAFE\]/, '');
+      });
+      render(<InterfaceTrafficPane paneId="if-3" active />);
+      fireEvent.click(screen.getByRole('button', { name: 'sw-01 · 192.0.2.10' }));
+      fireEvent.click(screen.getByRole('button', { name: 'sw-02 · 192.0.2.11' }));
+      await waitFor(() => expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('b-comm'));
+      await act(async () => {
+        release();
+      });
+      expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('b-comm');
+    });
+
     it('forgets a device with its × button', () => {
       act(() => useSettingsStore.getState().update('snmpDevices', [{
         host: '192.0.2.10', port: 161, version: 'v2c', username: '', securityLevel: 'authPriv',

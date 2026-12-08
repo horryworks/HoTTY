@@ -479,8 +479,16 @@ export const HostTree: React.FC<HostTreeProps> = ({
         }
     };
 
+    // A folder needs a name; a host needs a name and an address. Save is
+    // disabled until they are there (Enter goes through the same check), so a
+    // nameless row or a host that cannot connect is never written.
+    const formIncomplete =
+        (editModal?.mode === 'folder' && !formName.trim()) ||
+        (editModal?.mode === 'host' && (!formName.trim() || !formHost.trim()));
+
     const handleModalSubmit = async () => {
         if (!editModal) return;
+        if (formIncomplete) return;
         const { mode, parentId, existingNode } = editModal;
 
         if (mode === 'export') {
@@ -1240,7 +1248,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                     footer={
                         <>
                             <button className="btn-secondary" onClick={closeEditModal}>{t('common.cancel')}</button>
-                            <button className="btn-primary" onClick={handleModalSubmit}>
+                            <button className="btn-primary" onClick={handleModalSubmit} disabled={formIncomplete}>
                                 {editModal.mode === 'export' ? t('hostTree.modal.export') :
                                     editModal.mode === 'import' ? t('hostTree.modal.import') : t('common.save')}
                             </button>

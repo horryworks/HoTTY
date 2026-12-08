@@ -730,6 +730,22 @@ describe('HostTree — NetBox prefix placement', () => {
     return p;
   }
 
+  it('will not save a host with no address, or a folder with no name', () => {
+    const p = props({ onAddFolder: vi.fn() });
+    render(<HostTree {...p} />);
+    fireEvent.click(screen.getByTitle('Add Host'));
+    fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'new-host' } });
+    expect((screen.getByText('Save') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('Save'));
+    expect(p.onAddHost).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Cancel'));
+
+    fireEvent.click(screen.getByTitle('Add Folder'));
+    expect((screen.getByText('Save') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('Save'));
+    expect(p.onAddFolder).not.toHaveBeenCalled();
+  });
+
   it('suggests the matched site folder when the address falls inside a prefix', () => {
     openAddHost('10.1.0.9');
     expect(screen.getByText(/Matches NetBox 10\.1\.0\.0\/16/)).toBeTruthy();

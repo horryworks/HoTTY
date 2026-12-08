@@ -73,8 +73,6 @@ export const sessionDialog = {
     none: 'Aucune',
     odd: 'Impaire',
     even: 'Paire',
-    mark: 'Marque',
-    space: 'Espace',
   },
   stopBitsLabel: "Bits d'arrêt",
   flowControlLabel: 'Contrôle de flux',

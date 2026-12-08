@@ -110,7 +110,35 @@ const PROSE_FOLLOWERS = new Set([
 const PEM_BLOCK_PATTERN =
   /(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)[\s\S]*?(-----END [A-Z0-9 ]*PRIVATE KEY-----)/g;
 
+// A key cut by the edge of what is handed over — `read_screen` with a few
+// lines, `read_new_output`, a watch-buffer window — has only one of its two
+// markers, so the block pattern above misses it and the body goes out in the
+// clear. These take the base64 lines next to a lone marker. They run after the
+// block pattern, whose output (`<redacted>` beside each marker) they never match.
+const PEM_HEAD_ONLY_PATTERN = /(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)(?:\r?\n[A-Za-z0-9+/=]+)+/g;
+// The tail-only case is a walk, not a regex: a lookahead for END after a run of
+// base64 lines backtracks line by line when no END follows, which is quadratic
+// on ordinary output made of such lines (`seq 1 100000`, a hex dump).
+const PEM_END_LINE = /^-----END [A-Z0-9 ]*PRIVATE KEY-----/;
+const BASE64_LINE = /^[A-Za-z0-9+/=]+\r?$/;
+
 const REDACTED = '<redacted>';
+
+/** Replaces the run of base64 lines just above each lone END marker. */
+function redactPemTails(text: string): string {
+  if (!text.includes('-----END ')) return text;
+  const lines = text.split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    if (!PEM_END_LINE.test(lines[i])) continue;
+    let top = i;
+    while (top > 0 && BASE64_LINE.test(lines[top - 1])) top--;
+    if (top < i) {
+      lines.splice(top, i - top, REDACTED);
+      i = top + 1;
+    }
+  }
+  return lines.join('\n');
+}
 
 /**
  * Replace secret-looking values (password/api-key/token/… assignments and
@@ -141,6 +169,8 @@ export function redactSecrets(message: string): string {
     },
   );
   result = result.replace(PEM_BLOCK_PATTERN, (_m, begin: string, end: string) => `${begin}\n${REDACTED}\n${end}`);
+  result = result.replace(PEM_HEAD_ONLY_PATTERN, (_m, begin: string) => `${begin}\n${REDACTED}`);
+  result = redactPemTails(result);
   return result;
 }
 

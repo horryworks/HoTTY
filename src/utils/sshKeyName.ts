@@ -91,13 +91,16 @@ export type SshKeyCommentError = 'tooLong' | 'hasLineBreak';
  * garbage on the server.
  */
 export function validateSshKeyComment(comment: string): SshKeyCommentError | null {
-  if (comment.length > MAX_SSH_KEY_COMMENT_LENGTH) return 'tooLong';
+  // In UTF-8 bytes, as the backend counts (`str::len`): fifty Japanese
+  // characters are 150 bytes, and passed here only to be refused on Generate.
+  if (new TextEncoder().encode(comment).length > MAX_SSH_KEY_COMMENT_LENGTH) return 'tooLong';
   // Checked by code point rather than with a regex class. The class would have
   // to spell out control characters literally, which makes the source file
   // non-text for every tool that reads it.
   for (let i = 0; i < comment.length; i += 1) {
     const code = comment.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) return 'hasLineBreak';
+    // C0, DEL and C1: the set Rust's `char::is_control` refuses.
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return 'hasLineBreak';
   }
   return null;
 }

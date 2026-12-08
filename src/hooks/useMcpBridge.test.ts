@@ -58,4 +58,15 @@ describe('ApprovalBook', () => {
     await expect(b).resolves.toBe(false);
     expect(queue()).toEqual([]);
   });
+
+  it('drops only the approval of a call the backend cancelled', async () => {
+    const { book, queue } = makeBook();
+    const gone = book.ask({ ...approval('reload'), requestId: 7 });
+    const kept = book.ask({ ...approval('show clock'), requestId: 8 });
+    book.cancelRequest(7);
+    await expect(gone).resolves.toBe(false);
+    expect(queue().map((q) => q.approval.detail)).toEqual(['show clock']);
+    book.answer(queue()[0].id, true);
+    await expect(kept).resolves.toBe(true);
+  });
 });

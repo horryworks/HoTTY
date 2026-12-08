@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../Dialog/Dialog';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
@@ -59,11 +59,23 @@ export function CredentialSetsTab() {
     return out;
   }, [sets, hostManager.tree]);
 
+  const editSeqRef = useRef(0);
+  const closeEdit = () => {
+    editSeqRef.current++;
+    setLoadingEdit(false);
+    setEdit(null);
+  };
   const openEdit = async (set: CredentialSet) => {
+    const seq = ++editSeqRef.current;
     setEditError(null);
     setLoadingEdit(true);
     setEdit({ ...BLANK, id: set.id, name: set.name });
     const r = await resolveCredentialSet(set.id);
+    // Fill in only the dialog this call opened. Closed or replaced meanwhile,
+    // it is left alone: a late answer used to reopen a cancelled dialog with
+    // the password filled in, or unlock another set's form before its own
+    // decrypt was back (blank fields that Save would then write).
+    if (seq !== editSeqRef.current) return;
     setLoadingEdit(false);
     if (r.kind !== 'ok') {
       setEditError(t('settings.credentials.decryptFailed'));
@@ -95,7 +107,7 @@ export function CredentialSetsTab() {
     };
     if (edit.id) updateCredentialSet(edit.id, input);
     else addCredentialSet(input);
-    setEdit(null);
+    closeEdit();
   };
 
   const handleDelete = async () => {
@@ -160,12 +172,12 @@ export function CredentialSetsTab() {
 
       <Dialog
         open={edit !== null}
-        onClose={() => setEdit(null)}
+        onClose={closeEdit}
         title={edit?.id ? t('settings.credentials.editTitle') : t('settings.credentials.addTitle')}
         width={400}
         footer={
           <>
-            <button type="button" className="btn-secondary" onClick={() => setEdit(null)}>
+            <button type="button" className="btn-secondary" onClick={closeEdit}>
               {t('common.cancel')}
             </button>
             <button type="button" className="btn-primary" onClick={handleSave} disabled={!canSave}>

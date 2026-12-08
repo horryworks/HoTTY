@@ -51,6 +51,10 @@ export function TerminalView({
   const [askAiMenu, setAskAiMenu] = useState<AskAiMenuState | null>(null);
 
   const handleContextMenu = (e: React.MouseEvent) => {
+    // A right-click inside the Ask AI box bubbles up here as a React child.
+    // It belongs to that box's text field (its own menu, its own paste), not
+    // to the terminal: treating it as one sent a paste request to the device.
+    if (e.target instanceof Element && e.target.closest('.terminal-context-menu')) return;
     const term = session.term;
     const selection = term.getSelection();
 

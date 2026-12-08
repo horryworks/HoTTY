@@ -22,14 +22,12 @@ pub enum SseLine<'a> {
 pub fn parse_sse_line(line: &str) -> SseLine<'_> {
     if line.is_empty() {
         SseLine::Empty
-    } else if let Some(rest) = line.strip_prefix("data: ") {
-        SseLine::Data(rest)
-    } else if line == "data:" {
-        SseLine::Data("")
-    } else if let Some(rest) = line.strip_prefix("event: ") {
-        SseLine::Event(rest)
-    } else if line == "event:" {
-        SseLine::Event("")
+    } else if let Some(rest) = line.strip_prefix("data:") {
+        // The space after the colon is optional (WHATWG SSE): one is dropped if
+        // present. Some OpenAI-compatible local servers send `data:{...}`.
+        SseLine::Data(rest.strip_prefix(' ').unwrap_or(rest))
+    } else if let Some(rest) = line.strip_prefix("event:") {
+        SseLine::Event(rest.strip_prefix(' ').unwrap_or(rest))
     } else {
         SseLine::Other
     }
@@ -565,6 +563,14 @@ mod tests {
             parse_sse_line("data: {\"text\":\"hello\"}"),
             SseLine::Data("{\"text\":\"hello\"}")
         );
+    }
+
+    #[test]
+    fn parse_data_line_without_the_space() {
+        assert_eq!(parse_sse_line("data:{\"a\":1}"), SseLine::Data("{\"a\":1}"));
+        assert_eq!(parse_sse_line("event:done"), SseLine::Event("done"));
+        // Only one leading space is dropped.
+        assert_eq!(parse_sse_line("data:  x"), SseLine::Data(" x"));
     }
 
     #[test]

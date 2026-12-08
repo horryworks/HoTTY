@@ -12,7 +12,7 @@
  * the structural-danger checks); the Blacklist drives "ask before execute".
  */
 
-import { extractBaseCommand } from './commandClassifier';
+import { extractBaseCommand, foldPowerShellLookalikes } from './commandClassifier';
 
 interface ListMatch {
     matched: boolean;
@@ -48,7 +48,9 @@ export function matchBlacklist(command: string, entries: string[]): ListMatch {
     // so `show ver\rreboot` is two commands. The whitelist classifier and the
     // PTY dispatcher split on the same set — keep the blacklist layer aligned so
     // a token entry can't be shielded behind a CR.
-    const lines = command
+    // PowerShell's dash look-alikes start a parameter like `-` does, so
+    // `Remove-Item –Recurse` must still match an entry written with `-Recurse`.
+    const lines = foldPowerShellLookalikes(command)
         .split(/\r\n|\r|\n/)
         .map((l) => l.trim())
         .filter((l) => l.length > 0);

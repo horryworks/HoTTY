@@ -290,6 +290,14 @@ export const tauriService = {
     return listenInThisWindow<McpRequest>('mcp-request', cb);
   },
 
+  /**
+   * A call routed to THIS window was abandoned before it was answered (its
+   * client hung up, or it timed out). Payload: its request id.
+   */
+  onMcpRequestCancelled(cb: (requestId: number) => void): Promise<UnlistenFn> {
+    return listenInThisWindow<number>('mcp-request-cancelled', cb);
+  },
+
   /** The connected-client count, whenever it changes (broadcast). */
   onMcpClients(cb: (count: number) => void): Promise<UnlistenFn> {
     return listen<number>('mcp-clients', (e) => cb(e.payload));

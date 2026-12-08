@@ -61,6 +61,17 @@ describe('SshHostKeyModal', () => {
     expect(screen.getByText(/man-in-the-middle/)).toBeTruthy();
   });
 
+  it('keeps a second prompt waiting instead of replacing the first', async () => {
+    render(<SshHostKeyModal />);
+    await waitFor(() => expect(emit).not.toBeNull());
+    act(() => emit!(samplePayload));
+    act(() => emit!({ ...samplePayload, sessionId: 'sess-2', host: 'example.net' }));
+    expect(screen.getByText('example.com:22')).toBeTruthy();
+    fireEvent.click(screen.getByText('Accept once'));
+    await waitFor(() => expect(screen.getByText('example.net:22')).toBeTruthy());
+    expect(respondSshHostKey).toHaveBeenCalledWith('sess-1', true, false);
+  });
+
   it('Reject calls respondSshHostKey(false, false)', async () => {
     render(<SshHostKeyModal />);
     await waitFor(() => expect(emit).not.toBeNull());

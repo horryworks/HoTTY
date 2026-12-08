@@ -748,6 +748,20 @@ export function GcpInstancesPane({
                                 className={rowClass}
                                 onClick={isAccessDenied ? undefined : () => handleSelect(sel)}
                                 onDoubleClick={isAccessDenied ? undefined : () => handleActivate(sel)}
+                                // role="button" promises Enter and Space: Enter
+                                // connects (as a double-click does), Space selects.
+                                onKeyDown={isAccessDenied ? undefined : (e) => {
+                                  if (e.target !== e.currentTarget) return;
+                                  // A held key repeats; one connect per press.
+                                  if (e.repeat) return;
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleActivate(sel);
+                                  } else if (e.key === ' ') {
+                                    e.preventDefault();
+                                    handleSelect(sel);
+                                  }
+                                }}
                                 role="button"
                                 tabIndex={isAccessDenied ? -1 : 0}
                                 aria-disabled={isAccessDenied || undefined}

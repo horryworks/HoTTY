@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tauriService, isEncrypted } from '../../services/tauriService';
 import { useInterfaceTrafficEvents, TRAFFIC_HISTORY, type TrafficHistory } from '../../hooks/useInterfaceTrafficEvents';
@@ -107,7 +107,11 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
   }, [setForm]);
 
   /** Fill the form from a saved device, decrypting its passwords if it kept them. */
+  // Only the newest pick may fill the secrets: a slow decrypt for device A
+  // landing after a click on device B put A's community / v3 passwords on B.
+  const pickSeqRef = useRef(0);
   const pickDevice = useCallback(async (d: SnmpSavedDevice) => {
+    const seq = ++pickSeqRef.current;
     setForm(withoutSecrets(d));
     setError(null);
     const decrypt = async (value?: string) => {
@@ -116,6 +120,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
     };
     try {
       const [c, a, p] = await Promise.all([decrypt(d.community), decrypt(d.authPassword), decrypt(d.privPassword)]);
+      if (seq !== pickSeqRef.current) return;
       setCommunity(c);
       setAuthPassword(a);
       setPrivPassword(p);

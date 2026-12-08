@@ -4,18 +4,22 @@ import { Dialog } from '../Dialog/Dialog';
 import { tauriService } from '../../services/tauriService';
 import { logError } from '../../utils/logger';
 import type { IapVmStartPromptPayload } from '../../types/appTypes';
+import { enqueuePrompt } from '../../utils/promptQueue';
 import './IapVmStartModal.css';
 import i18n from '../../i18n';
 
 export function IapVmStartModal() {
   const { t } = useTranslation();
-  const [prompt, setPrompt] = useState<IapVmStartPromptPayload | null>(null);
+  // Queued for the same reason as the host-key prompt: two IAP connects can
+  // each ask to start a stopped VM, and the second must not hide the first.
+  const [queue, setQueue] = useState<IapVmStartPromptPayload[]>([]);
+  const prompt = queue[0] ?? null;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     tauriService
-      .onIapVmStartPrompt((p) => setPrompt(p))
+      .onIapVmStartPrompt((p) => setQueue((q) => enqueuePrompt(q, p)))
       .then((fn) => {
         unlisten = fn;
       })
@@ -37,7 +41,8 @@ export function IapVmStartModal() {
         logError('IAP', i18n.t('notifications.errors.iapVmPromptRespond'), e);
       } finally {
         setBusy(false);
-        setPrompt(null);
+        // Only the answered prompt: one that arrived during the await stays.
+        setQueue((q) => q.filter((item) => item !== prompt));
       }
     },
     [prompt, busy],

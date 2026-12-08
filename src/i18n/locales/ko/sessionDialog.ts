@@ -73,8 +73,6 @@ export const sessionDialog = {
     none: '없음',
     odd: '홀수',
     even: '짝수',
-    mark: '마크',
-    space: '스페이스',
   },
   stopBitsLabel: '정지 비트',
   flowControlLabel: '흐름 제어',

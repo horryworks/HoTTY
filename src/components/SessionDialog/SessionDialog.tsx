@@ -584,8 +584,17 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     }, []);
 
     // --- Select a host from the tree ---
+    const selectHostSeqRef = useRef(0);
     const handleSelectHost = async (node: HostTreeNode) => {
+        // Only the newest selection may fill the form. Without this, a slow
+        // DPAPI decrypt for host A finishing after a quick click on host B
+        // wrote A's username and password next to B's address, and Connect
+        // then sent A's password to B.
+        const seq = ++selectHostSeqRef.current;
         setSelectedHostId(node.id);
+        // Set by the newest selection only (below); an older one that is still
+        // decrypting must not hold the form locked, or unlock it early.
+        setIsDecrypting(false);
         if (node.type !== 'host' || !node.entry) {
             setOriginalState(null);
             setDisplayName('');
@@ -627,6 +636,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             .some((v) => !!v && isEncrypted(v));
         if (anyEncrypted) setIsDecrypting(true);
         const own = await resolveHostCredentials(node.id, { ...e, credentialId: undefined });
+        if (seq !== selectHostSeqRef.current) return;
         if (anyEncrypted) setIsDecrypting(false);
         const { username: u, password: p, privateKeyPassphrase: kpp, enablePassword: ep } = own.kind === 'ok'
             ? own
@@ -1519,15 +1529,12 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                     <option value="none">{t('sessionDialog.parity.none')}</option>
                                     <option value="odd">{t('sessionDialog.parity.odd')}</option>
                                     <option value="even">{t('sessionDialog.parity.even')}</option>
-                                    <option value="mark">{t('sessionDialog.parity.mark')}</option>
-                                    <option value="space">{t('sessionDialog.parity.space')}</option>
                                 </select>
                             </div>
                             <div className="form-group form-group-half">
                                 <label>{t('sessionDialog.stopBitsLabel')}</label>
                                 <select value={stopBits} onChange={(e) => setStopBits(e.target.value)}>
                                     <option value="1">1</option>
-                                    <option value="1.5">1.5</option>
                                     <option value="2">2</option>
                                 </select>
                             </div>

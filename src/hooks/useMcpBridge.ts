@@ -21,7 +21,10 @@ interface QueuedApproval {
 /** Approval requests waiting for the user, resolved by id. */
 export class ApprovalBook {
   private next = 0;
-  private resolvers = new Map<number, { resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }>();
+  private resolvers = new Map<
+    number,
+    { resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout>; requestId?: number }
+  >();
   private readonly onChange: (fn: (q: QueuedApproval[]) => QueuedApproval[]) => void;
   constructor(onChange: (fn: (q: QueuedApproval[]) => QueuedApproval[]) => void) {
     this.onChange = onChange;
@@ -31,7 +34,7 @@ export class ApprovalBook {
     const id = ++this.next;
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => this.answer(id, false), APPROVAL_TIMEOUT_MS);
-      this.resolvers.set(id, { resolve, timer });
+      this.resolvers.set(id, { resolve, timer, requestId: approval.requestId });
       this.onChange((q) => [...q, { id, approval }]);
     });
   }
@@ -43,6 +46,13 @@ export class ApprovalBook {
     this.resolvers.delete(id);
     this.onChange((q) => q.filter((x) => x.id !== id));
     r.resolve(ok);
+  }
+
+  /** Refuse every approval of an MCP call the backend has given up on. */
+  cancelRequest(requestId: number): void {
+    for (const [id, r] of [...this.resolvers]) {
+      if (r.requestId === requestId) this.answer(id, false);
+    }
   }
 
   refuseAll(): void {
@@ -125,6 +135,9 @@ export function useMcpBridge(getApi: () => McpAppApi): UseMcpBridgeReturn {
         });
       }),
     );
+    // Its client hung up or it timed out: nobody waits for the answer, so an
+    // Allow pressed now must not still send the command.
+    track(tauriService.onMcpRequestCancelled((requestId) => book.cancelRequest(requestId)));
     track(tauriService.onMcpClients((n) => setClientCount(n)));
     tauriService.mcpClientCount().then((n) => { if (!cancelled) setClientCount(n); }).catch(() => {});
 
@@ -132,7 +145,7 @@ export function useMcpBridge(getApi: () => McpAppApi): UseMcpBridgeReturn {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [runner]);
+  }, [runner, book]);
 
   useEffect(() => () => book.refuseAll(), [book]);
 

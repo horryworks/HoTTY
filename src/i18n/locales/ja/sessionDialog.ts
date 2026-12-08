@@ -73,8 +73,6 @@ export const sessionDialog = {
     none: 'なし',
     odd: '奇数',
     even: '偶数',
-    mark: 'マーク',
-    space: 'スペース',
   },
   stopBitsLabel: 'ストップビット',
   flowControlLabel: 'フロー制御',

@@ -31,15 +31,18 @@ pub struct SerialConfig {
     #[serde(default = "default_data_bits")]
     pub data_bits: String,
 
-    /// "none", "even", "odd", "mark", "space" (default: "none")
+    /// "none", "even", "odd" (default: "none"). The `serialport` crate has no
+    /// mark or space parity, so those are refused.
     #[serde(default = "default_parity")]
     pub parity: String,
 
-    /// "one", "one_point_five", "two" (default: "one")
+    /// "one" / "1", "two" / "2" (default: "one"). The `serialport` crate has
+    /// no 1.5 stop bits.
     #[serde(default = "default_stop_bits")]
     pub stop_bits: String,
 
-    /// "none", "xon_xoff", "rts_cts" (default: "none")
+    /// "none", "xon_xoff", "rts_cts" (default: "none"). The session dialog
+    /// sends "xon/xoff" and "rts/cts"; `-` and `/` are read as `_`.
     #[serde(default = "default_flow_control")]
     pub flow_control: String,
 
@@ -129,7 +132,12 @@ impl SerialConfig {
     }
 
     fn to_flow_control(&self) -> Result<serialport::FlowControl, SessionError> {
-        match self.flow_control.to_lowercase().replace('-', "_").as_str() {
+        match self
+            .flow_control
+            .to_lowercase()
+            .replace(['-', '/'], "_")
+            .as_str()
+        {
             "none" => Ok(serialport::FlowControl::None),
             "xon_xoff" | "xonxoff" | "software" => Ok(serialport::FlowControl::Software),
             "rts_cts" | "rtscts" | "hardware" => Ok(serialport::FlowControl::Hardware),
@@ -456,6 +464,28 @@ mod tests {
         };
         assert!(matches!(
             cfg.to_flow_control(),
+            Ok(serialport::FlowControl::Hardware)
+        ));
+    }
+
+    /// The session dialog's <select> sends "xon/xoff" and "rts/cts".
+    #[test]
+    fn flow_control_accepts_the_dialog_spelling() {
+        let with = |flow: &str| SerialConfig {
+            path: "COM1".into(),
+            baud_rate: 9600,
+            data_bits: "eight".into(),
+            parity: "none".into(),
+            stop_bits: "one".into(),
+            flow_control: flow.into(),
+            encoding: "utf8".into(),
+        };
+        assert!(matches!(
+            with("xon/xoff").to_flow_control(),
+            Ok(serialport::FlowControl::Software)
+        ));
+        assert!(matches!(
+            with("rts/cts").to_flow_control(),
             Ok(serialport::FlowControl::Hardware)
         ));
     }

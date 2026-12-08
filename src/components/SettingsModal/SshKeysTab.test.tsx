@@ -9,6 +9,7 @@ const writeClipboard = vi.fn();
 const deleteSshKey = vi.fn();
 const exportSshPublicKey = vi.fn();
 const openSshKeyFolder = vi.fn();
+const generateSshKey = vi.fn();
 
 vi.mock('../../services/tauriService', () => ({
   isEncrypted: (v: string) => typeof v === 'string' && v.startsWith('[SAFE]'),
@@ -19,7 +20,7 @@ vi.mock('../../services/tauriService', () => ({
     deleteSshKey: (...a: unknown[]) => deleteSshKey(...a),
     exportSshPublicKey: (...a: unknown[]) => exportSshPublicKey(...a),
     openSshKeyFolder: () => openSshKeyFolder(),
-    generateSshKey: vi.fn(),
+    generateSshKey: (...a: unknown[]) => generateSshKey(...a),
   },
 }));
 
@@ -188,5 +189,20 @@ describe('SshKeysTab', () => {
     render(<SshKeysTab />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open folder' }));
     expect(openSshKeyFolder).toHaveBeenCalled();
+  });
+
+  it('keeps the "key created" view after the list picks up the new key', async () => {
+    listSshKeys.mockResolvedValue(listResult({ keys: [] }));
+    render(<SshKeysTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate key…' }));
+    const name = (screen.getByLabelText('File name') as HTMLInputElement).value;
+    const made = key({ name });
+    generateSshKey.mockResolvedValue(made);
+    // The refresh after generating now lists the new key, which used to move
+    // the suggested name on and reset the dialog.
+    listSshKeys.mockResolvedValue(listResult({ keys: [made] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    await waitFor(() => expect(listSshKeys).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Key created')).toBeTruthy();
   });
 });
