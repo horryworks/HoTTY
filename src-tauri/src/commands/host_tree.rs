@@ -61,6 +61,15 @@ const MAX_ITEMS: usize = 50_000;
 /// Maximum password length.
 const MAX_PASSWORD_LEN: usize = 10_000;
 
+/// Shortest export password accepted when the file carries logins. The file is
+/// then the only thing protecting them, so a one-letter password is refused.
+/// Must match `EXPORT_SECRETS_MIN_PASSWORD` in `utils/htreeFormat.ts`.
+const MIN_SECRET_EXPORT_PASSWORD_CHARS: usize = 8;
+
+/// Secret fields of a credential set (ADR-027). Must match `SECRET_FIELDS` in
+/// `hooks/useCredentialSets.ts`.
+const SET_SECRET_FIELDS: [&str; 3] = ["username", "password", "enablePassword"];
+
 /// Legacy (v1) header size: MAGIC + SALT + NONCE + TAG.
 const HEADER_SIZE: usize = MAGIC.len() + SALT_LEN + NONCE_LEN + TAG_LEN;
 
@@ -111,6 +120,18 @@ impl ImportPathState {
 // ---------------------------------------------------------------------------
 // Result types
 // ---------------------------------------------------------------------------
+
+/// What `decrypt_import_file` hands the renderer.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    /// The host-tree JSON, every secret DPAPI-encrypted for this PC.
+    pub data: String,
+    /// Secrets in the file that this PC cannot read (a file written by an
+    /// older HoTTY on another PC carries the other PC's DPAPI blobs). They are
+    /// dropped, so the user re-enters them instead of seeing ciphertext.
+    pub unreadable: usize,
+}
 
 #[derive(Debug, Serialize)]
 pub struct ExportResult {
@@ -324,12 +345,21 @@ pub async fn export_htree(
     app: tauri::AppHandle,
     data: String,
     password: String,
+    include_secrets: bool,
 ) -> Result<ExportResult, String> {
     // Validate inputs
     if password.is_empty() || password.len() > MAX_PASSWORD_LEN {
         return Ok(ExportResult {
             success: false,
             error: Some("password must be 1–10,000 characters".into()),
+        });
+    }
+    if include_secrets && password.chars().count() < MIN_SECRET_EXPORT_PASSWORD_CHARS {
+        return Ok(ExportResult {
+            success: false,
+            error: Some(format!(
+                "password must be at least {MIN_SECRET_EXPORT_PASSWORD_CHARS} characters when logins are included"
+            )),
         });
     }
 
@@ -344,8 +374,15 @@ pub async fn export_htree(
         });
     }
 
+    // DPAPI blobs only open on this PC, so they are either opened here (the
+    // export password then protects them) or left out. Plaintext stays in
+    // this process.
+    prepare_secrets_for_export(&mut doc, include_secrets)?;
+    let body =
+        serde_json::to_string(&doc).map_err(|e| format!("failed to serialise host tree: {e}"))?;
+
     // Encrypt (v2: Argon2id key derivation)
-    let (salt, nonce, ciphertext) = encrypt_aes256gcm_argon2(&password, data.as_bytes())?;
+    let (salt, nonce, ciphertext) = encrypt_aes256gcm_argon2(&password, body.as_bytes())?;
     let payload = build_htree_payload_v2(&salt, &nonce, &ciphertext);
 
     // Show save dialog
@@ -419,7 +456,7 @@ pub async fn select_import_file(
 pub async fn decrypt_import_file(
     import_state: State<'_, ImportPathState>,
     password: String,
-) -> Result<String, String> {
+) -> Result<ImportResult, String> {
     // Validate password
     if password.is_empty() || password.len() > MAX_PASSWORD_LEN {
         return Err("password must be 1–10,000 characters".into());
@@ -462,7 +499,155 @@ pub async fn decrypt_import_file(
         migrate_credentials(node);
     }
 
-    serde_json::to_string(&doc).map_err(|e| format!("failed to serialise host tree: {e}"))
+    // Plaintext logins (current exports) are sealed with this PC's DPAPI;
+    // blobs from another PC's DPAPI (older exports) are dropped and counted.
+    let unreadable = seal_imported_secrets(&mut doc)?;
+
+    let data =
+        serde_json::to_string(&doc).map_err(|e| format!("failed to serialise host tree: {e}"))?;
+    Ok(ImportResult { data, unreadable })
+}
+
+// ---------------------------------------------------------------------------
+// Secrets across PCs
+// ---------------------------------------------------------------------------
+
+fn is_dpapi_value(v: &str) -> bool {
+    v.starts_with("[SAFE]") || v.starts_with("[DPAPI]")
+}
+
+type JsonObject = serde_json::Map<String, serde_json::Value>;
+
+/// Call `f` on every host entry object in `nodes`, depth first.
+fn for_each_host_entry(
+    nodes: &mut [serde_json::Value],
+    f: &mut dyn FnMut(&mut JsonObject) -> Result<(), String>,
+) -> Result<(), String> {
+    for node in nodes.iter_mut() {
+        if let Some(children) = node.get_mut("children").and_then(|c| c.as_array_mut()) {
+            for_each_host_entry(children, f)?;
+        }
+        if node.get("type").and_then(|t| t.as_str()) != Some("host") {
+            continue;
+        }
+        if let Some(entry) = node.get_mut("entry").and_then(|e| e.as_object_mut()) {
+            f(entry)?;
+        }
+    }
+    Ok(())
+}
+
+/// The credential sets of a version-2 body (empty for a bare array).
+fn htree_sets_mut(doc: &mut serde_json::Value) -> Option<&mut Vec<serde_json::Value>> {
+    doc.as_object_mut()?
+        .get_mut("credentialSets")?
+        .as_array_mut()
+}
+
+/// Open each DPAPI secret in `fields` to plaintext (`include`), or remove
+/// every secret field (`!include`). A blob this PC cannot open is removed:
+/// shipping it would only reach the other PC as unreadable ciphertext.
+fn open_fields(
+    obj: &mut serde_json::Map<String, serde_json::Value>,
+    fields: &[&str],
+    include: bool,
+) {
+    for field in fields {
+        if !include {
+            obj.remove(*field);
+            continue;
+        }
+        let Some(current) = obj.get(*field).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if !is_dpapi_value(current) {
+            continue; // already plaintext (an edit not yet re-read from storage)
+        }
+        match decrypt_string(current) {
+            Ok(plain) => {
+                obj.insert(field.to_string(), serde_json::Value::String(plain));
+            }
+            Err(e) => {
+                log::warn!("htree export: could not open {field}, leaving it out: {e}");
+                obj.remove(*field);
+            }
+        }
+    }
+}
+
+/// Make an export body portable: secrets either as plaintext (the export
+/// password protects the whole file) or not there at all. Without secrets the
+/// credential sets go too, and hosts stop naming them.
+fn prepare_secrets_for_export(doc: &mut serde_json::Value, include: bool) -> Result<(), String> {
+    // Legacy blob shapes first, so `decrypt_string` can open them.
+    for node in htree_nodes_mut(doc)?.iter_mut() {
+        migrate_credentials(node);
+    }
+    for_each_host_entry(htree_nodes_mut(doc)?, &mut |entry| {
+        open_fields(entry, &CREDENTIAL_FIELDS, include);
+        if !include {
+            entry.remove("credentialId");
+        }
+        Ok(())
+    })?;
+    if let Some(sets) = htree_sets_mut(doc) {
+        if include {
+            for set in sets.iter_mut() {
+                if let Some(obj) = set.as_object_mut() {
+                    open_fields(obj, &SET_SECRET_FIELDS, true);
+                }
+            }
+        } else {
+            sets.clear();
+        }
+    }
+    Ok(())
+}
+
+/// Seal one imported secret for this PC. Plaintext is DPAPI-encrypted; a blob
+/// this PC opens is kept; anything else is removed and counted. Fails closed:
+/// if DPAPI cannot encrypt, the import stops rather than pass plaintext on.
+fn seal_fields(
+    obj: &mut serde_json::Map<String, serde_json::Value>,
+    fields: &[&str],
+    unreadable: &mut usize,
+) -> Result<(), String> {
+    for field in fields {
+        let Some(current) = obj.get(*field).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if current.is_empty() {
+            continue;
+        }
+        if is_dpapi_value(current) {
+            if decrypt_string(current).is_err() {
+                obj.remove(*field);
+                *unreadable += 1;
+            }
+            continue;
+        }
+        let sealed = encrypt_string(current)
+            .map_err(|e| format!("could not encrypt an imported {field}: {e}"))?;
+        obj.insert(field.to_string(), serde_json::Value::String(sealed));
+    }
+    Ok(())
+}
+
+/// Seal every secret of an imported body for this PC. Returns how many were
+/// dropped because they were locked to another PC.
+fn seal_imported_secrets(doc: &mut serde_json::Value) -> Result<usize, String> {
+    let mut unreadable = 0usize;
+    for_each_host_entry(htree_nodes_mut(doc)?, &mut |entry| {
+        seal_fields(entry, &CREDENTIAL_FIELDS, &mut unreadable)
+    })?;
+    if let Some(sets) = htree_sets_mut(doc) {
+        for set in sets.iter_mut() {
+            if let Some(obj) = set.as_object_mut() {
+                seal_fields(obj, &SET_SECRET_FIELDS, &mut unreadable)?;
+            }
+        }
+    }
+    Ok(unreadable)
 }
 
 /// The host-tree nodes inside an `.htree` JSON body: the body itself when it is
@@ -1147,5 +1332,131 @@ mod tests {
             // Second take returns None (single-use)
             assert!(state.inner.lock().await.is_none());
         });
+    }
+
+    // -- Secrets across PCs ------------------------------------------------
+
+    /// A DPAPI-shaped value that no PC can open — stands in for a blob
+    /// written on another PC.
+    const FOREIGN_BLOB: &str = "[SAFE]Zm9yZWlnbi1ibG9i";
+
+    fn v2_doc(user: &str, pass: &str, set_pass: &str) -> serde_json::Value {
+        serde_json::json!({
+            "format": "hotty-htree",
+            "version": 2,
+            "nodes": [{
+                "id": "f", "type": "folder", "name": "Site", "children": [{
+                    "id": "h", "type": "host", "name": "sw-01",
+                    "entry": {
+                        "host": "192.0.2.10", "port": 22,
+                        "username": user, "password": pass,
+                        "credentialId": "set-1",
+                    }
+                }]
+            }],
+            "credentialSets": [{ "id": "set-1", "name": "ops", "username": "bob", "password": set_pass }]
+        })
+    }
+
+    fn host_entry(doc: &serde_json::Value) -> &serde_json::Map<String, serde_json::Value> {
+        doc["nodes"][0]["children"][0]["entry"].as_object().unwrap()
+    }
+
+    #[test]
+    fn export_with_secrets_opens_dpapi_blobs() {
+        let mut doc = v2_doc(
+            &encrypt_string("alice").unwrap(),
+            &encrypt_string("hunter2").unwrap(),
+            &encrypt_string("s3t").unwrap(),
+        );
+        prepare_secrets_for_export(&mut doc, true).unwrap();
+        let e = host_entry(&doc);
+        assert_eq!(e["username"], "alice");
+        assert_eq!(e["password"], "hunter2");
+        assert_eq!(e["credentialId"], "set-1");
+        assert_eq!(doc["credentialSets"][0]["password"], "s3t");
+        assert_eq!(doc["credentialSets"][0]["username"], "bob"); // plaintext passes through
+    }
+
+    #[test]
+    fn export_with_secrets_leaves_out_what_this_pc_cannot_open() {
+        let mut doc = v2_doc(FOREIGN_BLOB, &encrypt_string("hunter2").unwrap(), "x");
+        prepare_secrets_for_export(&mut doc, true).unwrap();
+        let e = host_entry(&doc);
+        assert!(e.get("username").is_none());
+        assert_eq!(e["password"], "hunter2");
+    }
+
+    #[test]
+    fn export_without_secrets_drops_logins_and_sets() {
+        let mut doc = v2_doc(
+            &encrypt_string("alice").unwrap(),
+            &encrypt_string("hunter2").unwrap(),
+            "s3t",
+        );
+        prepare_secrets_for_export(&mut doc, false).unwrap();
+        let e = host_entry(&doc);
+        for f in CREDENTIAL_FIELDS {
+            assert!(e.get(f).is_none(), "{f} should be gone");
+        }
+        assert!(e.get("credentialId").is_none());
+        assert_eq!(e["host"], "192.0.2.10");
+        assert_eq!(e["port"], 22);
+        assert!(doc["credentialSets"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn import_seals_plaintext_and_drops_foreign_blobs() {
+        let local = encrypt_string("kept").unwrap();
+        let mut doc = v2_doc("alice", FOREIGN_BLOB, &local);
+        let unreadable = seal_imported_secrets(&mut doc).unwrap();
+        assert_eq!(unreadable, 1);
+        let e = host_entry(&doc);
+        let u = e["username"].as_str().unwrap();
+        assert!(u.starts_with("[SAFE]"));
+        assert_eq!(decrypt_string(u).unwrap(), "alice");
+        assert!(e.get("password").is_none());
+        let set = &doc["credentialSets"][0];
+        assert_eq!(set["password"].as_str().unwrap(), local); // this PC's blob is kept
+        assert_eq!(
+            decrypt_string(set["username"].as_str().unwrap()).unwrap(),
+            "bob"
+        );
+    }
+
+    #[test]
+    fn import_handles_a_bare_array_body() {
+        let mut doc = serde_json::json!([
+            { "id": "h", "type": "host", "name": "sw-01", "entry": { "username": "alice", "password": "" } }
+        ]);
+        assert_eq!(seal_imported_secrets(&mut doc).unwrap(), 0);
+        let e = doc[0]["entry"].as_object().unwrap();
+        assert_eq!(
+            decrypt_string(e["username"].as_str().unwrap()).unwrap(),
+            "alice"
+        );
+        assert_eq!(e["password"], ""); // empty stays empty
+    }
+
+    #[test]
+    fn export_then_import_round_trips_logins() {
+        let mut doc = v2_doc(
+            &encrypt_string("alice").unwrap(),
+            &encrypt_string("hunter2").unwrap(),
+            &encrypt_string("s3t").unwrap(),
+        );
+        prepare_secrets_for_export(&mut doc, true).unwrap();
+        assert_eq!(seal_imported_secrets(&mut doc).unwrap(), 0);
+        let e = host_entry(&doc);
+        assert_eq!(
+            decrypt_string(e["username"].as_str().unwrap()).unwrap(),
+            "alice"
+        );
+        assert_eq!(
+            decrypt_string(e["password"].as_str().unwrap()).unwrap(),
+            "hunter2"
+        );
+        let set_pass = doc["credentialSets"][0]["password"].as_str().unwrap();
+        assert_eq!(decrypt_string(set_pass).unwrap(), "s3t");
     }
 }

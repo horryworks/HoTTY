@@ -478,3 +478,10 @@
 .host-edit-netbox-label {
   color: var(--text-secondary);
 }
+
+/* Export password: shown only once it is too short for an export with logins. */
+.host-export-field-error {
+    margin-top: 4px;
+    font-size: calc(var(--font-size-base) - 3px);
+    color: var(--color-danger);
+}

@@ -82,6 +82,9 @@ export const hostTree = {
     setEncryptionPassword: '設定加密密碼：',
     enterDecryptionPassword: '輸入解密密碼：',
     exportPasswordHint: '稍後匯入此檔案時將需要這組密碼。',
+    exportPasswordTooShort_one: "包含使用者名稱與密碼時，至少需要 {{count}} 個字元。",
+    exportPasswordTooShort_other: "包含使用者名稱與密碼時，至少需要 {{count}} 個字元。",
+    includeLogins: "包含使用者名稱與密碼",
     importPasswordHint: '請輸入匯出此檔案時所使用的密碼。',
     protocol: '通訊協定',
     useAsJumpbox: '作為跳板主機使用',
@@ -118,6 +121,8 @@ export const hostTree = {
     importSuccessBody: '主機已成功匯入。',
     // {{folderName}} 為產生的「Imported_<file>」資料夾名稱。
     importSuccessIntoFolder: '主機已匯入並新增至「{{folderName}}」資料夾。',
+    importUnreadableLogins_one: "{{count}} 筆登入資訊只能在匯出它的電腦上讀取，已留空。請重新輸入。",
+    importUnreadableLogins_other: "{{count}} 筆登入資訊只能在匯出它的電腦上讀取，已留空。請重新輸入。",
     importFailedTitle: '匯入失敗',
   },
 };

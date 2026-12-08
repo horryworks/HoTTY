@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, createEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, createEvent, within, waitFor } from '@testing-library/react';
 import { HostTree } from './HostTree';
 import { Dialog } from '../Dialog/Dialog';
 import type { HostTreeNode } from '../../types/appTypes';
+import { tauriService } from '../../services/tauriService';
 
 // Mock tauriService
 vi.mock('../../services/tauriService', () => ({
@@ -1114,5 +1115,65 @@ describe('HostTree — public key auth in Add Host', () => {
       'new-host',
       expect.objectContaining({ jumpboxId: 'bastion' }),
     );
+  });
+});
+
+describe('HostTree export and import across PCs', () => {
+  beforeEach(() => {
+    vi.mocked(tauriService.exportHtree).mockReset().mockResolvedValue({ success: true });
+    vi.mocked(tauriService.decryptImportFile).mockReset();
+    vi.mocked(tauriService.selectImportFile).mockReset();
+  });
+
+  const openExport = () => {
+    render(<HostTree {...defaultProps} />);
+    fireEvent.click(screen.getByTitle('Export Tree'));
+    return document.querySelector('input[type="password"]') as HTMLInputElement;
+  };
+  const exportButton = () => screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
+
+  it('includes the logins by default and needs 8 characters for that', async () => {
+    const pw = openExport();
+    expect((screen.getByRole('checkbox', { name: 'Include usernames and passwords' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(pw, { target: { value: 'short' } });
+    expect(exportButton().disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('8');
+    fireEvent.change(pw, { target: { value: 'long enough' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(exportButton());
+    await waitFor(() => expect(tauriService.exportHtree).toHaveBeenCalledWith(expect.any(String), 'long enough', true));
+  });
+
+  it('leaves the logins out when unticked, and then any password will do', async () => {
+    const pw = openExport();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include usernames and passwords' }));
+    fireEvent.change(pw, { target: { value: 'x' } });
+    expect(exportButton().disabled).toBe(false);
+    fireEvent.click(exportButton());
+    await waitFor(() => expect(tauriService.exportHtree).toHaveBeenCalledWith(expect.any(String), 'x', false));
+  });
+
+  it('says how many logins could not be read on this PC', async () => {
+    vi.mocked(tauriService.selectImportFile).mockResolvedValue('C:/backup/hosts.htree');
+    vi.mocked(tauriService.decryptImportFile).mockResolvedValue({
+      data: JSON.stringify(sampleTree),
+      unreadable: 2,
+    });
+    const onImportData = vi.fn().mockResolvedValue(undefined);
+    const onShowMessage = vi.fn();
+    render(<HostTree {...defaultProps} onImportData={onImportData} onShowMessage={onShowMessage} />);
+    fireEvent.click(screen.getByTitle('Import Tree'));
+    const pw = await waitFor(() => {
+      const el = document.querySelector('input[type="password"]');
+      expect(el).toBeTruthy();
+      return el as HTMLInputElement;
+    });
+    fireEvent.change(pw, { target: { value: 'pw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(onShowMessage).toHaveBeenCalled());
+    const [type, , message] = onShowMessage.mock.calls[0];
+    expect(type).toBe('info');
+    expect(message).toContain('2 saved logins');
+    expect(onImportData).toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildHtreeExport, parseHtreeImport, rebindImportedSets } from './htreeFormat';
+import { buildHtreeExport, parseHtreeImport, rebindImportedSets, exportPasswordTooShort, EXPORT_SECRETS_MIN_PASSWORD } from './htreeFormat';
 import type { CredentialSet, HostTreeNode } from '../types/appTypes';
 
 vi.mock('../services/tauriService', () => ({
@@ -84,5 +84,19 @@ describe('rebindImportedSets', () => {
     const out = rebindImportedSets(withoutSet, [], ids());
     expect(out.nodes[0].entry).toEqual(withoutSet[0].entry);
     expect('credentialId' in (out.nodes[0].entry ?? {})).toBe(false);
+  });
+});
+
+describe('exportPasswordTooShort', () => {
+  it('asks for the minimum only when logins are included', () => {
+    expect(EXPORT_SECRETS_MIN_PASSWORD).toBe(8);
+    expect(exportPasswordTooShort('1234567', true)).toBe(true);
+    expect(exportPasswordTooShort('12345678', true)).toBe(false);
+    expect(exportPasswordTooShort('1', false)).toBe(false);
+  });
+
+  it('counts characters, not UTF-16 units, as the Rust side does', () => {
+    // 4 emoji are 8 UTF-16 units but 4 characters.
+    expect(exportPasswordTooShort('\u{1F511}\u{1F511}\u{1F511}\u{1F511}', true)).toBe(true);
   });
 });

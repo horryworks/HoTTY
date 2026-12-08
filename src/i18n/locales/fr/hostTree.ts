@@ -83,6 +83,9 @@ export const hostTree = {
     setEncryptionPassword: 'Définir le mot de passe de chiffrement :',
     enterDecryptionPassword: 'Saisir le mot de passe de déchiffrement :',
     exportPasswordHint: "Ce mot de passe sera requis pour importer le fichier ultérieurement.",
+    exportPasswordTooShort_one: "Utilisez au moins {{count}} caractères si les identifiants et mots de passe sont inclus.",
+    exportPasswordTooShort_other: "Utilisez au moins {{count}} caractères si les identifiants et mots de passe sont inclus.",
+    includeLogins: "Inclure les identifiants et mots de passe",
     importPasswordHint: "Saisissez le mot de passe utilisé pour exporter ce fichier.",
     protocol: 'Protocole',
     useAsJumpbox: 'Utiliser comme jumpbox',
@@ -119,6 +122,8 @@ export const hostTree = {
     importSuccessBody: 'Hôtes importés avec succès.',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: 'Hôtes importés et ajoutés au dossier « {{folderName}} ».',
+    importUnreadableLogins_one: "{{count}} identifiant n'était lisible que sur le PC qui l'a exporté et a été laissé vide. Saisissez-le à nouveau.",
+    importUnreadableLogins_other: "{{count}} identifiants n'étaient lisibles que sur le PC qui les a exportés et ont été laissés vides. Saisissez-les à nouveau.",
     importFailedTitle: "Échec de l'importation",
   },
 };

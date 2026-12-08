@@ -42,6 +42,7 @@ import type {
   ChatLogMeta,
   ChatLogTurnPayload,
   ExportHtreeResult,
+  ImportHtreeResult,
   PingDataPayload,
   PingLogFilePayload,
   SnmpConfig,
@@ -507,16 +508,17 @@ export const tauriService = {
   // Host tree import/export
   // -----------------------------------------------------------------------
 
-  async exportHtree(data: string, password: string): Promise<ExportHtreeResult> {
-    return invoke<ExportHtreeResult>('export_htree', { data, password });
+  /** `includeSecrets`: carry logins (opened from DPAPI, protected by `password`) or leave them out. */
+  async exportHtree(data: string, password: string, includeSecrets: boolean): Promise<ExportHtreeResult> {
+    return invoke<ExportHtreeResult>('export_htree', { data, password, includeSecrets });
   },
 
   async selectImportFile(): Promise<string | null> {
     return invoke<string | null>('select_import_file');
   },
 
-  async decryptImportFile(password: string): Promise<string> {
-    return invoke<string>('decrypt_import_file', { password });
+  async decryptImportFile(password: string): Promise<ImportHtreeResult> {
+    return invoke<ImportHtreeResult>('decrypt_import_file', { password });
   },
 
   async migrateHostTreeCredentials(treeJson: string): Promise<string> {

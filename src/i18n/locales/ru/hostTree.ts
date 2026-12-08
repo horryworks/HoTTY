@@ -84,6 +84,11 @@ export const hostTree = {
     setEncryptionPassword: 'Задайте пароль шифрования:',
     enterDecryptionPassword: 'Введите пароль расшифровки:',
     exportPasswordHint: 'Этот пароль потребуется для последующего импорта файла.',
+    exportPasswordTooShort_one: "Если включены имена и пароли, нужно не меньше {{count}} символов.",
+    exportPasswordTooShort_few: "Если включены имена и пароли, нужно не меньше {{count}} символов.",
+    exportPasswordTooShort_many: "Если включены имена и пароли, нужно не меньше {{count}} символов.",
+    exportPasswordTooShort_other: "Если включены имена и пароли, нужно не меньше {{count}} символов.",
+    includeLogins: "Включить имена пользователей и пароли",
     importPasswordHint: 'Введите пароль, который использовался при экспорте этого файла.',
     protocol: 'Протокол',
     useAsJumpbox: 'Использовать как джампбокс',
@@ -120,6 +125,10 @@ export const hostTree = {
     importSuccessBody: 'Хосты успешно импортированы.',
     // {{folderName}} — сгенерированное имя папки «Imported_<file>».
     importSuccessIntoFolder: 'Хосты импортированы и добавлены в папку «{{folderName}}».',
+    importUnreadableLogins_one: "Учётные данные ({{count}}) можно прочитать только на ПК, где их экспортировали, поэтому поля оставлены пустыми. Введите их заново.",
+    importUnreadableLogins_few: "Учётные данные ({{count}}) можно прочитать только на ПК, где их экспортировали, поэтому поля оставлены пустыми. Введите их заново.",
+    importUnreadableLogins_many: "Учётные данные ({{count}}) можно прочитать только на ПК, где их экспортировали, поэтому поля оставлены пустыми. Введите их заново.",
+    importUnreadableLogins_other: "Учётные данные ({{count}}) можно прочитать только на ПК, где их экспортировали, поэтому поля оставлены пустыми. Введите их заново.",
     importFailedTitle: 'Ошибка импорта',
   },
 };

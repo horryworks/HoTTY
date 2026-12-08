@@ -83,6 +83,9 @@ export const hostTree = {
     setEncryptionPassword: '设置加密密码：',
     enterDecryptionPassword: '输入解密密码：',
     exportPasswordHint: '稍后导入此文件时将需要此密码。',
+    exportPasswordTooShort_one: "包含用户名和密码时，至少需要 {{count}} 个字符。",
+    exportPasswordTooShort_other: "包含用户名和密码时，至少需要 {{count}} 个字符。",
+    includeLogins: "包含用户名和密码",
     importPasswordHint: '输入导出此文件时使用的密码。',
     protocol: '协议',
     useAsJumpbox: '用作跳板机',
@@ -119,6 +122,8 @@ export const hostTree = {
     importSuccessBody: '主机已成功导入。',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: '主机已导入并添加到“{{folderName}}”文件夹。',
+    importUnreadableLogins_one: "{{count}} 条登录信息只能在导出它的电脑上读取，已留空。请重新输入。",
+    importUnreadableLogins_other: "{{count}} 条登录信息只能在导出它的电脑上读取，已留空。请重新输入。",
     importFailedTitle: '导入失败',
   },
 };

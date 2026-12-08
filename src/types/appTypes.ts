@@ -329,6 +329,13 @@ export interface ReadLogFileResult {
   error?: string;
 }
 
+/** What `decrypt_import_file` returns: the tree, sealed for this PC. */
+export interface ImportHtreeResult {
+  data: string;
+  /** Logins locked to another PC's encryption, left out of `data`. */
+  unreadable: number;
+}
+
 export interface ExportHtreeResult {
   success: boolean;
   error?: string;

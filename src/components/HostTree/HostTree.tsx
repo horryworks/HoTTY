@@ -24,7 +24,7 @@ import type { PlacementMove } from '../../hooks/useHostManager';
 import { tauriService } from '../../services/tauriService';
 import { useSshKeys } from '../../hooks/useSshKeys';
 import { useCredentialSets, importCredentialSets } from '../../hooks/useCredentialSets';
-import { buildHtreeExport, parseHtreeImport, rebindImportedSets } from '../../utils/htreeFormat';
+import { buildHtreeExport, parseHtreeImport, rebindImportedSets, exportPasswordTooShort, EXPORT_SECRETS_MIN_PASSWORD } from '../../utils/htreeFormat';
 import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal';
 import { suggestSshKeyName, uniqueSshKeyName } from '../../utils/sshKeyName';
 import './HostTree.css';
@@ -135,6 +135,8 @@ export const HostTree: React.FC<HostTreeProps> = ({
     const [formPort, setFormPort] = useState('22');
     const [formUsername, setFormUsername] = useState('');
     const [formPassword, setFormPassword] = useState('');
+    /** Export: carry the logins (for moving to another PC) or leave them out (for sharing). */
+    const [formIncludeSecrets, setFormIncludeSecrets] = useState(true);
     const [formEnablePassword, setFormEnablePassword] = useState('');
     /** Credential set the new host logs in with (ADR-027); '' = its own fields. */
     const [formCredentialId, setFormCredentialId] = useState('');
@@ -462,6 +464,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
         setExportNode(node);
         setFormName('');
         setFormPassword('');
+        setFormIncludeSecrets(true);
         openEditModal({ mode: 'export', parentId: null });
         setContextMenu(null);
     };
@@ -484,7 +487,8 @@ export const HostTree: React.FC<HostTreeProps> = ({
     // nameless row or a host that cannot connect is never written.
     const formIncomplete =
         (editModal?.mode === 'folder' && !formName.trim()) ||
-        (editModal?.mode === 'host' && (!formName.trim() || !formHost.trim()));
+        (editModal?.mode === 'host' && (!formName.trim() || !formHost.trim())) ||
+        (editModal?.mode === 'export' && (!formPassword || exportPasswordTooShort(formPassword, formIncludeSecrets)));
 
     const handleModalSubmit = async () => {
         if (!editModal) return;
@@ -492,11 +496,11 @@ export const HostTree: React.FC<HostTreeProps> = ({
         const { mode, parentId, existingNode } = editModal;
 
         if (mode === 'export') {
-            if (!formPassword) return;
+            if (formIncomplete) return;
             try {
                 // The credential sets the exported hosts use travel with them (ADR-027).
                 const dataToExport = buildHtreeExport(exportNode ? [exportNode] : tree, credentialSets);
-                const result = await tauriService.exportHtree(JSON.stringify(dataToExport), formPassword);
+                const result = await tauriService.exportHtree(JSON.stringify(dataToExport), formPassword, formIncludeSecrets);
 
                 closeEditModal();
                 setExportNode(null);
@@ -519,7 +523,9 @@ export const HostTree: React.FC<HostTreeProps> = ({
         if (mode === 'import') {
             if (!formPassword || !importFilePath) return;
             try {
-                const rawData = await tauriService.decryptImportFile(formPassword);
+                // Logins come back sealed for this PC; ones locked to the PC that
+                // wrote the file (older exports) are left out and counted.
+                const { data: rawData, unreadable } = await tauriService.decryptImportFile(formPassword);
                 // Fresh set ids, so an imported host can never be bound to a set that
                 // was already on this PC (and connect with its secrets).
                 const parsed = parseHtreeImport(rawData);
@@ -544,7 +550,12 @@ export const HostTree: React.FC<HostTreeProps> = ({
                     setFormPassword('');
 
                     setTimeout(() => {
-                        onShowMessage?.('success', t('hostTree.messages.importSuccessTitle'), currentParentId ? t('hostTree.messages.importSuccessBody') : t('hostTree.messages.importSuccessIntoFolder', { folderName: `Imported_${fileName}` }));
+                        const body = currentParentId ? t('hostTree.messages.importSuccessBody') : t('hostTree.messages.importSuccessIntoFolder', { folderName: `Imported_${fileName}` });
+                        if (unreadable > 0) {
+                            onShowMessage?.('info', t('hostTree.messages.importSuccessTitle'), `${body}\n${t('hostTree.messages.importUnreadableLogins', { count: unreadable })}`);
+                        } else {
+                            onShowMessage?.('success', t('hostTree.messages.importSuccessTitle'), body);
+                        }
                         focusModal();
                     }, 50);
                 }
@@ -1300,6 +1311,24 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                         ? t('hostTree.modal.exportPasswordHint')
                                         : t('hostTree.modal.importPasswordHint')}
                                 </p>
+                                {editModal.mode === 'export' && formPassword && exportPasswordTooShort(formPassword, formIncludeSecrets) && (
+                                    <p className="host-export-field-error" role="alert">
+                                        {t('hostTree.modal.exportPasswordTooShort', { count: EXPORT_SECRETS_MIN_PASSWORD })}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        {editModal.mode === 'export' && (
+                            <div className="modal-form-group modal-form-group-checkbox">
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        checked={formIncludeSecrets}
+                                        onChange={e => setFormIncludeSecrets(e.target.checked)}
+                                    />
+                                    {t('hostTree.modal.includeLogins')}
+                                </label>
                             </div>
                         )}
 

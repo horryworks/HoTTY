@@ -83,6 +83,9 @@ export const hostTree = {
     setEncryptionPassword: '암호화 비밀번호 설정:',
     enterDecryptionPassword: '복호화 비밀번호 입력:',
     exportPasswordHint: '나중에 파일을 가져오려면 이 비밀번호가 필요합니다.',
+    exportPasswordTooShort_one: "사용자 이름과 비밀번호를 포함할 때는 {{count}}자 이상이어야 합니다.",
+    exportPasswordTooShort_other: "사용자 이름과 비밀번호를 포함할 때는 {{count}}자 이상이어야 합니다.",
+    includeLogins: "사용자 이름과 비밀번호 포함",
     importPasswordHint: '이 파일을 내보낼 때 사용한 비밀번호를 입력하세요.',
     protocol: '프로토콜',
     useAsJumpbox: '점프박스로 사용',
@@ -119,6 +122,8 @@ export const hostTree = {
     importSuccessBody: '호스트를 성공적으로 가져왔습니다.',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: '호스트를 가져와 "{{folderName}}" 폴더에 추가했습니다.',
+    importUnreadableLogins_one: "로그인 정보 {{count}}개는 내보낸 PC에서만 읽을 수 있어 비워 두었습니다. 다시 입력하세요.",
+    importUnreadableLogins_other: "로그인 정보 {{count}}개는 내보낸 PC에서만 읽을 수 있어 비워 두었습니다. 다시 입력하세요.",
     importFailedTitle: '가져오기 실패',
   },
 };

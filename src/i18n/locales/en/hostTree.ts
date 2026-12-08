@@ -97,6 +97,9 @@ export const hostTree = {
     setEncryptionPassword: 'Set encryption password:',
     enterDecryptionPassword: 'Enter decryption password:',
     exportPasswordHint: 'This password will be required to import the file later.',
+    exportPasswordTooShort_one: "Use at least {{count}} characters when usernames and passwords are included.",
+    exportPasswordTooShort_other: "Use at least {{count}} characters when usernames and passwords are included.",
+    includeLogins: "Include usernames and passwords",
     importPasswordHint: 'Enter the password that was used to export this file.',
     protocol: 'Protocol',
     useAsJumpbox: 'Use as Jumpbox',
@@ -133,6 +136,8 @@ export const hostTree = {
     importSuccessBody: 'Hosts imported successfully.',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: 'Hosts imported and added to "{{folderName}}" folder.',
+    importUnreadableLogins_one: "{{count}} saved login could only be read on the PC that exported it and was left blank. Enter it again.",
+    importUnreadableLogins_other: "{{count}} saved logins could only be read on the PC that exported them and were left blank. Enter them again.",
     importFailedTitle: 'Import Failed',
   },
 } as const;

@@ -88,6 +88,9 @@ export const hostTree = {
     setEncryptionPassword: '暗号化パスワードを設定:',
     enterDecryptionPassword: '復号パスワードを入力:',
     exportPasswordHint: 'このパスワードは後でファイルをインポートする際に必要になります。',
+    exportPasswordTooShort_one: "ユーザー名とパスワードを含めるときは {{count}} 文字以上にしてください。",
+    exportPasswordTooShort_other: "ユーザー名とパスワードを含めるときは {{count}} 文字以上にしてください。",
+    includeLogins: "ユーザー名とパスワードを含める",
     importPasswordHint: 'このファイルのエクスポートに使用したパスワードを入力してください。',
     protocol: 'プロトコル',
     useAsJumpbox: 'ジャンプボックスとして使用',
@@ -124,6 +127,8 @@ export const hostTree = {
     importSuccessBody: 'ホストを正常にインポートしました。',
     // {{folderName}} は生成された "Imported_<ファイル名>" フォルダ名です。
     importSuccessIntoFolder: 'ホストをインポートし、"{{folderName}}" フォルダに追加しました。',
+    importUnreadableLogins_one: "{{count}} 件のログイン情報は書き出した PC でしか読めないため、空欄にしました。入れ直してください。",
+    importUnreadableLogins_other: "{{count}} 件のログイン情報は書き出した PC でしか読めないため、空欄にしました。入れ直してください。",
     importFailedTitle: 'インポート失敗',
   },
 };

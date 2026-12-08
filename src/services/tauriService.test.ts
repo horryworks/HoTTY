@@ -401,17 +401,18 @@ describe('tauriService host tree commands', () => {
 
   it('exportHtree invokes with data and password', async () => {
     mockInvoke.mockResolvedValue({ success: true });
-    const result = await tauriService.exportHtree('[{"id":"1"}]', 'pass');
+    const result = await tauriService.exportHtree('[{"id":"1"}]', 'pass', true);
     expect(mockInvoke).toHaveBeenCalledWith('export_htree', {
       data: '[{"id":"1"}]',
       password: 'pass',
+      includeSecrets: true,
     });
     expect(result).toEqual({ success: true });
   });
 
   it('exportHtree handles cancellation', async () => {
     mockInvoke.mockResolvedValue({ success: false, error: 'export cancelled' });
-    const result = await tauriService.exportHtree('[]', 'pass');
+    const result = await tauriService.exportHtree('[]', 'pass', false);
     expect(result).toEqual({ success: false, error: 'export cancelled' });
   });
 
@@ -430,10 +431,10 @@ describe('tauriService host tree commands', () => {
 
   it('decryptImportFile invokes with password', async () => {
     const json = '[{"id":"1","type":"folder","name":"Test"}]';
-    mockInvoke.mockResolvedValue(json);
+    mockInvoke.mockResolvedValue({ data: json, unreadable: 0 });
     const result = await tauriService.decryptImportFile('mypass');
     expect(mockInvoke).toHaveBeenCalledWith('decrypt_import_file', { password: 'mypass' });
-    expect(result).toBe(json);
+    expect(result).toEqual({ data: json, unreadable: 0 });
   });
 });
 

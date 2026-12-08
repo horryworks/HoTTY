@@ -16,6 +16,18 @@ export interface HtreeV2 {
     credentialSets: CredentialSet[];
 }
 
+/**
+ * Shortest export password when the file carries logins — the file is then
+ * the only thing protecting them. Must match `MIN_SECRET_EXPORT_PASSWORD_CHARS`
+ * in `src-tauri/src/commands/host_tree.rs`, which enforces it too.
+ */
+export const EXPORT_SECRETS_MIN_PASSWORD = 8;
+
+/** True when the password is too short for an export that carries logins. Counts code points, as Rust's `chars()` does. */
+export function exportPasswordTooShort(password: string, includeSecrets: boolean): boolean {
+    return includeSecrets && [...password].length < EXPORT_SECRETS_MIN_PASSWORD;
+}
+
 export function buildHtreeExport(nodes: HostTreeNode[], sets: CredentialSet[]): HostTreeNode[] | HtreeV2 {
     const used = new Set(
         flattenHosts(nodes)
