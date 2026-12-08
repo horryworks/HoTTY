@@ -69,7 +69,7 @@ export const help = {
     exportLabel: '<0>Exportar</0>',
     importLabel: '<0>Importar</0>',
     exportImportSuffix:
-      'en la parte superior derecha del panel de hosts para hacer copias de seguridad o cargar sus configuraciones.',
+      'en la parte superior derecha del panel de hosts para hacer copias de seguridad o cargar sus configuraciones. Para pasar a otro PC, deje marcada la opción de incluir usuarios y contraseñas (la contraseña de exportación necesita entonces 8 caracteres); desmárquela para compartir una lista de hosts sin credenciales.',
     management:
       '<0>Gestión:</0> use los iconos de acción junto a los elementos para añadir carpetas, añadir nuevos hosts, editar la configuración o eliminar entradas.',
     showPassword:

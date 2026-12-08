@@ -69,7 +69,7 @@ export const help = {
     exportLabel: '<0>Export</0>',
     importLabel: '<0>Import</0>',
     exportImportSuffix:
-      'icons at the top-right of the host panel to backup or load your configurations.',
+      'icons at the top-right of the host panel to backup or load your configurations. To move to another PC, keep "Include usernames and passwords" ticked (the export password then needs 8 characters); untick it to share a host list without logins.',
     management:
       '<0>Management:</0> Use the action icons next to items to add folders, add new hosts, edit settings, or delete entries.',
     showPassword:

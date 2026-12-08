@@ -1,5 +1,18 @@
 # Release Notes
 
+## v2.1.7
+
+**A host tree exported on one PC now imports on another with its usernames and passwords intact.**
+
+### Improvements
+
+- **Choose whether an export carries logins.** The export dialog has **Include usernames and passwords**, on by default. With it on, the file can be moved to another PC and the logins work there; the export password is then the only thing protecting them, so it must be at least 8 characters. Turn it off to share a host list: usernames, passwords and credential sets are left out.
+
+### Bug Fixes
+
+- **Importing a host tree on another PC no longer shows scrambled text in the username and password fields.** Logins used to be written in a form only the exporting PC could read. Export the tree again with this version to move the logins. A file written by an older version still imports, but its logins come in blank and the import says how many to re-enter.
+- **Host tree export and import report what happened.** A failed export, a wrong import password and the result of **Sort by IP Range** used to show nothing; they now appear above the host tree.
+
 ## v2.1.6
 
 **AI apps such as Claude Desktop can read and, with your approval, operate HoTTY's terminals over MCP, and hosts can share one saved login through credential sets. Rendered Markdown and pane backgrounds no longer make Windows send your login hash, and automatic command execution closes more ways around its checks.**

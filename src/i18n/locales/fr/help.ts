@@ -69,7 +69,7 @@ export const help = {
     exportLabel: '<0>Exporter</0>',
     importLabel: '<0>Importer</0>',
     exportImportSuffix:
-      'en haut à droite du panneau des hôtes pour sauvegarder ou charger vos configurations.',
+      'en haut à droite du panneau des hôtes pour sauvegarder ou charger vos configurations. Pour passer à un autre PC, laissez cochée l\'option d\'inclure les noms d\'utilisateur et mots de passe (le mot de passe d\'export doit alors faire 8 caractères) ; décochez-la pour partager une liste d\'hôtes sans identifiants.',
     management:
       '<0>Gestion :</0> utilisez les icônes d\'action à côté des éléments pour ajouter des dossiers, ajouter de nouveaux hôtes, modifier les paramètres ou supprimer des entrées.',
     showPassword:

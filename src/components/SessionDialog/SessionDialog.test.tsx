@@ -160,6 +160,22 @@ describe('SessionDialog', () => {
     alertSpy.mockRestore();
   });
 
+  it('shows what the host tree reports above the tree (an export that failed)', async () => {
+    vi.mocked(tauriService.exportHtree).mockResolvedValue({ success: false, error: 'disk full' });
+    render(<SessionDialog {...defaultProps} />);
+    fireEvent.click(screen.getByTitle('Export Tree'));
+    const exportBtn = screen.getByRole('button', { name: 'Export' });
+    // The connection form has its own password field; take the export dialog's.
+    const pw = exportBtn.closest('.dlg-surface')!.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(pw, { target: { value: 'long enough' } });
+    fireEvent.click(exportBtn);
+    const message = await screen.findByText('disk full');
+    const notice = message.closest('.host-tree-notice') as HTMLElement;
+    expect(notice.getAttribute('role')).toBe('alert');
+    fireEvent.click(notice.querySelector('button')!);
+    expect(screen.queryByText('disk full')).toBeNull();
+  });
+
   it('shows Private Key Path for SSH protocol', () => {
     render(<SessionDialog {...defaultProps} />);
     expect(screen.getByText('Private Key Path (optional)')).toBeTruthy();

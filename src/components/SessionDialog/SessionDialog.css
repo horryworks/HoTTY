@@ -349,3 +349,10 @@
     max-width: 170px;
     flex-shrink: 0;
 }
+
+/* A result the host tree reports (export / import / move): the connect-status
+   box, placed above the tree. Line breaks in the message are kept. */
+.host-tree-notice-text {
+    flex: 1;
+    white-space: pre-line;
+}

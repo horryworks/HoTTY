@@ -810,6 +810,13 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     // --- Switch-target flow (banner ×, tree pseudo-row, other-host click) ---
     type SwitchTarget = { kind: 'new' } | { kind: 'host'; node: HostTreeNode };
     const [pendingSwitch, setPendingSwitch] = useState<SwitchTarget | null>(null);
+    /** A result the host tree reports (export / import / move), shown inline
+     *  above the tree: the toast stack sits below dialogs and would be hidden. */
+    const [hostTreeMessage, setHostTreeMessage] = useState<{ type: 'error' | 'success' | 'info'; title: string | undefined; message: string } | null>(null);
+    const handleHostTreeMessage = useCallback(
+        (type: 'error' | 'success' | 'info', title: string | undefined, message: string) => setHostTreeMessage({ type, title, message }),
+        [],
+    );
 
     const captureDraft = (): NewConnectionDraft => ({
         displayName, host, port, username, password, protocol: formProtocol,
@@ -1661,6 +1668,23 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                 )}
                             </div>
                         )}
+                        {kind === 'hosts' && hostTreeMessage && (
+                            <div
+                                className={`connect-status connect-status-dialog host-tree-notice${hostTreeMessage.type === 'error' ? ' connect-status-error' : ''}`}
+                                role={hostTreeMessage.type === 'error' ? 'alert' : 'status'}
+                            >
+                                {hostTreeMessage.title && <span className="connect-status-label">{hostTreeMessage.title}</span>}
+                                <span className="connect-status-reason host-tree-notice-text">{hostTreeMessage.message}</span>
+                                <button
+                                    type="button"
+                                    className="btn-secondary connect-cancel-btn"
+                                    onClick={() => setHostTreeMessage(null)}
+                                    aria-label={t('common.close')}
+                                >
+                                    {'✕'}
+                                </button>
+                            </div>
+                        )}
                         {kind === 'hosts' ? (
                             <div className="hosts-tab-content">
                                 <div className="hosts-tab-tree" style={{ width: treePanelWidth, flexShrink: 0 }}>
@@ -1684,6 +1708,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                         netboxLastError={netboxSync.lastError}
                                         netboxPlacement={settings.netbox.prefixPlacement}
                                         onApplyPlacements={hostManager.applyPlacements}
+                                        onShowMessage={handleHostTreeMessage}
                                     />
                                 </div>
                                 <div className="panel-divider" onMouseDown={handlePanelDividerMouseDownWrapped} />
