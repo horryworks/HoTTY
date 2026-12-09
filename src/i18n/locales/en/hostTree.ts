@@ -136,8 +136,8 @@ export const hostTree = {
     importSuccessBody: 'Hosts imported successfully.',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: 'Hosts imported and added to "{{folderName}}" folder.',
-    importUnreadableLogins_one: "{{count}} saved login could only be read on the PC that exported it and was left blank. Enter it again.",
-    importUnreadableLogins_other: "{{count}} saved logins could only be read on the PC that exported them and were left blank. Enter them again.",
+    importUnreadableLogins_one: "{{count}} saved login came from an older export, which cannot carry logins, and was left blank. Enter it again.",
+    importUnreadableLogins_other: "{{count}} saved logins came from an older export, which cannot carry logins, and were left blank. Enter them again.",
     importFailedTitle: 'Import Failed',
   },
 } as const;

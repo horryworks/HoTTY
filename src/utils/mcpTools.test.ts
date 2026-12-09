@@ -269,6 +269,32 @@ describe('McpToolRunner — writing', () => {
     expect(out).not.toContain('no prompt yet');
   });
 
+  it('the echo of a command that ends in a prompt character is not the prompt', async () => {
+    vi.useFakeTimers();
+    const { runner, api, push } = setup();
+    vi.mocked(api.sendInput).mockImplementation(async () => {
+      // A slow device: only the echo arrives within the wait.
+      setTimeout(() => push('sw-01#show run | include #'), 200);
+    });
+    const out = (await settled(
+      runner.run(call('send_command', { session_id: 's1', command: 'show run | include #' })),
+    )) as string;
+    expect(out).toContain('no prompt yet');
+  });
+
+  it('the wrapped tail of a long echo is not the prompt either', async () => {
+    vi.useFakeTimers();
+    const { runner, api, push } = setup();
+    vi.mocked(api.sendInput).mockImplementation(async () => {
+      // The echo wraps onto a second row that ends in `#`.
+      setTimeout(() => push('sw-01#show running-config | include desc', 'ription #'), 200);
+    });
+    const out = (await settled(
+      runner.run(call('send_command', { session_id: 's1', command: 'show running-config | include description #' })),
+    )) as string;
+    expect(out).toContain('no prompt yet');
+  });
+
   it('sends nothing when the user refuses', async () => {
     const { runner, api } = setup();
     vi.mocked(api.approve).mockResolvedValueOnce(false);

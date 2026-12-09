@@ -122,8 +122,8 @@ export const hostTree = {
     importSuccessBody: 'Hôtes importés avec succès.',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: 'Hôtes importés et ajoutés au dossier « {{folderName}} ».',
-    importUnreadableLogins_one: "{{count}} identifiant n'était lisible que sur le PC qui l'a exporté et a été laissé vide. Saisissez-le à nouveau.",
-    importUnreadableLogins_other: "{{count}} identifiants n'étaient lisibles que sur le PC qui les a exportés et ont été laissés vides. Saisissez-les à nouveau.",
+    importUnreadableLogins_one: "{{count}} identifiant venait d'un ancien export, qui ne peut pas transporter d'identifiants, et a été laissé vide. Saisissez-le à nouveau.",
+    importUnreadableLogins_other: "{{count}} identifiants venaient d'un ancien export, qui ne peut pas transporter d'identifiants, et ont été laissés vides. Saisissez-les à nouveau.",
     importFailedTitle: "Échec de l'importation",
   },
 };

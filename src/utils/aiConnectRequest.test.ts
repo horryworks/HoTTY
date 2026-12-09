@@ -217,6 +217,28 @@ describe('resolveConnectRequest', () => {
         expect(r.needsDialog).toBe(false);
     });
 
+    it('takes the login of a host that uses a credential set from the set', () => {
+        const setTree: HostTreeNode[] = [
+            treeNode('s1', 'set-ssh', { host: '192.0.2.30', credentialId: 'ops' }),
+            treeNode('s2', 'set-tn', { host: '192.0.2.31', protocol: 'telnet', port: 23, credentialId: 'ops' }),
+            treeNode('s3', 'set-gone', { host: '192.0.2.32', credentialId: 'missing' }),
+        ];
+        const credentialSets = [{ id: 'ops', name: 'ops', username: '[SAFE]u', password: '[SAFE]p' }];
+        const ssh = resolveConnectRequest(ctx('type: ssh\nhost: 192.0.2.30', { hostTree: setTree, credentialSets }));
+        if (ssh.kind !== 'remote' || ssh.credentialSource.kind !== 'host-tree') throw new Error();
+        expect(ssh.credentialSource).toMatchObject({ hasPassword: true, hasUsername: true });
+        expect(ssh.credentialSource.username).toBeUndefined();
+        expect(ssh.needsDialog).toBe(false);
+
+        const tn = resolveConnectRequest(ctx('type: telnet\nhost: 192.0.2.31', { hostTree: setTree, credentialSets }));
+        if (tn.kind !== 'remote') throw new Error();
+        expect(tn.manualLogin).toBe(false);
+
+        const gone = resolveConnectRequest(ctx('type: ssh\nhost: 192.0.2.32', { hostTree: setTree, credentialSets }));
+        if (gone.kind !== 'remote') throw new Error();
+        expect(gone.needsDialog).toBe(true);
+    });
+
     it('needs the dialog for SSH with no password source, and never for Telnet', () => {
         const ssh = resolveConnectRequest(ctx('type: ssh\nhost: 192.0.2.12\nuser: alice'));
         if (ssh.kind !== 'remote') throw new Error();

@@ -123,8 +123,8 @@ export const hostTree = {
     importSuccessBody: 'Hosts importados correctamente.',
     // {{folderName}} es el nombre de carpeta generado "Imported_<archivo>".
     importSuccessIntoFolder: 'Hosts importados y añadidos a la carpeta "{{folderName}}".',
-    importUnreadableLogins_one: "{{count}} credencial solo se podía leer en el PC que la exportó y se dejó en blanco. Vuelve a introducirla.",
-    importUnreadableLogins_other: "{{count}} credenciales solo se podían leer en el PC que las exportó y se dejaron en blanco. Vuelve a introducirlas.",
+    importUnreadableLogins_one: "{{count}} credencial venía de una exportación antigua, que no puede llevar credenciales, y se dejó en blanco. Vuelve a introducirla.",
+    importUnreadableLogins_other: "{{count}} credenciales venían de una exportación antigua, que no puede llevar credenciales, y se dejaron en blanco. Vuelve a introducirlas.",
     importFailedTitle: 'Error de importación',
   },
 };

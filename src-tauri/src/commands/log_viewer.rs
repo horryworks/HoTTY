@@ -323,7 +323,16 @@ pub async fn confirm_log_dir(
         return Err(format!("folder does not exist: {path}"));
     }
 
-    let body = format!("Allow HoTTY to read and write log files in this folder?\n\n{path}");
+    // Ask about the folder that will actually be approved. `approve_dir`
+    // stores the canonical path, and `..` (even after a run of newlines that
+    // pushes it out of the dialog) would otherwise let the dialog show one
+    // folder while a parent of it, or the drive root, gets approved.
+    let canonical = folder
+        .canonicalize()
+        .map_err(|e| humanize_fs_error("the log folder", &e))?;
+    let shown = dialog_path(&canonical);
+
+    let body = format!("Allow HoTTY to read and write log files in this folder?\n\n{shown}");
     let approved = app
         .dialog()
         .message(body)
@@ -333,9 +342,23 @@ pub async fn confirm_log_dir(
         .blocking_show();
 
     if approved {
+        // The typed path, not `canonical`: `approve_dir` resolves it to the
+        // same folder, but its UNC check reads the path it is given, and a
+        // mapped drive (`Z:\logs`) canonicalizes to `\\?\UNC\…`, which it
+        // would refuse — logging to a mapped drive worked before.
         log_manager.approve_dir(folder).await;
     }
     Ok(approved)
+}
+
+/// A canonical path as the user knows it: without the `\\?\` prefix that
+/// `canonicalize` adds on Windows (`\\?\UNC\srv\share` becomes `\\srv\share`).
+fn dialog_path(canonical: &Path) -> String {
+    let s = canonical.to_string_lossy();
+    if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{unc}");
+    }
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -438,6 +461,38 @@ mod tests {
         let json = serde_json::to_string(&err_result).unwrap();
         assert!(!json.contains("\"content\""));
         assert!(json.contains("\"error\""));
+    }
+
+    /// The confirm dialog shows the folder that gets approved, not the text
+    /// the renderer sent: `..` segments are resolved before it is shown.
+    #[test]
+    fn dialog_shows_the_resolved_folder() {
+        let dir = std::env::temp_dir().join(format!("hotty-logdir-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        let tricky = format!("{}\\logs\n\n\n\\..", dir.join("logs").display());
+        // Win32 folds `..` textually, so the newline segment need not exist.
+        if let Ok(canonical) = Path::new(&tricky).canonicalize() {
+            let shown = dialog_path(&canonical);
+            assert!(!shown.contains('\n'));
+            assert!(!shown.contains(".."));
+            assert!(!shown.starts_with(r"\\?\"));
+        }
+        let canonical = dir.join("logs").join("..").canonicalize().unwrap();
+        let shown = dialog_path(&canonical);
+        assert!(!shown.contains(".."));
+        assert!(!shown.ends_with("logs"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A mapped network drive canonicalizes to the verbatim UNC form; the
+    /// dialog shows it the way Explorer does.
+    #[test]
+    fn dialog_shows_a_mapped_drive_as_a_unc_path() {
+        assert_eq!(
+            dialog_path(Path::new(r"\\?\UNC\fileserver.example\share\logs")),
+            r"\\fileserver.example\share\logs"
+        );
+        assert_eq!(dialog_path(Path::new(r"\\?\C:\logs")), r"C:\logs");
     }
 
     /// `list_log_files`, `read_log_file` and `confirm_log_dir` each refuse a

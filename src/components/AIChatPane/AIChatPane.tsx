@@ -89,6 +89,7 @@ import { groupLinkableSessions } from './linkPicker';
 import { MODEL_LOAD_RETRY_DELAYS_MS } from './modelLoadRetry';
 import { useChatStream, type ChatMessage, type StreamEndReason } from '../../hooks/useChatStream';
 import { useChatLog } from '../../hooks/useChatLog';
+import { getCredentialSets } from '../../hooks/useCredentialSets';
 import './AIChatPane.css';
 
 // ── Image-attachment limits (mirror the Rust validation in commands/ai.rs) ──
@@ -1857,6 +1858,7 @@ export const AIChatPane: React.FC<AIChatPaneProps> = React.memo(({
                 reuseCredentials: cs.reuseCredentials,
                 watched: views,
                 hostTree: hostTreeRef.current ?? [],
+                credentialSets: getCredentialSets(),
             })
             : undefined;
         const key = connectKeyOfParse(parse);

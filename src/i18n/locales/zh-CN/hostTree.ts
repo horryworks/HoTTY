@@ -122,8 +122,8 @@ export const hostTree = {
     importSuccessBody: '主机已成功导入。',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: '主机已导入并添加到“{{folderName}}”文件夹。',
-    importUnreadableLogins_one: "{{count}} 条登录信息只能在导出它的电脑上读取，已留空。请重新输入。",
-    importUnreadableLogins_other: "{{count}} 条登录信息只能在导出它的电脑上读取，已留空。请重新输入。",
+    importUnreadableLogins_one: "{{count}} 条登录信息来自旧版导出，无法带入，已留空。请重新输入。",
+    importUnreadableLogins_other: "{{count}} 条登录信息来自旧版导出，无法带入，已留空。请重新输入。",
     importFailedTitle: '导入失败',
   },
 };

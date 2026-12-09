@@ -121,8 +121,8 @@ export const hostTree = {
     importSuccessBody: '主機已成功匯入。',
     // {{folderName}} 為產生的「Imported_<file>」資料夾名稱。
     importSuccessIntoFolder: '主機已匯入並新增至「{{folderName}}」資料夾。',
-    importUnreadableLogins_one: "{{count}} 筆登入資訊只能在匯出它的電腦上讀取，已留空。請重新輸入。",
-    importUnreadableLogins_other: "{{count}} 筆登入資訊只能在匯出它的電腦上讀取，已留空。請重新輸入。",
+    importUnreadableLogins_one: "{{count}} 筆登入資訊來自舊版匯出，無法帶入，已留空。請重新輸入。",
+    importUnreadableLogins_other: "{{count}} 筆登入資訊來自舊版匯出，無法帶入，已留空。請重新輸入。",
     importFailedTitle: '匯入失敗',
   },
 };

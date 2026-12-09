@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -300,6 +300,17 @@ fn map_jail_status(e: JailError) -> StatusCode {
     }
 }
 
+/// The served folder itself may not be removed or renamed: `/` resolves to the
+/// root, and an empty root would otherwise go with `rmdir /`, breaking every
+/// later upload and listing until the user re-creates it.
+fn refuse_root(root: &Path, resolved: &Path) -> Result<(), StatusCode> {
+    if resolved == root {
+        Err(StatusCode::PermissionDenied)
+    } else {
+        Ok(())
+    }
+}
+
 /// Normalize a client path into a canonical virtual path under the server root
 /// ("/..."), collapsing `.`/`..` lexically and never escaping above root.
 fn normalize_virtual(path: &str) -> String {
@@ -575,6 +586,7 @@ impl SftpHandlerTrait for SftpSession {
             return Err(StatusCode::PermissionDenied);
         }
         let resolved = resolve_in_root(&self.ctx.root, &filename, true).map_err(map_jail_status)?;
+        refuse_root(&self.ctx.root, &resolved)?;
         std::fs::remove_file(&resolved).map_err(|_| StatusCode::Failure)?;
         Ok(ok_status(id))
     }
@@ -598,6 +610,7 @@ impl SftpHandlerTrait for SftpSession {
             return Err(StatusCode::PermissionDenied);
         }
         let resolved = resolve_in_root(&self.ctx.root, &path, true).map_err(map_jail_status)?;
+        refuse_root(&self.ctx.root, &resolved)?;
         std::fs::remove_dir(&resolved).map_err(|_| StatusCode::Failure)?;
         Ok(ok_status(id))
     }
@@ -612,6 +625,7 @@ impl SftpHandlerTrait for SftpSession {
             return Err(StatusCode::PermissionDenied);
         }
         let old = resolve_in_root(&self.ctx.root, &oldpath, true).map_err(map_jail_status)?;
+        refuse_root(&self.ctx.root, &old)?;
         let new = resolve_in_root(&self.ctx.root, &newpath, false).map_err(map_jail_status)?;
         std::fs::rename(&old, &new).map_err(|_| StatusCode::Failure)?;
         Ok(ok_status(id))
@@ -799,6 +813,21 @@ mod tests {
         assert_eq!(clamp_read_len(MAX_SFTP_READ as u32), MAX_SFTP_READ);
         assert_eq!(clamp_read_len(MAX_SFTP_READ as u32 + 1), MAX_SFTP_READ);
         assert_eq!(clamp_read_len(u32::MAX), MAX_SFTP_READ);
+    }
+
+    #[test]
+    fn the_served_folder_itself_is_refused() {
+        let dir = std::env::temp_dir().join(format!("hotty-sftp-root-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let root = dir.canonicalize().unwrap();
+        for p in ["/", ".", ""] {
+            if let Ok(r) = resolve_in_root(&root, p, true) {
+                assert!(refuse_root(&root, &r).is_err(), "`{p}` must be refused");
+            }
+        }
+        let sub = resolve_in_root(&root, "/sub", true).unwrap();
+        assert!(refuse_root(&root, &sub).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

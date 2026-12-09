@@ -179,11 +179,18 @@ const PROMPT_END = /[>#$%\]]$/;
 /**
  * Whether the line under the cursor looks like a prompt: the one shown before
  * the command, or any line ending like one. Output that only pauses (ping,
- * a slow device) ends some other way, so a pause alone is not "done".
+ * a slow device) ends some other way, so a pause alone is not "done". The
+ * echo of the command itself is never the prompt, even when the command ends
+ * in a prompt character (`show run | include #`).
  */
-function promptIsBack(term: Terminal, promptBefore: string): boolean {
+function promptIsBack(term: Terminal, promptBefore: string, cmd: string): boolean {
   const line = lastLine(term);
-  return line === promptBefore || PROMPT_END.test(line);
+  if (line === promptBefore) return true;
+  // The echo is the old prompt followed by the command; a long one wraps, and
+  // its last row is then only the tail of it.
+  const sent = cmd.trim();
+  if (sent && (line.endsWith(sent) || `${promptBefore}${sent}`.endsWith(line))) return false;
+  return PROMPT_END.test(line);
 }
 
 /**
@@ -191,7 +198,7 @@ function promptIsBack(term: Terminal, promptBefore: string): boolean {
  * changes with a prompt on its last line, or SETTLE_MAX_MS in all. True when
  * the command looks finished.
  */
-async function waitForSettle(term: Terminal, promptBefore: string): Promise<boolean> {
+async function waitForSettle(term: Terminal, promptBefore: string, cmd: string): Promise<boolean> {
   const start = Date.now();
   let last = screenState(term);
   let changedAt: number | null = null;
@@ -204,7 +211,7 @@ async function waitForSettle(term: Terminal, promptBefore: string): Promise<bool
     } else if (
       changedAt !== null &&
       Date.now() - changedAt >= SETTLE_QUIET_MS &&
-      promptIsBack(term, promptBefore)
+      promptIsBack(term, promptBefore, cmd)
     ) {
       return true;
     }
@@ -418,7 +425,7 @@ export class McpToolRunner {
         await this.api.sendInput(id, `${cmd}\r`);
         // Give the answer back with the call, so a model does not read
         // before the device has replied and conclude there was no output.
-        const settled = await waitForSettle(term, promptBefore);
+        const settled = await waitForSettle(term, promptBefore, cmd);
         const out = this.readNew(id, term);
         return settled
           ? out

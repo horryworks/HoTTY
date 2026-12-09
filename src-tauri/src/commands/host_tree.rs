@@ -96,8 +96,8 @@ enum HtreeFormat {
 // Managed state — server-side import path
 // ---------------------------------------------------------------------------
 
-/// Holds the file path selected by `select_import_file`, consumed once by
-/// `decrypt_import_file`.  Stored server-side so the renderer can never
+/// Holds the file path selected by `select_import_file`, consumed by the
+/// first `decrypt_import_file` that opens it (a wrong password leaves it).  Stored server-side so the renderer can never
 /// supply an arbitrary path.
 pub struct ImportPathState {
     inner: Arc<Mutex<Option<String>>>,
@@ -127,7 +127,7 @@ impl ImportPathState {
 pub struct ImportResult {
     /// The host-tree JSON, every secret DPAPI-encrypted for this PC.
     pub data: String,
-    /// Secrets in the file that this PC cannot read (a file written by an
+    /// Logins (host entries or sets) with a secret this PC cannot read (a file written by an
     /// older HoTTY on another PC carries the other PC's DPAPI blobs). They are
     /// dropped, so the user re-enters them instead of seeing ciphertext.
     pub unreadable: usize,
@@ -451,7 +451,7 @@ pub async fn select_import_file(
 /// Decrypt a previously selected .htree file using the given password.
 ///
 /// Security: reads from the server-side stored path, not from the renderer.
-/// The stored path is consumed (cleared) after a single use.
+/// The stored path is consumed once the file opens; a wrong password keeps it.
 #[tauri::command]
 pub async fn decrypt_import_file(
     import_state: State<'_, ImportPathState>,
@@ -462,29 +462,7 @@ pub async fn decrypt_import_file(
         return Err("password must be 1–10,000 characters".into());
     }
 
-    // Take the stored path (single use)
-    let path_str = import_state
-        .inner
-        .lock()
-        .await
-        .take()
-        .ok_or("no import file selected — call select_import_file first")?;
-
-    // Read file
-    let data = std::fs::read(&path_str).map_err(|e| humanize_fs_error("the import file", &e))?;
-
-    // Parse header (format is detected from the magic number)
-    let (format, salt, nonce, ciphertext_with_tag) = parse_htree_payload(&data)?;
-
-    // Decrypt using the key-derivation scheme the file was written with.
-    let plaintext = match format {
-        HtreeFormat::Argon2idV1 => {
-            decrypt_aes256gcm_argon2(&password, &salt, &nonce, &ciphertext_with_tag)?
-        }
-        HtreeFormat::LegacyPbkdf2 => {
-            decrypt_aes256gcm(&password, &salt, &nonce, &ciphertext_with_tag)?
-        }
-    };
+    let plaintext = decrypt_selected_file(&import_state, &password).await?;
 
     // Parse as UTF-8 and validate JSON
     let json_str = String::from_utf8(plaintext).map_err(|_| "decrypted data is not valid UTF-8")?;
@@ -493,19 +471,49 @@ pub async fn decrypt_import_file(
     let mut doc: serde_json::Value =
         serde_json::from_str(&json_str).map_err(|e| format!("invalid host tree data: {e}"))?;
 
-    // Migrate v1 (Electron safeStorage) credentials to v2 DPAPI in place.
-    // Credential sets need no migration: they postdate every legacy format.
-    for node in htree_nodes_mut(&mut doc)?.iter_mut() {
-        migrate_credentials(node);
-    }
-
-    // Plaintext logins (current exports) are sealed with this PC's DPAPI;
-    // blobs from another PC's DPAPI (older exports) are dropped and counted.
+    // Plaintext logins (current exports) are sealed with this PC's DPAPI.
+    // Every DPAPI blob in the file (older exports) is dropped and counted —
+    // also one this PC could open: a crafted file could otherwise put this
+    // PC's own ciphertext on a host that points at another server. For the
+    // same reason the legacy-blob migration is not run on an import.
     let unreadable = seal_imported_secrets(&mut doc)?;
 
     let data =
         serde_json::to_string(&doc).map_err(|e| format!("failed to serialise host tree: {e}"))?;
     Ok(ImportResult { data, unreadable })
+}
+
+/// Read and decrypt the file `select_import_file` stored. The path is taken
+/// (single use), except when the decrypt itself fails: a mistyped password
+/// leaves the path in place, so the user can try again without picking the
+/// same file once more. The renderer still never names the path.
+async fn decrypt_selected_file(state: &ImportPathState, password: &str) -> Result<Vec<u8>, String> {
+    let path_str = state
+        .inner
+        .lock()
+        .await
+        .take()
+        .ok_or("no import file selected — call select_import_file first")?;
+
+    let data = std::fs::read(&path_str).map_err(|e| humanize_fs_error("the import file", &e))?;
+
+    // Parse header (format is detected from the magic number)
+    let (format, salt, nonce, ciphertext_with_tag) = parse_htree_payload(&data)?;
+
+    // Decrypt using the key-derivation scheme the file was written with.
+    let result = match format {
+        HtreeFormat::Argon2idV1 => {
+            decrypt_aes256gcm_argon2(password, &salt, &nonce, &ciphertext_with_tag)
+        }
+        HtreeFormat::LegacyPbkdf2 => {
+            decrypt_aes256gcm(password, &salt, &nonce, &ciphertext_with_tag)
+        }
+    };
+    if result.is_err() {
+        // Put it back unless another file was selected meanwhile.
+        state.inner.lock().await.get_or_insert(path_str);
+    }
+    result
 }
 
 // ---------------------------------------------------------------------------
@@ -604,14 +612,18 @@ fn prepare_secrets_for_export(doc: &mut serde_json::Value, include: bool) -> Res
     Ok(())
 }
 
-/// Seal one imported secret for this PC. Plaintext is DPAPI-encrypted; a blob
-/// this PC opens is kept; anything else is removed and counted. Fails closed:
-/// if DPAPI cannot encrypt, the import stops rather than pass plaintext on.
+/// Seal one imported login (a host entry or a credential set) for this PC.
+/// Plaintext is DPAPI-encrypted; any DPAPI blob is removed, even one this PC
+/// opens, because a file must never be able to aim this PC's stored secrets
+/// at a host of its choosing. Adds one to `unreadable` when anything was removed, so the
+/// count is of logins, not fields. Fails closed: if DPAPI cannot encrypt, the
+/// import stops rather than pass plaintext on.
 fn seal_fields(
     obj: &mut serde_json::Map<String, serde_json::Value>,
     fields: &[&str],
     unreadable: &mut usize,
 ) -> Result<(), String> {
+    let mut dropped = false;
     for field in fields {
         let Some(current) = obj.get(*field).and_then(|v| v.as_str()) else {
             continue;
@@ -620,21 +632,22 @@ fn seal_fields(
             continue;
         }
         if is_dpapi_value(current) {
-            if decrypt_string(current).is_err() {
-                obj.remove(*field);
-                *unreadable += 1;
-            }
+            obj.remove(*field);
+            dropped = true;
             continue;
         }
         let sealed = encrypt_string(current)
             .map_err(|e| format!("could not encrypt an imported {field}: {e}"))?;
         obj.insert(field.to_string(), serde_json::Value::String(sealed));
     }
+    if dropped {
+        *unreadable += 1;
+    }
     Ok(())
 }
 
-/// Seal every secret of an imported body for this PC. Returns how many were
-/// dropped because they were locked to another PC.
+/// Seal every secret of an imported body for this PC. Returns how many logins
+/// lost a field because the file carried it as a DPAPI blob.
 fn seal_imported_secrets(doc: &mut serde_json::Value) -> Result<usize, String> {
     let mut unreadable = 0usize;
     for_each_host_entry(htree_nodes_mut(doc)?, &mut |entry| {
@@ -1334,6 +1347,33 @@ mod tests {
         });
     }
 
+    #[test]
+    fn a_wrong_import_password_keeps_the_file_selected() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = std::env::temp_dir().join(format!("hotty-htree-retry-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tree.htree");
+        let (salt, nonce, ct) = encrypt_aes256gcm_argon2("right-password", b"[]").unwrap();
+        std::fs::write(&path, build_htree_payload_v2(&salt, &nonce, &ct)).unwrap();
+        let path_str = path.to_string_lossy().to_string();
+
+        let state = ImportPathState::new();
+        rt.block_on(async {
+            *state.inner.lock().await = Some(path_str.clone());
+            assert!(decrypt_selected_file(&state, "wrong-password")
+                .await
+                .is_err());
+            assert_eq!(state.inner.lock().await.clone(), Some(path_str.clone()));
+            let plain = decrypt_selected_file(&state, "right-password")
+                .await
+                .unwrap();
+            assert_eq!(plain, b"[]");
+            // Used up once it opened.
+            assert!(state.inner.lock().await.is_none());
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // -- Secrets across PCs ------------------------------------------------
 
     /// A DPAPI-shaped value that no PC can open — stands in for a blob
@@ -1406,22 +1446,32 @@ mod tests {
     }
 
     #[test]
-    fn import_seals_plaintext_and_drops_foreign_blobs() {
-        let local = encrypt_string("kept").unwrap();
+    fn import_seals_plaintext_and_drops_every_dpapi_blob() {
+        let local = encrypt_string("would-be-sent").unwrap();
         let mut doc = v2_doc("alice", FOREIGN_BLOB, &local);
         let unreadable = seal_imported_secrets(&mut doc).unwrap();
-        assert_eq!(unreadable, 1);
+        assert_eq!(unreadable, 2); // the host and the set
         let e = host_entry(&doc);
         let u = e["username"].as_str().unwrap();
         assert!(u.starts_with("[SAFE]"));
         assert_eq!(decrypt_string(u).unwrap(), "alice");
         assert!(e.get("password").is_none());
         let set = &doc["credentialSets"][0];
-        assert_eq!(set["password"].as_str().unwrap(), local); // this PC's blob is kept
+        // This PC's own blob is dropped too: a file may not carry it to a host.
+        assert!(set.get("password").is_none());
         assert_eq!(
             decrypt_string(set["username"].as_str().unwrap()).unwrap(),
             "bob"
         );
+    }
+
+    #[test]
+    fn import_counts_a_login_once_however_many_fields_were_dropped() {
+        let mut doc = v2_doc(FOREIGN_BLOB, FOREIGN_BLOB, "s3t");
+        assert_eq!(seal_imported_secrets(&mut doc).unwrap(), 1);
+        let e = host_entry(&doc);
+        assert!(e.get("username").is_none());
+        assert!(e.get("password").is_none());
     }
 
     #[test]

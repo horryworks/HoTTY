@@ -1,5 +1,24 @@
 # Release Notes
 
+## v2.1.8
+
+**Bug fixes: a mistyped import password can be retyped, AI Chat connects to hosts that use a credential set, Telnet auto-login sends non-ASCII logins correctly, and session logs no longer pick up stray characters.**
+
+### Bug Fixes
+
+- **A wrong password when importing a host tree can be retyped.** You used to have to pick the file again after one mistake.
+- **AI Chat can connect to a host that uses a credential set.** It used to treat such a host as having no saved login. The connection card shows the set's username without opening its passwords.
+- **MCP commands that end in `#` or `>`, and long commands that wrap, return their output.** The command's own echo was taken for the returning prompt, so the reply came back empty (`show run | include #`).
+- **Telnet auto-login sends the username and password in the session's character set.** A login with non-ASCII characters used to fail when sent automatically but work when typed. A Telnet option message that carries the byte 0xFF no longer leaves stray characters on the screen.
+- **Session logs no longer contain stray characters from color codes.** A `B` was left after many color resets (from `htop`, `less` and other full-screen programs), including when the code was split between two pieces of output. Inline images and terminal-multiplexer control strings are left out of the log too.
+- **The import message counts hosts, not fields,** and says that the file came from an older version that cannot carry logins.
+- **The File Server's SFTP no longer lets a client remove or rename the shared folder itself** (`rmdir /`), which broke every later upload until the folder was created again.
+
+### Security
+
+- **Importing a host tree drops every login stored in this PC's encrypted form, even one this PC could read.** A crafted file could otherwise attach your own saved passwords to a host that points at another server. Exports from v2.1.7 or later carry logins in a form this does not affect; older exports arrive without logins, as before.
+- **The log folder approval dialog shows the folder that will actually be approved.** A folder path containing `..` could display one folder while approving its parent or the drive root.
+
 ## v2.1.7
 
 **A host tree exported on one PC now imports on another with its usernames and passwords intact.**

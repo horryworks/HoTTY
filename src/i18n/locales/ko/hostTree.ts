@@ -122,8 +122,8 @@ export const hostTree = {
     importSuccessBody: '호스트를 성공적으로 가져왔습니다.',
     // {{folderName}} is the generated "Imported_<file>" folder name.
     importSuccessIntoFolder: '호스트를 가져와 "{{folderName}}" 폴더에 추가했습니다.',
-    importUnreadableLogins_one: "로그인 정보 {{count}}개는 내보낸 PC에서만 읽을 수 있어 비워 두었습니다. 다시 입력하세요.",
-    importUnreadableLogins_other: "로그인 정보 {{count}}개는 내보낸 PC에서만 읽을 수 있어 비워 두었습니다. 다시 입력하세요.",
+    importUnreadableLogins_one: "로그인 정보 {{count}}개는 이전 버전의 내보내기라 가져올 수 없어 비워 두었습니다. 다시 입력하세요.",
+    importUnreadableLogins_other: "로그인 정보 {{count}}개는 이전 버전의 내보내기라 가져올 수 없어 비워 두었습니다. 다시 입력하세요.",
     importFailedTitle: '가져오기 실패',
   },
 };

@@ -145,7 +145,13 @@ fn process_iac_partial(data: &[u8], naws: (u16, u16)) -> (Vec<u8>, Vec<u8>, usiz
                     if data[j] == IAC && data[j + 1] == SE {
                         break;
                     }
-                    j += 1;
+                    // An escaped 0xFF inside the body is `IAC IAC`: step over the
+                    // pair, or its second byte would pair with a following 0xF0.
+                    j += if data[j] == IAC && data[j + 1] == IAC {
+                        2
+                    } else {
+                        1
+                    };
                 }
                 if j + 1 < data.len() {
                     // Parse the subnegotiation body data[i+2..j].
@@ -248,6 +254,27 @@ impl IacParser {
             self.carry.clear();
         }
     }
+}
+
+// --- Outgoing text ----------------------------------------------------
+
+/// Text as it goes on the wire: encoded to the session's encoding, with every
+/// 0xFF doubled (telnet IAC escaping). Typed input and the auto-login both go
+/// through here, so a login that works when typed also works automatically.
+fn encode_for_wire(encoding: &'static encoding_rs::Encoding, text: &str) -> Vec<u8> {
+    let (encoded, _, _) = encoding.encode(text);
+    let bytes = encoded.into_owned();
+    if !bytes.contains(&IAC) {
+        return bytes;
+    }
+    let mut escaped = Vec::with_capacity(bytes.len() + 4);
+    for b in bytes {
+        escaped.push(b);
+        if b == IAC {
+            escaped.push(IAC);
+        }
+    }
+    escaped
 }
 
 // --- Login prompt detection -------------------------------------------
@@ -557,7 +584,7 @@ impl SessionService for TelnetSession {
                                 let mut line = username.clone();
                                 line.push_str("\r\n");
                                 let _ = writer_tx_for_login
-                                    .send(WriterCmd::Bytes(line.into_bytes()))
+                                    .send(WriterCmd::Bytes(encode_for_wire(encoding, &line)))
                                     .await;
                                 login_state = LoginState::WaitingForPassword;
                                 tail.clear();
@@ -568,7 +595,7 @@ impl SessionService for TelnetSession {
                                 let mut line = password.clone();
                                 line.push_str("\r\n");
                                 let _ = writer_tx_for_login
-                                    .send(WriterCmd::Bytes(line.into_bytes()))
+                                    .send(WriterCmd::Bytes(encode_for_wire(encoding, &line)))
                                     .await;
                                 login_state = LoginState::Done;
                                 *login_done.lock().await = true;
@@ -661,19 +688,7 @@ impl SessionService for TelnetSession {
         // The frontend sends strings as UTF-8 bytes; re-decode to &str then encode.
         let as_str = std::str::from_utf8(data)
             .map_err(|e| SessionError::Protocol(format!("invalid utf-8: {e}")))?;
-        let (encoded, _, _) = self.encoding.encode(as_str);
-        let mut bytes = encoded.into_owned();
-        // Escape any bare 0xFF bytes by doubling them, per telnet IAC escaping.
-        if bytes.contains(&IAC) {
-            let mut escaped = Vec::with_capacity(bytes.len() + 4);
-            for b in &bytes {
-                escaped.push(*b);
-                if *b == IAC {
-                    escaped.push(IAC);
-                }
-            }
-            bytes = escaped;
-        }
+        let bytes = encode_for_wire(self.encoding, as_str);
         tx.send(WriterCmd::Bytes(bytes))
             .await
             .map_err(|e| SessionError::Other(format!("writer channel closed: {e}")))?;
@@ -741,6 +756,27 @@ mod tests {
     /// data half, so these cases exercise the production IAC parser directly.
     fn strip_iac(data: &[u8]) -> Vec<u8> {
         process_iac(data, (80, 24)).0
+    }
+
+    #[test]
+    fn subnegotiation_with_an_escaped_ff_before_f0_is_not_cut_short() {
+        // IAC SB 0x55 FF FF F0 'x' IAC SE, then "A": FF FF F0 'x' is body data.
+        // Cut short at the F0, the 'x' used to leak onto the screen.
+        let input = [IAC, SB, 0x55, IAC, IAC, SE, b'x', IAC, SE, b'A'];
+        assert_eq!(strip_iac(&input), b"A".to_vec());
+    }
+
+    #[test]
+    fn wire_text_is_encoded_and_ff_doubled() {
+        // Latin-1-style single-byte encoding: ä is one byte, ÿ is 0xFF and doubled.
+        let enc = encoding_rs::WINDOWS_1252;
+        assert_eq!(
+            encode_for_wire(enc, "p\u{e4}ss\r\n"),
+            vec![b'p', 0xE4, b's', b's', b'\r', b'\n']
+        );
+        assert_eq!(encode_for_wire(enc, "\u{ff}"), vec![0xFF, 0xFF]);
+        let sjis = encoding_rs::SHIFT_JIS;
+        assert_eq!(encode_for_wire(sjis, "\u{3042}"), vec![0x82, 0xA0]);
     }
 
     #[test]

@@ -127,8 +127,8 @@ export const hostTree = {
     importSuccessBody: 'ホストを正常にインポートしました。',
     // {{folderName}} は生成された "Imported_<ファイル名>" フォルダ名です。
     importSuccessIntoFolder: 'ホストをインポートし、"{{folderName}}" フォルダに追加しました。',
-    importUnreadableLogins_one: "{{count}} 件のログイン情報は書き出した PC でしか読めないため、空欄にしました。入れ直してください。",
-    importUnreadableLogins_other: "{{count}} 件のログイン情報は書き出した PC でしか読めないため、空欄にしました。入れ直してください。",
+    importUnreadableLogins_one: "{{count}} 件のログイン情報は古い書き出しのもので、持ち込めないため空欄にしました。入れ直してください。",
+    importUnreadableLogins_other: "{{count}} 件のログイン情報は古い書き出しのもので、持ち込めないため空欄にしました。入れ直してください。",
     importFailedTitle: 'インポート失敗',
   },
 };

@@ -1,6 +1,6 @@
 import { isEncrypted } from '../services/tauriService';
 import { decryptBatch, findStoredHostNode, getCachedCredential } from '../hooks/useHostManager';
-import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
+import { findCredentialSet, getCredentialSets, resolveCredentialSet, resolveCredentialSetUsernames } from '../hooks/useCredentialSets';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { CredentialSet, HostEntry, HostTreeNode, SshConnectionConfig, TelnetConnectionConfig } from '../types/appTypes';
 
@@ -14,8 +14,11 @@ import type { CredentialSet, HostEntry, HostTreeNode, SshConnectionConfig, Telne
 export async function resolveHostLoginName(nodeId: string): Promise<string | undefined> {
     const entry = findStoredHostNode(nodeId)?.entry;
     if (entry?.credentialId) {
-        const set = await resolveCredentialSet(entry.credentialId);
-        return set.kind === 'ok' ? set.username || undefined : undefined;
+        // Only the name: the set's passwords stay encrypted.
+        const set = findCredentialSet(entry.credentialId);
+        if (!set) return undefined;
+        const names = await resolveCredentialSetUsernames([set]);
+        return names[set.id] || undefined;
     }
     const stored = entry?.username;
     if (!stored) return undefined;

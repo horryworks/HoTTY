@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { buildConfigFromHostNode, resolveEnablePassword, resolveHostCredentials, resolveHostLoginName, sendableEnablePassword } from './hostConnectConfig';
-import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
+import { findCredentialSet, getCredentialSets, resolveCredentialSet, resolveCredentialSetUsernames } from '../hooks/useCredentialSets';
 import { isEncrypted } from '../services/tauriService';
 import { decryptBatch, findStoredHostNode, getCachedCredential } from '../hooks/useHostManager';
 import { useSettingsStore } from '../stores/settingsStore';
@@ -21,11 +21,15 @@ vi.mock('../hooks/useHostManager', () => ({
 vi.mock('../hooks/useCredentialSets', () => ({
   getCredentialSets: vi.fn(() => []),
   resolveCredentialSet: vi.fn(),
+  findCredentialSet: vi.fn(),
+  resolveCredentialSetUsernames: vi.fn(),
 }));
 
 const mockDecryptBatch = vi.mocked(decryptBatch);
 const mockGetSets = vi.mocked(getCredentialSets);
 const mockResolveSet = vi.mocked(resolveCredentialSet);
+const mockFindSet = vi.mocked(findCredentialSet);
+const mockSetNames = vi.mocked(resolveCredentialSetUsernames);
 const mockGetCached = vi.mocked(getCachedCredential);
 const mockFindStored = vi.mocked(findStoredHostNode);
 const mockIsEncrypted = vi.mocked(isEncrypted);
@@ -201,11 +205,15 @@ describe('resolveHostLoginName', () => {
     await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
   });
 
-  it("returns the set's username for a host on a credential set", async () => {
+  it("returns the set's username for a host on a credential set, without opening its passwords", async () => {
     mockFindStored.mockReturnValue(node({ host: '192.0.2.1', credentialId: 's1' }));
-    mockResolveSet.mockResolvedValueOnce({ kind: 'ok', username: 'netops', password: 'pw', enablePassword: '' });
+    const set = { id: 's1', name: 'ops', username: 'enc:u', password: 'enc:p', enablePassword: 'enc:e' };
+    mockFindSet.mockReturnValueOnce(set);
+    mockSetNames.mockResolvedValueOnce({ s1: 'netops' });
     await expect(resolveHostLoginName('n1')).resolves.toBe('netops');
-    mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
+    expect(mockSetNames).toHaveBeenCalledWith([set]);
+    expect(mockResolveSet).not.toHaveBeenCalled();
+    mockFindSet.mockReturnValueOnce(undefined);
     await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
   });
 

@@ -29,6 +29,9 @@ struct SessionLog {
     ts_file: File,
     /// Tracks whether we are at the start of a new line (for timestamp insertion).
     at_line_start: bool,
+    /// An escape sequence cut off at the end of the last chunk, held until the
+    /// rest arrives so its tail (`B` of `ESC ( B`) is not logged as text.
+    pending: String,
 }
 
 impl Drop for SessionLog {
@@ -140,6 +143,39 @@ fn strip_ansi(input: &str) -> String {
                         }
                     }
                 }
+                Some('P' | 'X' | '^' | '_') => {
+                    // DCS / SOS / PM / APC: a string up to ST (or BEL), like OSC.
+                    // Its body (sixel images, tmux passthrough) is not text.
+                    chars.next();
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' {
+                            break;
+                        }
+                        if c == '\x1b' {
+                            if chars.peek() == Some(&'\\') {
+                                chars.next();
+                            }
+                            break;
+                        }
+                    }
+                }
+                Some(&c) if ('\x20'..='\x2f').contains(&c) => {
+                    // ESC + intermediate bytes + final byte, e.g. `ESC ( B`
+                    // (charset designation, part of ncurses' `sgr0` for
+                    // xterm). Treated as two bytes, its `B` leaked into logs.
+                    while let Some(&c) = chars.peek() {
+                        if ('\x20'..='\x2f').contains(&c) {
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    if let Some(&c) = chars.peek() {
+                        if ('\x30'..='\x7e').contains(&c) {
+                            chars.next();
+                        }
+                    }
+                }
                 Some(_) => {
                     // Simple two-byte ESC+char sequence
                     chars.next();
@@ -166,6 +202,29 @@ fn strip_ansi(input: &str) -> String {
     }
 
     out
+}
+
+/// The longest unfinished escape sequence held back for the next chunk. A
+/// longer one (a big sixel image) is let through: `strip_ansi` drops the part
+/// it sees, and holding it would delay every line after it.
+const MAX_PENDING_ESCAPE: usize = 4096;
+
+/// Where an escape sequence that the end of `s` cuts off begins, if one does.
+fn incomplete_escape_start(s: &str) -> Option<usize> {
+    let start = s.rfind('\x1b')?;
+    if s.len() - start > MAX_PENDING_ESCAPE {
+        return None;
+    }
+    let rest = &s[start + 1..];
+    let mut chars = rest.chars();
+    let incomplete = match chars.next() {
+        None => true,
+        Some('[') => chars.all(|c| ('\x20'..='\x3f').contains(&c)),
+        Some(']' | 'P' | 'X' | '^' | '_') => !rest.contains('\x07'),
+        Some(c) if ('\x20'..='\x2f').contains(&c) => chars.all(|c| ('\x20'..='\x2f').contains(&c)),
+        Some(_) => false,
+    };
+    incomplete.then_some(start)
 }
 
 /// Process raw terminal data for logging:
@@ -205,7 +264,7 @@ pub(crate) fn timestamp_prefix() -> String {
 }
 
 /// Simple timestamp without pulling in the `chrono` crate.
-/// Returns YYYYMMDDHHMMSS using system local time.
+/// Returns YYYYMMDDHHMMSS in UTC (not local time).
 fn chrono_lite_stamp() -> String {
     use std::time::SystemTime;
 
@@ -498,6 +557,7 @@ impl LogManager {
                 file,
                 ts_file,
                 at_line_start: true,
+                pending: String::new(),
             },
         );
         self.active_logs.fetch_add(1, Ordering::Relaxed);
@@ -518,7 +578,11 @@ impl LogManager {
             return;
         };
 
-        let processed = process_log_data(raw_data);
+        let mut joined = std::mem::take(&mut log.pending);
+        joined.push_str(raw_data);
+        let cut = incomplete_escape_start(&joined).unwrap_or(joined.len());
+        log.pending = joined.split_off(cut);
+        let processed = process_log_data(&joined);
         if processed.is_empty() {
             return;
         }
@@ -758,6 +822,52 @@ mod tests {
     fn strip_ansi_removes_osc_sequences() {
         let input = "before\x1b]0;window title\x07after";
         assert_eq!(strip_ansi(input), "beforeafter");
+    }
+
+    #[test]
+    fn strip_ansi_removes_three_byte_esc_sequences() {
+        // ncurses' sgr0 for xterm: ESC ( B ESC [ m
+        assert_eq!(strip_ansi("red\x1b(B\x1b[mplain"), "redplain");
+        assert_eq!(strip_ansi("a\x1b)0b"), "ab");
+        assert_eq!(strip_ansi("a\x1b#8b"), "ab");
+    }
+
+    #[test]
+    fn an_escape_cut_at_a_chunk_end_is_held_for_the_next_chunk() {
+        assert_eq!(incomplete_escape_start("red\x1b("), Some(3));
+        assert_eq!(incomplete_escape_start("red\x1b"), Some(3));
+        assert_eq!(incomplete_escape_start("red\x1b[3"), Some(3));
+        assert_eq!(incomplete_escape_start("a\x1bPq#0;2"), Some(1));
+        assert_eq!(incomplete_escape_start("red\x1b(Bx"), None);
+        assert_eq!(incomplete_escape_start("red\x1b[0m"), None);
+        assert_eq!(incomplete_escape_start("plain"), None);
+        let long = format!("\x1bP{}", "~".repeat(MAX_PENDING_ESCAPE));
+        assert_eq!(incomplete_escape_start(&long), None);
+    }
+
+    #[tokio::test]
+    async fn an_escape_split_across_chunks_is_not_logged() {
+        let dir = std::env::temp_dir().join(format!("hotty-logcarry-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mgr = LogManager::new();
+        mgr.approve_dir(&dir).await;
+        mgr.start_logging("s1", &dir, "ssh", "host").await.unwrap();
+        mgr.write("s1", "red\x1b(").await;
+        mgr.write("s1", "B\x1b[mplain\r\n").await;
+        mgr.stop_logging("s1").await;
+        let txt = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.path().extension().and_then(|s| s.to_str()) == Some("txt"))
+            .unwrap();
+        assert_eq!(fs::read_to_string(txt.path()).unwrap(), "redplain\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn strip_ansi_removes_dcs_and_apc_strings() {
+        assert_eq!(strip_ansi("a\x1bPq#0;2;0;0;0#0~~\x1b\\b"), "ab");
+        assert_eq!(strip_ansi("a\x1b_tmux;x\x07b"), "ab");
     }
 
     #[test]
