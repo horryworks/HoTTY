@@ -85,15 +85,16 @@ describe('VersionsTab', () => {
         expect(screen.getByText('2.0.18')).toBeTruthy();
     });
 
-    it('renders the selected release notes as markdown', async () => {
+    it('shows the selected release notes as plain text, not rendered Markdown', async () => {
         const { container } = render(<VersionsTab />);
         fireEvent.click(await screen.findByText('2.0.18'));
         await waitFor(() => {
-            expect(container.querySelector('.md-content h2')?.textContent).toBe('Stable build');
+            expect(container.querySelector('.versions-notes-text')?.textContent).toBe(
+                '## Stable build\n\n- markdown links fixed',
+            );
         });
-        expect(container.querySelector('.md-content li')?.textContent).toContain(
-            'markdown links fixed',
-        );
+        expect(container.querySelector('.md-content')).toBeNull();
+        expect(container.querySelector('.versions-notes h2')).toBeNull();
     });
 
     it('warns before going back to an older version', async () => {

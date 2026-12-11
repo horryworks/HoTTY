@@ -152,8 +152,9 @@ impl Drop for ForgetOnDrop<'_> {
     }
 }
 
-/// HoTTY's terminal windows: `main` and `win-N`. AI Chat windows (`win-ai-N`)
-/// hold no tabs.
+/// HoTTY's terminal windows: `main` and `win-N`. The AI Chat windows
+/// (`win-ai-N`) left with the built-in AI in v2.2; the label stays excluded so a
+/// stale one can never be asked for tabs.
 pub fn is_terminal_window(label: &str) -> bool {
     label == "main" || (label.starts_with("win-") && !label.starts_with("win-ai-"))
 }

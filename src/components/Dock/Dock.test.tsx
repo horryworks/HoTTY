@@ -5,7 +5,6 @@ import { dockMenuPlacement } from './dockHelpers';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { usePaneStore } from '../../stores/paneStore';
 import { useSidebarLayoutStore } from '../../stores/sidebarLayoutStore';
-import { useUiOverlayStore } from '../../stores/uiOverlayStore';
 
 /** Minimal DataTransfer stand-in (jsdom lacks one). */
 function makeDataTransfer() {
@@ -49,7 +48,6 @@ describe('Dock', () => {
     useSettingsStore.getState().update('dockCompact', false);
     usePaneStore.setState({ layoutMode: '1x1' });
     useSidebarLayoutStore.setState({ showLeftSidebar: false, showRightSidebar: false, showTopBar: false, showBottomBar: false });
-    useUiOverlayStore.setState({ sessionDragging: false });
   });
 
   it('on the left it is a column with every icon button and a vertical tab list', () => {
@@ -87,7 +85,6 @@ describe('Dock', () => {
     const grip = container.querySelector('.dock-grip') as HTMLElement;
     const dt = makeDataTransfer();
     fireEvent.dragStart(grip, { dataTransfer: dt });
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(true);
     // The zones appear on the next tick (not inside dragstart).
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
@@ -97,7 +94,6 @@ describe('Dock', () => {
     fireEvent.dragOver(zone, { dataTransfer: dt });
     fireEvent.drop(zone, { dataTransfer: dt });
     expect(useSettingsStore.getState().dockPosition).toBe('bottom');
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(false);
     expect(container.querySelector('.dock-drop-zone')).toBeNull();
   });
 

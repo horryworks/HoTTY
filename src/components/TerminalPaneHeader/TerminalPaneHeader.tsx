@@ -1,29 +1,21 @@
 import { useTranslation } from 'react-i18next';
 import type { SessionRecord } from '../../hooks/useSessionManager';
 import { PaneHeader } from '../PaneHeader/PaneHeader';
-import { sessionDetail, type ConversationSummary } from '../TabBar/tabBarHelpers';
-import { WatchButton } from '../TabBar/WatchButton';
-import { useWatchPicker } from '../TabBar/useWatchPicker';
+import { sessionDetail } from '../TabBar/tabBarHelpers';
 import './TerminalPaneHeader.css';
 
 interface TerminalPaneHeaderProps {
   paneId: string;
   paneNumber: number | null;
   session: Pick<SessionRecord, 'id' | 'displayName' | 'protocol' | 'connectionConfig'>;
-  /** The AI Chat conversation watching this terminal, if any. */
-  watch?: { colorIndex?: number; ownerTabId?: string };
   onClose: (id: string) => void;
-  /** Present only when AI Chat is available. */
-  onToggleWatch?: (id: string) => void;
-  conversations?: ConversationSummary[];
-  onWatchInConversation?: (sessionId: string, target: string | 'new') => void;
   /** Present only when the terminal's host has an enable password saved. */
   onSendEnablePassword?: () => void;
 }
 
 /**
  * A terminal pane's one-line header: the pane mark, the session name, what it
- * is connected to, then the enable-password and AI link buttons and the close
+ * is connected to, then the enable-password button and the close
  * button. A terminal has no toolbar of its own, so the mark gets this row
  * instead of being laid over the terminal text.
  */
@@ -31,15 +23,10 @@ export function TerminalPaneHeader({
   paneId,
   paneNumber,
   session,
-  watch,
   onClose,
-  onToggleWatch,
-  conversations = [],
-  onWatchInConversation,
   onSendEnablePassword,
 }: TerminalPaneHeaderProps) {
   const { t } = useTranslation();
-  const { onWatchClick, menuElement } = useWatchPicker({ conversations, onToggleWatch, onWatchInConversation });
   const enableButton = onSendEnablePassword && (
     <button
       type="button"
@@ -59,32 +46,15 @@ export function TerminalPaneHeader({
       </svg>
     </button>
   );
-  const watchButton = onWatchClick && (
-    <WatchButton
-      isWatching={!!watch}
-      colorIndex={watch?.colorIndex}
-      onClick={(e) => onWatchClick(e, session.id, watch?.ownerTabId)}
-    />
-  );
   return (
-    <>
-      <PaneHeader
-        paneId={paneId}
-        paneNumber={paneNumber}
-        title={session.displayName}
-        detail={sessionDetail(session)}
-        actions={
-          (enableButton || watchButton) && (
-            <>
-              {enableButton}
-              {watchButton}
-            </>
-          )
-        }
-        onClose={() => onClose(session.id)}
-        dragSessionId={session.id}
-      />
-      {menuElement}
-    </>
+    <PaneHeader
+      paneId={paneId}
+      paneNumber={paneNumber}
+      title={session.displayName}
+      detail={sessionDetail(session)}
+      actions={enableButton}
+      onClose={() => onClose(session.id)}
+      dragSessionId={session.id}
+    />
   );
 }

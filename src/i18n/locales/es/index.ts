@@ -8,7 +8,6 @@ import { chrome } from './chrome';
 import { sessionDialog } from './sessionDialog';
 import { hostTree } from './hostTree';
 import { panes } from './panes';
-import { aiChat } from './aiChat';
 import { notifications } from './notifications';
 import { terminal } from './terminal';
 import { help } from './help';
@@ -21,7 +20,6 @@ export const es: LocaleCatalog<Messages> = {
   sessionDialog,
   hostTree,
   panes,
-  aiChat,
   notifications,
   terminal,
   help,

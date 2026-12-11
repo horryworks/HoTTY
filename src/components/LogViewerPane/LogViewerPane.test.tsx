@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LogViewerPane } from './LogViewerPane';
-import { MAX_MARKDOWN_BYTES } from './logMarkdown';
 import { tauriService } from '../../services/tauriService';
 
 vi.mock('../../services/tauriService', () => ({
@@ -10,8 +9,6 @@ vi.mock('../../services/tauriService', () => ({
     readLogFile: vi.fn(),
     confirmLogDir: vi.fn().mockResolvedValue(true),
     selectFolder: vi.fn().mockResolvedValue('/logs'),
-    // A link inside a log file is routed here rather than navigating the window.
-    openExternal: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -21,7 +18,6 @@ vi.mock('../../stores/settingsStore', () => ({
 
 const mockListLogFiles = vi.mocked(tauriService.listLogFiles);
 const mockReadLogFile = vi.mocked(tauriService.readLogFile);
-const mockOpenExternal = vi.mocked(tauriService.openExternal);
 const mockSelectFolder = vi.mocked(tauriService.selectFolder);
 
 /** Press the folder button and pick a folder (the picker answers '/logs' unless told otherwise). */
@@ -107,7 +103,7 @@ async function openMd(content: string, name = '20260727091402-AICHAT-router-a.md
   return result;
 }
 
-/** An AI chat transcript as `services/chat_log.rs` writes one. */
+/** A Markdown file, as the removed AI Chat used to write its transcripts. */
 const CHAT_MD = [
   '# AI Chat — router-a',
   '',
@@ -283,38 +279,23 @@ describe('LogViewerPane', () => {
     expect(mockReadLogFile).toHaveBeenCalledWith('/logs/test.log');
   });
 
-  it('lists and opens an AI chat transcript (.md), formatted', async () => {
-    const chatLog = '20260727091402-AICHAT-router-a.md';
-    mockListLogFiles.mockResolvedValue({
-      files: [
-        { name: chatLog, path: `/logs/${chatLog}`, mtime: 1700000000000, size: 2048 },
-        { name: 'session.txt', path: '/logs/session.txt', mtime: 1600000000000, size: 512 },
-      ],
-    });
-    mockReadLogFile.mockResolvedValue({
-      content: '# AI Chat — router-a\n\n## [2026-07-27 09:14:02.100] User\n\n```text\nshow version\n```\n',
-    });
-
-    render(<LogViewerPane paneId="lv-1" active={true} />);
-    chooseFolder();
+  it('opens a .md file as plain text (Markdown is not rendered since v2.2)', async () => {
+    await openMd(CHAT_MD);
 
     await waitFor(() => {
-      expect(screen.getByTitle(chatLog)).toBeTruthy();
+      expect(document.querySelector('.log-viewer-pre')!.textContent).toBe(CHAT_MD);
     });
+    expect(document.querySelector('.md-content')).toBeNull();
+    // No Formatted / Text toggle for a .md any more.
+    expect(screen.queryByText('Formatted')).toBeNull();
+  });
 
-    fireEvent.click(screen.getByTitle(chatLog));
-
+  it('finds matches in a .md file like any other text file', async () => {
+    await openMd(CHAT_MD);
+    await search('version');
     await waitFor(() => {
-      const md = document.querySelector('.log-viewer-md .md-content');
-      expect(md).toBeTruthy();
-      // Formatted, the way the AI Chat pane shows the same reply — the markdown
-      // syntax is consumed into structure rather than shown literally.
-      expect(md!.querySelector('h1')?.textContent).toBe('AI Chat — router-a');
-      expect(md!.querySelector('h2')?.textContent).toBe('[2026-07-27 09:14:02.100] User');
-      expect(md!.querySelector('pre code')?.textContent).toContain('show version');
-      expect(md!.textContent).not.toContain('```');
+      expect(marks().length).toBeGreaterThanOrEqual(2);
     });
-    expect(mockReadLogFile).toHaveBeenCalledWith(`/logs/${chatLog}`);
   });
 
   it('shows error when listLogFiles returns error', async () => {
@@ -658,134 +639,5 @@ describe('LogViewerPane in-log search', () => {
       'Showing the first 5000 rows of this file',
     );
     expect(tableRows()).toHaveLength(5000);
-  });
-});
-
-describe('LogViewerPane markdown view', () => {
-  it('formats a transcript the way the AI Chat pane shows it', async () => {
-    await openMd(CHAT_MD);
-
-    await waitFor(() => {
-      expect(document.querySelector('.log-viewer-md .md-content')).toBeTruthy();
-    });
-    const md = document.querySelector('.log-viewer-md .md-content')!;
-    expect(md.querySelector('h1')?.textContent).toBe('AI Chat — router-a');
-    expect(md.querySelectorAll('h2')).toHaveLength(2);
-    expect(Array.from(md.querySelectorAll('strong')).map((s) => s.textContent)).toEqual([
-      'Started:',
-      'Model:',
-      'version',
-    ]);
-    expect(md.querySelector('table')).toBeTruthy();
-    expect(Array.from(md.querySelectorAll('li')).map((li) => li.textContent)).toContain('bullet one');
-    // The user turn's ```text fence became a code block, not literal backticks.
-    expect(md.querySelector('pre code')?.textContent).toContain('show version');
-    expect(md.textContent).not.toContain('```');
-    // The raw <pre> view is not also mounted.
-    expect(document.querySelector('.log-viewer-pre')).toBeNull();
-  });
-
-  it('drops back to the markdown source when the toggle is turned off', async () => {
-    await openMd(CHAT_MD);
-    await waitFor(() => {
-      expect(document.querySelector('.log-viewer-md')).toBeTruthy();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Text' }));
-
-    await waitFor(() => {
-      expect(document.querySelector('.log-viewer-md')).toBeNull();
-    });
-    expect(document.querySelector('.log-viewer-pre')!.textContent).toBe(CHAT_MD);
-  });
-
-  it('offers the formatting toggle only for .md files', async () => {
-    await openLog('plain log line');
-    expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
-  });
-
-  it('highlights matches inside the formatted document and counts them', async () => {
-    await openMd(CHAT_MD);
-    await search('version');
-
-    // Once in the user turn's code block, once inside the assistant's <strong>
-    // — different elements, numbered in one sequence across the document.
-    expect(countText()).toBe('1 / 2');
-    const found = Array.from(document.querySelectorAll('.log-viewer-md mark'));
-    expect(found).toHaveLength(2);
-    expect(found.map((m) => m.textContent)).toEqual(['version', 'version']);
-    expect(found.map((m) => m.getAttribute('data-match-index'))).toEqual(['0', '1']);
-    expect(found[0].closest('pre')).toBeTruthy();
-    expect(found[1].closest('strong')).toBeTruthy();
-  });
-
-  it('never alters the transcript text while highlighting', async () => {
-    await openMd(CHAT_MD);
-    const before = document.querySelector('.log-viewer-md')!.textContent;
-    await search('e');
-    expect(document.querySelector('.log-viewer-md')!.textContent).toBe(before);
-  });
-
-  it('moves the focused match with the arrow buttons', async () => {
-    await openMd(CHAT_MD);
-    await search('version');
-
-    const current = () =>
-      document.querySelector('.log-viewer-md mark.current')?.getAttribute('data-match-index');
-    await waitFor(() => expect(current()).toBe('0'));
-
-    fireEvent.click(screen.getByLabelText('Next match (Enter)'));
-    await waitFor(() => expect(current()).toBe('1'));
-    // Exactly one match is ever focused.
-    expect(document.querySelectorAll('.log-viewer-md mark.current')).toHaveLength(1);
-
-    fireEvent.click(screen.getByLabelText('Previous match (Shift+Enter)'));
-    await waitFor(() => expect(current()).toBe('0'));
-  });
-
-  it('disables "Matching lines" — a formatted document has no lines', async () => {
-    await openMd(CHAT_MD);
-    expect(screen.getByRole('button', { name: 'Matching lines' })).toHaveProperty('disabled', true);
-  });
-
-  it('shows the source with a notice when the file is too big to format', async () => {
-    // One byte over the cap.
-    await openMd(`# Big\n\n${'a'.repeat(MAX_MARKDOWN_BYTES)}`);
-
-    await waitFor(() => {
-      expect(document.querySelector('.log-viewer-md-notice')).toBeTruthy();
-    });
-    expect(document.querySelector('.log-viewer-md-notice')!.textContent).toBe(
-      'This file is too large to format — showing raw text',
-    );
-    expect(document.querySelector('.log-viewer-md')).toBeNull();
-    expect(document.querySelector('.log-viewer-pre')!.textContent).toContain('# Big');
-  });
-
-  it('sends a clicked link to the external opener instead of navigating', async () => {
-    await openMd('See [the docs](https://example.com/guide).\n');
-
-    await waitFor(() => {
-      expect(document.querySelector('.log-viewer-md a')).toBeTruthy();
-    });
-    const link = document.querySelector('.log-viewer-md a') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('https://example.com/guide');
-
-    const clicked = fireEvent.click(link);
-    // fireEvent returns false once preventDefault() ran — the app window is not
-    // navigated away from by a link inside a log file.
-    expect(clicked).toBe(false);
-    expect(mockOpenExternal).toHaveBeenCalledWith('https://example.com/guide');
-  });
-
-  it('does not render markup that was written literally in the log', async () => {
-    await openMd('# Title\n\n<script>alert(1)</script>\n\n<img src=x onerror="alert(2)">\n');
-
-    await waitFor(() => {
-      expect(document.querySelector('.log-viewer-md')).toBeTruthy();
-    });
-    const md = document.querySelector('.log-viewer-md')!;
-    expect(md.querySelector('script')).toBeNull();
-    expect(md.querySelector('img')?.getAttribute('onerror')).toBeFalsy();
   });
 });

@@ -97,6 +97,8 @@ export function useMcpBridge(getApi: () => McpAppApi): UseMcpBridgeReturn {
         closeTab: (id) => getApi().closeTab(id),
         hostConfig: (n) => getApi().hostConfig(n),
         openTab: (r) => getApi().openTab(r),
+        localShells: () => getApi().localShells(),
+        openLocalShell: (c) => getApi().openLocalShell(c),
         approve: (a) => book.ask(a),
       }),
   );

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { DockMenu, type DockMenuPlacement } from '../Dock/DockMenu';
 import { FeatureIcon, PlusIcon, ProtocolIcon } from './TabIcons';
 import { PROTOCOLS } from '../../constants/protocols';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { useLocalShells } from '../../hooks/useLocalShells';
 import type { LocalShellChoice, NewSessionChoice, ProtocolId } from '../../types/appTypes';
 
@@ -17,7 +16,6 @@ export interface NewSessionMenuProps {
   onNewPingMonitor?: () => void;
   onNewInterfaceTraffic?: () => void;
   onNewFileServer?: () => void;
-  onNewAiChat?: () => void;
 }
 
 /**
@@ -37,7 +35,6 @@ export function NewSessionMenu({
   onNewPingMonitor,
   onNewInterfaceTraffic,
   onNewFileServer,
-  onNewAiChat,
 }: NewSessionMenuProps) {
   const { t } = useTranslation();
   const label = (p: ProtocolId) => {
@@ -50,15 +47,12 @@ export function NewSessionMenu({
   const anchorRef = useRef<HTMLButtonElement>(null);
   const wslRef = useRef<HTMLButtonElement>(null);
   const { wslDistros, gitBashPath } = useLocalShells(open);
-  // The dialog's Web tab follows the Web Browser feature toggle; so does this row.
-  const webEnabled = useSettingsStore((s) => s.enabledFeatures['web-browser']);
 
   const features = [
     { type: 'log-viewer', label: t('chrome.tabBar.logViewer'), run: onNewLogViewer },
     { type: 'ping-monitor', label: t('chrome.tabBar.pingMonitor'), run: onNewPingMonitor },
     { type: 'interface-traffic', label: t('chrome.tabBar.interfaceTraffic'), run: onNewInterfaceTraffic },
     { type: 'file-server', label: t('chrome.tabBar.fileServer'), run: onNewFileServer },
-    { type: 'ai-chat', label: t('chrome.tabBar.aiChat'), run: onNewAiChat },
   ] as const;
   const enabled = features.filter((f) => f.run);
 
@@ -176,12 +170,6 @@ export function NewSessionMenu({
           <ProtocolIcon protocol="gcloud-iap" />
           {t('sessionDialog.tabs.gcp')}
         </button>
-        {webEnabled && (
-          <button type="button" role="menuitem" className="dock-menu-item" onClick={choose(() => onNew('web'))}>
-            <FeatureIcon type="web-browser" />
-            {t('sessionDialog.tabs.web')}
-          </button>
-        )}
         {enabled.length > 0 && <div className="dock-menu-separator" role="separator" />}
         {enabled.map((f) => (
           <button

@@ -20,6 +20,19 @@ describe('McpApprovalDialog', () => {
     expect(screen.getByText('sw-01#')).toBeTruthy();
   });
 
+  // Nothing runs on its own since v2.2 (ADR-029): the verdict only marks the
+  // command, in the same words Settings → MCP uses for its lists.
+  it('labels the verdict as a mark, never as auto-execution', () => {
+    const { unmount } = render(<McpApprovalDialog approval={approval} onAnswer={() => {}} />);
+    expect(screen.getByText('Marked safe (read-only)')).toBeTruthy();
+    expect(screen.queryByText(/auto-execute/i)).toBeNull();
+    unmount();
+    render(
+      <McpApprovalDialog approval={{ ...approval, verdict: { safe: false, reason: 'not whitelisted' } }} onAnswer={() => {}} />,
+    );
+    expect(screen.getByText('Not marked safe')).toBeTruthy();
+  });
+
   it("shows the app's purpose under a label naming the app, and nothing when there is none", () => {
     const { unmount } = render(
       <McpApprovalDialog approval={{ ...approval, client: 'Claude Desktop', purpose: 'Check the firmware version' }} onAnswer={() => {}} />,
@@ -37,6 +50,19 @@ describe('McpApprovalDialog', () => {
     unmount();
     render(<McpApprovalDialog approval={approval} onAnswer={() => {}} />);
     expect(screen.getByText('MCP · Run this command?')).toBeTruthy();
+  });
+
+  it('says a local shell opens on this PC, not on a host', () => {
+    render(
+      <McpApprovalDialog
+        approval={{ kind: 'shell', target: 'PowerShell', pane: null, detail: 'powershell', client: 'Claude Desktop' }}
+        onAnswer={() => {}}
+      />,
+    );
+    expect(screen.getByText('Claude Desktop · Open a shell on this PC?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy();
+    expect(screen.getByText('PowerShell')).toBeTruthy();
+    expect(screen.queryByText(/host/i)).toBeNull();
   });
 
   it('puts focus on Refuse so a reflexive Enter sends nothing', () => {

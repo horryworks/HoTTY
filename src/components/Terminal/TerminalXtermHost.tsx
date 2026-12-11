@@ -94,7 +94,7 @@ export function TerminalXtermHost({ session, active }: TerminalXtermHostProps) {
   // FitAddon's `proposeDimensions` subtracts a hardcoded 14px from the
   // available width to reserve room for xterm's scrollbar — but we use
   // a separate scrollbar rail outside the host, so that 14px would just
-  // become wasted gap between the rightmost cell and our marker.
+  // become wasted gap between the rightmost cell and our scrollbar rail.
   const computeDimensions = useCallback((): { cols: number; rows: number } | null => {
     const el = containerRef.current;
     if (!el) return null;

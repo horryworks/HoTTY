@@ -1,6 +1,6 @@
 import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { beginSessionDrag, endSessionDrag } from '../../utils/sessionDrag';
+import { beginSessionDrag } from '../../utils/sessionDrag';
 import { PaneBadge } from '../PaneBadge/PaneBadge';
 import './PaneHeader.css';
 
@@ -21,7 +21,7 @@ interface PaneHeaderProps {
 /**
  * A pane's one-line header: the pane mark, the title, an optional detail, any
  * extra buttons, and the close button at the far right. Used by panes that have
- * no toolbar row of their own to carry the mark (terminals, AI Chat).
+ * no toolbar row of their own to carry the mark (terminals).
  */
 export function PaneHeader({ paneId, paneNumber, title, detail, actions, onClose, dragSessionId }: PaneHeaderProps) {
   const { t } = useTranslation();
@@ -38,7 +38,6 @@ export function PaneHeader({ paneId, paneNumber, title, detail, actions, onClose
       className={`pane-term-header${dragSessionId ? ' draggable' : ''}`}
       draggable={!!dragSessionId}
       onDragStart={dragSessionId ? (e) => handleDragStart(e, dragSessionId) : undefined}
-      onDragEnd={dragSessionId ? endSessionDrag : undefined}
     >
       <PaneBadge paneId={paneId} number={paneNumber} />
       <span className="pane-term-name">{title}</span>

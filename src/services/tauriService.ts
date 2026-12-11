@@ -8,10 +8,8 @@ import {
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { open as dialogOpen } from '@tauri-apps/plugin-dialog';
 import { redactSensitive } from '../utils/redaction';
-import { newRequestId, noteRequest } from '../utils/aiRequestTracker';
 import { WINDOW_LABEL } from '../utils/windowLabel';
 import type {
-  WindowRect,
   NetboxProbeResult,
   NetboxSnapshot,
   ProtocolId,
@@ -26,7 +24,6 @@ import type {
   IapConnectProgressPayload,
   SessionPtySizePayload,
   SessionErrorPayload,
-  SessionInfo,
   SshHostKeyPromptPayload,
   SerialPortInfo,
   FontInfo,
@@ -39,8 +36,6 @@ import type {
   ThirdPartyLicenses,
   ListLogFilesResult,
   ReadLogFileResult,
-  ChatLogMeta,
-  ChatLogTurnPayload,
   ExportHtreeResult,
   ImportHtreeResult,
   PingDataPayload,
@@ -52,23 +47,10 @@ import type {
   FileServerProtocol,
   FirewallReport,
   LocalAddress,
-  WebBrowserRect,
-  WebBrowserClearDataOptions,
-  WebBrowserNavState,
-  WebBrowserHistoryState,
-  WebBrowserAccel,
-  WebBrowserZoomState,
-  WebBrowserFocus,
   GcloudCacheSnapshot,
   GcpRefreshProgress,
   GcpVmActionEvent,
   IapVmStartPromptPayload,
-  AIAuthStatus,
-  AIModelInfo,
-  AIChatResponseData,
-  AIAuthResultPayload,
-  ChatImage,
-  CommandVerdict,
   UpdateInfo,
   ReleaseEntry,
   UpdaterDialogLang,
@@ -128,67 +110,6 @@ export const tauriService = {
   },
 
   /**
-   * Open a window that hosts only an AI Chat pane; resolves to its label
-   * (`win-ai-N`). `bounds` is the user's remembered geometry in PHYSICAL
-   * pixels; omit it to have the backend place the window beside this one at the
-   * default chat-column size. Either way the backend fits the rectangle to an
-   * attached monitor, so a position saved on a since-unplugged display still
-   * opens somewhere reachable.
-   */
-  async createAiChatWindow(bounds?: WindowRect): Promise<string> {
-    return invoke<string>('create_ai_chat_window', { bounds: bounds ?? null });
-  },
-
-  /** Labels of every window currently open in this process. */
-  async listWindowLabels(): Promise<string[]> {
-    return invoke<string[]>('list_window_labels');
-  },
-
-  /** Keep this window above every other application, or stop doing so. */
-  async setAlwaysOnTop(onTop: boolean): Promise<void> {
-    await invoke('set_window_always_on_top', { onTop });
-  },
-
-  /**
-   * This window's current geometry in PHYSICAL pixels: OUTER position plus
-   * INNER size — the same pair `createAiChatWindow` restores, so a save/restore
-   * round trip does not drift by the window frame.
-   */
-  async getWindowRect(): Promise<WindowRect> {
-    const w = getCurrentWebviewWindow();
-    const [pos, size] = await Promise.all([w.outerPosition(), w.innerSize()]);
-    return { x: pos.x, y: pos.y, width: size.width, height: size.height };
-  },
-
-  /**
-   * Close this window for good.
-   *
-   * This is `destroy()`, not `close()`, on purpose. `close()` only *asks*: it
-   * raises the same close-requested event the title-bar X does, and while an
-   * {@link onCloseRequested} handler is registered Tauri lets that handler
-   * decide. The handler always prevents the default (it owns the confirmation),
-   * so a `close()` from inside it would re-enter the handler forever and the
-   * window would never go away. `destroy()` skips the question; the backend's
-   * `Destroyed` cleanup (session teardown, watch release) still runs.
-   */
-  async closeThisWindow(): Promise<void> {
-    await getCurrentWebviewWindow().destroy();
-  },
-
-  /**
-   * Run `handler` when the user tries to close this window, instead of closing.
-   * The handler owns the decision: it must call {@link closeThisWindow} to let
-   * the close through (that call destroys the window outright, so it never
-   * re-enters this handler). Resolves to an unlisten function.
-   */
-  onCloseRequested(handler: () => void): Promise<UnlistenFn> {
-    return getCurrentWebviewWindow().onCloseRequested((event) => {
-      event.preventDefault();
-      handler();
-    });
-  },
-
-  /**
    * Broadcast a shared-store change to all windows (tagged with this window's
    * label as `origin`, which receivers use to ignore their own events).
    */
@@ -222,28 +143,6 @@ export const tauriService = {
 
   async disconnectSession(sessionId: string): Promise<void> {
     await invoke('disconnect_session', { sessionId });
-  },
-
-  /**
-   * List every live session across ALL windows in the process (the backend
-   * enabler for cross-window AI linking). `sendInput` and the watch buffer are
-   * keyed by global session id, so any returned session can be driven.
-   */
-  async listAllSessions(): Promise<SessionInfo[]> {
-    return invoke<SessionInfo[]>('list_all_sessions');
-  },
-
-  /**
-   * Transfer ownership of AI worker sessions to THIS window, and resolve to the
-   * ids actually taken. Used when a conversation moves between windows: without
-   * it the workers stay owned by the window the chat left, and closing that
-   * window would disconnect terminals the conversation still uses.
-   *
-   * The backend accepts only `h-` worker ids that actually exist, so the
-   * resolved list — not the requested one — is the truth about what moved.
-   */
-  async adoptSessions(sessionIds: string[]): Promise<string[]> {
-    return invoke<string[]>('adopt_sessions', { sessionIds });
   },
 
   async sendInput(sessionId: string, data: string): Promise<void> {
@@ -302,30 +201,6 @@ export const tauriService = {
   /** The connected-client count, whenever it changes (broadcast). */
   onMcpClients(cb: (count: number) => void): Promise<UnlistenFn> {
     return listen<number>('mcp-clients', (e) => cb(e.payload));
-  },
-
-  // -----------------------------------------------------------------------
-  // AI watch buffer (app-global, keyed by session id — see Phase 5)
-  // -----------------------------------------------------------------------
-
-  /** Enable/disable backend AI-watch capture for a session. */
-  async setWatching(sessionId: string, watching: boolean, limit: number): Promise<void> {
-    await invoke('set_watching', { sessionId, watching, limit });
-  },
-
-  /** Peek a session's watch buffer without clearing it (auto-exec poll). */
-  async getWatchBuffer(sessionId: string): Promise<string> {
-    return invoke<string>('get_watch_buffer', { sessionId });
-  },
-
-  /** Read and clear a session's watch buffer (read-once for the AI prompt). */
-  async takeWatchBuffer(sessionId: string): Promise<string> {
-    return invoke<string>('take_watch_buffer', { sessionId });
-  },
-
-  /** Clear a session's watch buffer without disabling watching. */
-  async clearWatchBuffer(sessionId: string): Promise<void> {
-    await invoke('clear_watch_buffer', { sessionId });
   },
 
   // -----------------------------------------------------------------------
@@ -479,29 +354,6 @@ export const tauriService = {
 
   async readLogFile(filePath: string): Promise<ReadLogFileResult> {
     return invoke<ReadLogFileResult>('read_log_file', { filePath });
-  },
-
-  // -----------------------------------------------------------------------
-  // AI chat logging (markdown transcripts, same folder as session logs)
-  // -----------------------------------------------------------------------
-
-  /**
-   * Append conversation turns to `logKey`'s transcript, creating the file on
-   * the first call. Rejects if `logDir` is not in the dialog-attested
-   * allow-list that also gates terminal session logging.
-   */
-  async aiChatLogAppend(
-    logKey: string,
-    logDir: string,
-    meta: ChatLogMeta,
-    turns: ChatLogTurnPayload[],
-  ): Promise<void> {
-    await invoke('ai_chat_log_append', { logKey, logDir, meta, turns });
-  },
-
-  /** Forget `logKey` so the next append starts a fresh transcript file. */
-  async aiChatLogClose(logKey: string): Promise<void> {
-    await invoke('ai_chat_log_close', { logKey });
   },
 
   // -----------------------------------------------------------------------
@@ -704,102 +556,6 @@ export const tauriService = {
 
   onFileServerEvent(cb: (p: FileServerEvent) => void): Promise<UnlistenFn> {
     return listen<FileServerEvent>('file-server-event', (e) => cb(e.payload));
-  },
-
-  // -----------------------------------------------------------------------
-  // Web browser pane (embedded native webview)
-  // -----------------------------------------------------------------------
-
-  async webBrowserCreate(
-    paneId: string,
-    url: string,
-    rect: WebBrowserRect,
-    zoom: number,
-  ): Promise<void> {
-    await invoke('web_browser_create', { paneId, url, rect, zoom });
-  },
-
-  async webBrowserNavigate(paneId: string, url: string): Promise<void> {
-    await invoke('web_browser_navigate', { paneId, url });
-  },
-
-  async webBrowserCurrentUrl(paneId: string): Promise<string | null> {
-    return invoke<string | null>('web_browser_current_url', { paneId });
-  },
-
-  async webBrowserBack(paneId: string): Promise<void> {
-    await invoke('web_browser_back', { paneId });
-  },
-
-  async webBrowserForward(paneId: string): Promise<void> {
-    await invoke('web_browser_forward', { paneId });
-  },
-
-  async webBrowserReload(paneId: string): Promise<void> {
-    await invoke('web_browser_reload', { paneId });
-  },
-
-  async webBrowserStop(paneId: string): Promise<void> {
-    await invoke('web_browser_stop', { paneId });
-  },
-
-  async webBrowserSetBounds(paneId: string, rect: WebBrowserRect): Promise<void> {
-    await invoke('web_browser_set_bounds', { paneId, rect });
-  },
-
-  async webBrowserSetVisible(paneId: string, visible: boolean): Promise<void> {
-    await invoke('web_browser_set_visible', { paneId, visible });
-  },
-
-  async webBrowserDestroy(paneId: string): Promise<void> {
-    await invoke('web_browser_destroy', { paneId });
-  },
-
-  /** Set the pane's webview zoom (percentage; clamped server-side to 25–500). */
-  async webBrowserSetZoom(paneId: string, zoom: number): Promise<void> {
-    await invoke('web_browser_set_zoom', { paneId, zoom });
-  },
-
-  /** Clear the selected categories of browsing data (cookies/site data, cache,
-   *  history, saved passwords, autofill) for the embedded browser. HoTTY's own
-   *  settings and bookmarks (localStorage in the shared profile) are preserved. */
-  async webBrowserClearBrowsingData(
-    paneId: string,
-    options: WebBrowserClearDataOptions,
-  ): Promise<void> {
-    await invoke('web_browser_clear_browsing_data', { paneId, options });
-  },
-
-  /** Export the whole bookmark tree to a user-chosen JSON file (native save
-   *  dialog on the backend). Resolves false if the user cancels. */
-  async webBrowserExportBookmarks(data: string): Promise<boolean> {
-    return invoke<boolean>('web_browser_export_bookmarks', { data });
-  },
-
-  /** Pick a bookmarks JSON file (native open dialog) and return its raw text,
-   *  or null if the user cancels. Shape validation happens client-side. */
-  async webBrowserImportBookmarks(): Promise<string | null> {
-    return invoke<string | null>('web_browser_import_bookmarks');
-  },
-
-  onWebBrowserNavState(cb: (p: WebBrowserNavState) => void): Promise<UnlistenFn> {
-    return listen<WebBrowserNavState>('web-browser-nav-state', (e) => cb(e.payload));
-  },
-
-  onWebBrowserHistoryState(cb: (p: WebBrowserHistoryState) => void): Promise<UnlistenFn> {
-    return listen<WebBrowserHistoryState>('web-browser-history-state', (e) => cb(e.payload));
-  },
-
-  onWebBrowserAccel(cb: (p: WebBrowserAccel) => void): Promise<UnlistenFn> {
-    return listen<WebBrowserAccel>('web-browser-accel', (e) => cb(e.payload));
-  },
-
-  onWebBrowserZoomState(cb: (p: WebBrowserZoomState) => void): Promise<UnlistenFn> {
-    return listen<WebBrowserZoomState>('web-browser-zoom-state', (e) => cb(e.payload));
-  },
-
-  onWebBrowserFocus(cb: (p: WebBrowserFocus) => void): Promise<UnlistenFn> {
-    return listen<WebBrowserFocus>('web-browser-focus', (e) => cb(e.payload));
   },
 
   // -----------------------------------------------------------------------
@@ -1023,116 +779,5 @@ export const tauriService = {
    */
   onSshKnownHostsWarning(cb: (message: string) => void): Promise<UnlistenFn> {
     return listenInThisWindow<string>('ssh-known-hosts-warning', cb);
-  },
-
-  // -----------------------------------------------------------------------
-  // AI
-  // -----------------------------------------------------------------------
-
-  async aiAuthStart(credentials: Record<string, unknown>): Promise<boolean> {
-    return invoke<boolean>('ai_auth_start', { credentials });
-  },
-
-  async aiAuthAuto(credentials: Record<string, unknown>): Promise<boolean> {
-    return invoke<boolean>('ai_auth_auto', { credentials });
-  },
-
-  async aiAuthStatus(): Promise<AIAuthStatus> {
-    return invoke<AIAuthStatus>('ai_auth_status');
-  },
-
-  async aiAuthLogout(): Promise<void> {
-    await invoke('ai_auth_logout');
-  },
-
-  async aiChatSend(
-    sessionId: string,
-    message: string,
-    model: string,
-    systemInstruction?: string,
-    images?: ChatImage[],
-  ): Promise<void> {
-    const messageLen = message.length;
-    const imageCount = images?.length ?? 0;
-    const hasWatchPrefix = message.startsWith('[Watched Terminal Output')
-      || message.startsWith('Terminal Output (Command:');
-    // Log counts only — never the base64 image bytes.
-    const sendInfo = `send-to-ai ${JSON.stringify({ paneId: sessionId, messageLen, imageCount, hasWatchPrefix })}`;
-    console.debug(`[AIExec/info] ${sendInfo}`);
-    Promise.resolve(invoke('log_debug', { level: 'info', category: 'AIExec', message: redactSensitive(sendInfo) })).catch(() => {});
-    // Recorded before the invoke: the first event can arrive before it resolves.
-    const requestId = newRequestId();
-    noteRequest(sessionId, requestId);
-    try {
-      await invoke('ai_chat_send', {
-        sessionId,
-        message,
-        model,
-        systemInstruction: systemInstruction ?? null,
-        images: images && images.length > 0 ? images : null,
-        requestId,
-      });
-    } catch (e) {
-      const errStr = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e);
-      const rejInfo = `ai-send-rejected ${JSON.stringify({ messageLen, imageCount, error: errStr })}`;
-      console.warn(`[AIExec/warn] ${rejInfo}`);
-      Promise.resolve(invoke('log_debug', { level: 'warn', category: 'AIExec', message: redactSensitive(rejInfo) })).catch(() => {});
-      throw e;
-    }
-  },
-
-  async aiChatCancel(sessionId: string): Promise<void> {
-    await invoke('ai_chat_cancel', { sessionId });
-  },
-
-  async aiChatClear(sessionId: string): Promise<void> {
-    await invoke('ai_chat_clear', { sessionId });
-  },
-
-  /**
-   * One-shot command-safety classification (history-less). Used by the hybrid
-   * auto-execution gate to judge whether a command modifies state. Rejects (and
-   * the caller falls back to manual) when the provider is unauthenticated, the
-   * call times out, or the provider doesn't support classification.
-   */
-  async aiClassifyCommand(command: string, model: string): Promise<CommandVerdict> {
-    return invoke<CommandVerdict>('ai_classify_command', { command, model });
-  },
-
-  async aiListModels(): Promise<AIModelInfo[]> {
-    return invoke<AIModelInfo[]>('ai_list_models');
-  },
-
-  async aiListLocations(): Promise<string[]> {
-    return invoke<string[]>('ai_list_locations');
-  },
-
-  async aiSetProvider(providerId: string): Promise<void> {
-    await invoke('ai_set_provider', { providerId });
-  },
-
-  async aiSetLocation(location: string): Promise<void> {
-    await invoke('ai_set_location', { location });
-  },
-
-  async selectServiceAccountKeyFile(): Promise<string | null> {
-    return invoke<string | null>('select_service_account_key_file');
-  },
-
-  // -----------------------------------------------------------------------
-  // AI Event listeners
-  // -----------------------------------------------------------------------
-
-  onAiChatResponse(cb: (p: AIChatResponseData) => void): Promise<UnlistenFn> {
-    return listen<AIChatResponseData>('ai-chat-response', (e) => cb(e.payload));
-  },
-
-  onAiAuthResult(cb: (p: AIAuthResultPayload) => void): Promise<UnlistenFn> {
-    return listen<AIAuthResultPayload>('ai-auth-result', (e) => cb(e.payload));
-  },
-
-  /** Explicit logout broadcast (all windows). Distinct from a failed sign-in. */
-  onAiAuthLogout(cb: () => void): Promise<UnlistenFn> {
-    return listen<void>('ai-auth-logout', () => cb());
   },
 };

@@ -51,7 +51,7 @@ pub(crate) fn decrypt_string(ciphertext: &str) -> Result<String, String> {
 /// (no entropy, no marker) via a no-entropy retry.
 ///
 /// **Not reachable from IPC.** Restricted to trusted in-process callers that
-/// read HoTTY's own on-disk stores (`ai::config_store`, `sftp_server`) plus the
+/// read HoTTY's own on-disk stores (`config_store`, `sftp_server`) plus the
 /// host-tree credential migration, which re-encrypts what it reads. Keeping the
 /// no-entropy retry off the IPC surface is what preserves the guarantee stated
 /// on `HOTTY_ENTROPY`; see also the migration in `commands::host_tree`.

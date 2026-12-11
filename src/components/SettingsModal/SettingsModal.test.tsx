@@ -56,8 +56,8 @@ describe('SettingsModal', () => {
   it('switches to the Features tab', () => {
     render(<SettingsModal open onClose={() => {}} {...themeProps} />);
     fireEvent.click(screen.getByText('Features'));
-    expect(screen.getByText('AI Chat')).toBeTruthy();
     expect(screen.getByText('Log Viewer')).toBeTruthy();
+    expect(screen.queryByText('AI Chat')).toBeNull();
   });
 
   it('switches to the About tab and renders app name', () => {
@@ -82,8 +82,9 @@ describe('SettingsModal', () => {
   });
 
   it('opens on the requested tab via initialTab (deep link)', () => {
-    render(<SettingsModal open onClose={() => {}} {...themeProps} initialTab="ai" />);
-    expect(screen.getByText('AI Provider')).toBeTruthy();
+    // The dock's MCP icon opens Settings straight on the MCP tab.
+    render(<SettingsModal open onClose={() => {}} {...themeProps} initialTab="mcp" />);
+    expect(screen.getByText('AI apps (MCP)')).toBeTruthy();
   });
 
   it('renders every tab button', () => {
@@ -95,6 +96,8 @@ describe('SettingsModal', () => {
     expect(screen.getByText('Features')).toBeTruthy();
     expect(screen.getByText('Versions')).toBeTruthy();
     expect(screen.getByText('About')).toBeTruthy();
+    // The built-in AI settings tab was removed in v2.2.
+    expect(screen.queryByRole('tab', { name: 'AI' })).toBeNull();
   });
 
   describe('geometry', () => {

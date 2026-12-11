@@ -30,16 +30,6 @@
   flex-direction: column-reverse;
 }
 
-/* A dedicated AI Chat window: one pane, no icon rail, no tab bar, no edge bars.
-   The active-pane border and glow are suppressed because there is nothing to
-   distinguish it from — a permanent highlight would just be chrome, and the
-   whole point of the window is to be a quiet chat column. */
-.app-container-chat > .main-layout > .content-area > .pane {
-  flex: 1;
-  border-color: transparent;
-  box-shadow: none;
-}
-
 .main-layout {
   flex: 1;
   display: flex;
@@ -81,25 +71,6 @@
   box-shadow:
     0 0 var(--glow-blur, 10px) var(--glow-accent, transparent),
     inset 0 0 8px var(--glow-accent, transparent);
-}
-
-.pane.pane-flash::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--accent-color);
-  box-shadow:
-    0 0 var(--glow-blur, 10px) var(--glow-accent, transparent),
-    inset 0 0 8px var(--glow-accent, transparent);
-  pointer-events: none;
-  z-index: 100;
-  animation: paneFlash 0.3s ease-out forwards;
-}
-
-@keyframes paneFlash {
-  0% { opacity: 1; }
-  40% { opacity: 1; }
-  100% { opacity: 0; }
 }
 
 /* The pane header (PaneHeader) names the tool, so a feature pane's own toolbar

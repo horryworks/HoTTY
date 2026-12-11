@@ -7,9 +7,7 @@ function makeMenu(overrides: Partial<TabContextMenuState> = {}): TabContextMenuS
   return {
     tabId: 's1',
     kind: 'session',
-    isWebBrowser: false,
     isSshOrTelnet: true,
-    isWatching: false,
     fixedSize: false,
     ptyCols: 80,
     x: 120,
@@ -33,32 +31,19 @@ describe('TabContextMenu', () => {
     expect(el.style.top).toBe('75px');
   });
 
-  it('offers "AI Watch" on an unwatched terminal and runs it with the tab id, then closes', () => {
-    const onToggleWatch = vi.fn();
-    const { onClose } = renderMenu({ onToggleWatch });
-    fireEvent.click(screen.getByRole('menuitem', { name: 'AI Watch' }));
-    expect(onToggleWatch).toHaveBeenCalledWith('s1');
-    expect(onClose).toHaveBeenCalledTimes(1);
+  it('has no AI Watch or bookmark items (removed in v2.2)', () => {
+    renderMenu({ onSaveToHostTree: vi.fn(), onToggleFixedSize: vi.fn() });
+    expect(screen.queryByRole('menuitem', { name: /Watch/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Bookmark/ })).toBeNull();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
   });
 
-  it('offers "Stop AI Watch" on a watched terminal', () => {
-    renderMenu({ menu: makeMenu({ isWatching: true }), onToggleWatch: vi.fn() });
-    expect(screen.getByRole('menuitem', { name: 'Stop AI Watch' })).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: 'AI Watch' })).toBeNull();
-  });
-
-  it('runs "Watch in the AI Chat window" with the tab id', () => {
-    const onWatchInAiWindow = vi.fn();
-    renderMenu({ onWatchInAiWindow });
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Watch in the AI Chat window' }));
-    expect(onWatchInAiWindow).toHaveBeenCalledWith('s1');
-  });
-
-  it('offers Save to Host Tree only for SSH / Telnet terminals', () => {
+  it('offers Save to Host Tree only for SSH / Telnet terminals, runs it with the tab id, then closes', () => {
     const onSaveToHostTree = vi.fn();
-    const { unmount } = renderMenu({ onSaveToHostTree });
+    const { unmount, onClose } = renderMenu({ onSaveToHostTree });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Save to Host Tree…' }));
     expect(onSaveToHostTree).toHaveBeenCalledWith('s1');
+    expect(onClose).toHaveBeenCalledTimes(1);
     unmount();
 
     renderMenu({ menu: makeMenu({ isSshOrTelnet: false }), onSaveToHostTree });
@@ -95,23 +80,11 @@ describe('TabContextMenu', () => {
   it('shows no terminal items on a feature tab, even when their handlers are present', () => {
     renderMenu({
       menu: makeMenu({ kind: 'feature', tabId: 'f1' }),
-      onToggleWatch: vi.fn(),
-      onWatchInAiWindow: vi.fn(),
       onSaveToHostTree: vi.fn(),
       onToggleFixedSize: vi.fn(),
     });
     expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
     expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
-  });
-
-  it('offers Add Bookmark on a Web Browser tab and runs it with the tab id', () => {
-    const onBookmark = vi.fn();
-    renderMenu({
-      menu: makeMenu({ kind: 'feature', tabId: 'web-1', isWebBrowser: true, isSshOrTelnet: false }),
-      onBookmark,
-    });
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Add Bookmark…' }));
-    expect(onBookmark).toHaveBeenCalledWith('web-1');
   });
 
   it('leaves out items whose handler is not given', () => {
@@ -121,8 +94,8 @@ describe('TabContextMenu', () => {
   });
 
   it('closes on Escape and on a press outside, but not on a press inside', () => {
-    const { onClose } = renderMenu({ onToggleWatch: vi.fn() });
-    fireEvent.mouseDown(screen.getByRole('menuitem', { name: 'AI Watch' }));
+    const { onClose } = renderMenu({ onSaveToHostTree: vi.fn() });
+    fireEvent.mouseDown(screen.getByRole('menuitem', { name: 'Save to Host Tree…' }));
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.mouseDown(document.body);
     expect(onClose).toHaveBeenCalledTimes(1);

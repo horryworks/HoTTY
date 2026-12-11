@@ -4,8 +4,6 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
 import { TabBar } from './TabBar';
 import { useTabActivityStore } from '../../stores/tabActivityStore';
 import { buildTabItems, hiddenTabsThatFit, type TabItem } from './tabBarHelpers';
-import { useUiOverlayStore } from '../../stores/uiOverlayStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import type { SessionRecord } from '../../hooks/useSessionManager';
 import type { FeaturePaneInfo } from '../../utils/paneTypes';
 import { resetLocalShellsCache } from '../../hooks/useLocalShells';
@@ -170,19 +168,19 @@ describe('TabBar', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('the New Session menu lists the sessions, then GCP and Web; dialog rows ask for their dialog', async () => {
+  it('the New Session menu lists the sessions, then GCP (no Web); dialog rows ask for their dialog', async () => {
     const onNew = vi.fn();
     render(<Bar {...defaultProps} onNew={onNew} onNewLogViewer={() => {}} />);
     const menu = await openNewSessionMenu();
     const items = within(menu).getAllByRole('menuitem').map((b) => b.textContent);
     expect(items).toEqual([
-      'SSH', 'Telnet', 'Serial', 'WSL', 'Command Prompt', 'PowerShell', 'Git Bash', 'GCP', 'Web', 'Log Viewer',
+      'SSH', 'Telnet', 'Serial', 'WSL', 'Command Prompt', 'PowerShell', 'Git Bash', 'GCP', 'Log Viewer',
     ]);
     fireEvent.click(screen.getByText('Telnet'));
     expect(onNew).toHaveBeenCalledWith('telnet');
     expect(screen.queryByRole('menu')).toBeNull();
 
-    for (const [row, choice] of [['Serial', 'serial'], ['GCP', 'gcp'], ['Web', 'web']] as const) {
+    for (const [row, choice] of [['Serial', 'serial'], ['GCP', 'gcp']] as const) {
       fireEvent.click(screen.getByTitle('New Session'));
       fireEvent.click(within(screen.getByRole('menu')).getByText(row));
       expect(onNew).toHaveBeenLastCalledWith(choice);
@@ -238,20 +236,6 @@ describe('TabBar', () => {
     expect(onOpenLocal).not.toHaveBeenCalled();
   });
 
-  it('the New Session menu leaves out Web while the Web Browser feature is off', () => {
-    const before = useSettingsStore.getState().enabledFeatures;
-    useSettingsStore.setState({ enabledFeatures: { ...before, 'web-browser': false } });
-    try {
-      render(<Bar {...defaultProps} />);
-      fireEvent.click(screen.getByTitle('New Session'));
-      const menu = screen.getByRole('menu');
-      expect(within(menu).getByText('GCP')).toBeTruthy();
-      expect(within(menu).queryByText('Web')).toBeNull();
-    } finally {
-      useSettingsStore.setState({ enabledFeatures: before });
-    }
-  });
-
   it('feature tabs carry no state dot', () => {
     const items: TabItem[] = [
       makeTabItem('lv-1', { kind: 'feature', displayName: 'Log Viewer', featureType: 'log-viewer' }),
@@ -296,16 +280,17 @@ describe('TabBar', () => {
 
   it('picking a feature calls its callback and closes the menu', () => {
     const onNewLogViewer = vi.fn();
-    const onNewAiChat = vi.fn();
-    render(<Bar {...defaultProps} onNewLogViewer={onNewLogViewer} onNewAiChat={onNewAiChat} />);
+    const onNewFileServer = vi.fn();
+    render(<Bar {...defaultProps} onNewLogViewer={onNewLogViewer} onNewFileServer={onNewFileServer} />);
     fireEvent.click(screen.getByTitle('New Session'));
     fireEvent.click(screen.getByText('Log Viewer'));
     expect(onNewLogViewer).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
 
     fireEvent.click(screen.getByTitle('New Session'));
-    fireEvent.click(screen.getByText('AI Chat'));
-    expect(onNewAiChat).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('File Server'));
+    expect(onNewFileServer).toHaveBeenCalledTimes(1);
+    expect(onNewLogViewer).toHaveBeenCalledTimes(1);
   });
 
   it('Escape closes the New Session menu', () => {
@@ -316,44 +301,20 @@ describe('TabBar', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  // --- AI Watch button ---
+  // --- AI watch (removed in v2.2) ---
 
-  it('renders watch button on session tabs when onToggleWatch is provided', () => {
-    const items = [makeTabItem('s-1')];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1']} onToggleWatch={() => {}} />
-    );
-    expect(container.querySelector('.tab-watch-btn')).toBeTruthy();
-  });
-
-  it('does not render watch button on feature tabs', () => {
+  it('renders no AI watch button or watch styling on any tab', () => {
     const items: TabItem[] = [
+      makeTabItem('s-1'),
       makeTabItem('lv-1', { kind: 'feature', displayName: 'Log Viewer', featureType: 'log-viewer' }),
     ];
     const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['lv-1']} onToggleWatch={() => {}} />
+      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1', 'lv-1']} />
     );
     expect(container.querySelector('.tab-watch-btn')).toBeNull();
-  });
-
-  it('does not render watch button when onToggleWatch is not provided', () => {
-    const items = [makeTabItem('s-1')];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1']} />
-    );
-    expect(container.querySelector('.tab-watch-btn')).toBeNull();
-  });
-
-  it('clicking watch button calls onToggleWatch and does not select tab', () => {
-    const onToggleWatch = vi.fn();
-    const onSelect = vi.fn();
-    const items = [makeTabItem('s-1')];
-    render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1']} onSelect={onSelect} onToggleWatch={onToggleWatch} />
-    );
-    fireEvent.click(screen.getByLabelText('Start AI Watch'));
-    expect(onToggleWatch).toHaveBeenCalledWith('s-1');
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /AI Watch/ })).toBeNull();
+    expect(container.querySelector('.tab.gemini-linked-tab')).toBeNull();
+    expect(container.querySelector('.tab.is-ai-tab')).toBeNull();
   });
 
   it('adds active-pane-tab class on the active tab', () => {
@@ -364,36 +325,6 @@ describe('TabBar', () => {
     const tabs = rows(container);
     expect(tabs[0].classList.contains('active-pane-tab')).toBe(false);
     expect(tabs[1].classList.contains('active-pane-tab')).toBe(true);
-  });
-
-  it('adds is-ai-tab class on AI chat feature tabs', () => {
-    const items: TabItem[] = [
-      makeTabItem('ai-1', { kind: 'feature', displayName: 'AI Chat', featureType: 'ai-chat', isAiTab: true }),
-      makeTabItem('lv-1', { kind: 'feature', displayName: 'Log Viewer', featureType: 'log-viewer' }),
-    ];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['ai-1', 'lv-1']} />
-    );
-    const tabs = rows(container);
-    expect(tabs[0].classList.contains('is-ai-tab')).toBe(true);
-    expect(tabs[1].classList.contains('is-ai-tab')).toBe(false);
-  });
-
-  it('adds gemini-linked-tab class when isWatching is true', () => {
-    const items = [makeTabItem('s-1', { isWatching: true })];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1']} onToggleWatch={() => {}} />
-    );
-    expect(container.querySelector('.tab.gemini-linked-tab')).toBeTruthy();
-    expect(container.querySelector('.tab-watch-btn.watching')).toBeTruthy();
-  });
-
-  it('does not add gemini-linked-tab class when isWatching is false', () => {
-    const items = [makeTabItem('s-1', { isWatching: false })];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1']} onToggleWatch={() => {}} />
-    );
-    expect(container.querySelector('.tab.gemini-linked-tab')).toBeNull();
   });
 
   it('adds connecting class when status is connecting', () => {
@@ -425,39 +356,22 @@ describe('TabBar', () => {
     expect(tab?.classList.contains('connecting')).toBe(false);
   });
 
-  // --- Drag hides the Web Browser pane's native webview ---
-
-  it('dragging a tab sets sessionDragging, and drag end clears it', () => {
-    useUiOverlayStore.setState({ sessionDragging: false });
-    const items = [makeTabItem('a'), makeTabItem('b')];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['a', 'b']} />
-    );
-    const tab = firstRow(container) as HTMLElement;
-
-    fireEvent.dragStart(tab, { dataTransfer: makeDataTransfer() });
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(true);
-
-    fireEvent.dragEnd(tab, { dataTransfer: makeDataTransfer() });
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(false);
-  });
-
   // --- Tab context menu ---
 
-  it('right-click on SSH session tab shows Watch + Save to Host Tree (no Bookmark)', () => {
+  it('right-click on SSH session tab shows Save to Host Tree, with no Watch or Bookmark items', () => {
     const items = [makeTabItem('s-1', { protocol: 'ssh' })];
     render(
       <Bar
         {...defaultProps}
         tabItems={items}
         visibleTabIds={['s-1']}
-        onToggleWatch={() => {}}
         onSaveToHostTree={() => {}}
       />,
     );
     fireEvent.contextMenu(screen.getByText('Session s-1'));
-    expect(screen.getByText('AI Watch')).toBeTruthy();
     expect(screen.getByText('Save to Host Tree…')).toBeTruthy();
+    expect(screen.queryByText('AI Watch')).toBeNull();
+    expect(screen.queryByText('Stop AI Watch')).toBeNull();
     expect(screen.queryByText('Add Bookmark…')).toBeNull();
   });
 
@@ -473,53 +387,6 @@ describe('TabBar', () => {
     );
     fireEvent.contextMenu(screen.getByText('Session s-1'));
     expect(screen.getByText('Save to Host Tree…')).toBeTruthy();
-  });
-
-  it('Watch item label reflects the isWatching state', () => {
-    const off = [makeTabItem('s-1', { protocol: 'ssh', isWatching: false })];
-    const { rerender } = render(
-      <Bar {...defaultProps} tabItems={off} visibleTabIds={['s-1']} onToggleWatch={() => {}} />,
-    );
-    fireEvent.contextMenu(screen.getByText('Session s-1'));
-    expect(screen.getByText('AI Watch')).toBeTruthy();
-    expect(screen.queryByText('Stop AI Watch')).toBeNull();
-    fireEvent.keyDown(document, { key: 'Escape' });
-
-    const on = [makeTabItem('s-1', { protocol: 'ssh', isWatching: true })];
-    rerender(
-      <Bar {...defaultProps} tabItems={on} visibleTabIds={['s-1']} onToggleWatch={() => {}} />,
-    );
-    fireEvent.contextMenu(screen.getByText('Session s-1'));
-    expect(screen.getByText('Stop AI Watch')).toBeTruthy();
-    expect(screen.queryByText('AI Watch')).toBeNull();
-  });
-
-  it('clicking the Watch item calls onToggleWatch and closes the menu', () => {
-    const onToggleWatch = vi.fn();
-    const items = [makeTabItem('s-1', { protocol: 'ssh' })];
-    render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['s-1']} onToggleWatch={onToggleWatch} />,
-    );
-    fireEvent.contextMenu(screen.getByText('Session s-1'));
-    fireEvent.click(screen.getByText('AI Watch'));
-    expect(onToggleWatch).toHaveBeenCalledWith('s-1');
-    expect(screen.queryByText('AI Watch')).toBeNull();
-  });
-
-  it('non-SSH/Telnet session tab shows Watch but NOT Save to Host Tree', () => {
-    const items = [makeTabItem('s-1', { protocol: 'serial' })];
-    render(
-      <Bar
-        {...defaultProps}
-        tabItems={items}
-        visibleTabIds={['s-1']}
-        onToggleWatch={() => {}}
-        onSaveToHostTree={() => {}}
-      />,
-    );
-    fireEvent.contextMenu(screen.getByText('Session s-1'));
-    expect(screen.getByText('AI Watch')).toBeTruthy();
-    expect(screen.queryByText('Save to Host Tree…')).toBeNull();
   });
 
   it('session tab with no applicable callbacks does NOT open the menu', () => {
@@ -546,32 +413,6 @@ describe('TabBar', () => {
     fireEvent.click(screen.getByText('Save to Host Tree…'));
     expect(onSaveToHostTree).toHaveBeenCalledWith('s-1');
     expect(screen.queryByText('Save to Host Tree…')).toBeNull();
-  });
-
-  it('right-click on web browser tab shows Add Bookmark only and invokes onBookmark', () => {
-    const onBookmark = vi.fn();
-    const items: TabItem[] = [
-      makeTabItem('wb-1', { kind: 'feature', displayName: 'Web', featureType: 'web-browser' }),
-    ];
-    render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['wb-1']} onBookmark={onBookmark} />,
-    );
-    fireEvent.contextMenu(screen.getByText('Web'));
-    expect(screen.getByText('Add Bookmark…')).toBeTruthy();
-    expect(screen.queryByText('AI Watch')).toBeNull();
-    expect(screen.queryByText('Save to Host Tree…')).toBeNull();
-    fireEvent.click(screen.getByText('Add Bookmark…'));
-    expect(onBookmark).toHaveBeenCalledWith('wb-1');
-    expect(screen.queryByText('Add Bookmark…')).toBeNull();
-  });
-
-  it('web browser tab without onBookmark does NOT open the menu', () => {
-    const items: TabItem[] = [
-      makeTabItem('wb-1', { kind: 'feature', displayName: 'Web', featureType: 'web-browser' }),
-    ];
-    render(<Bar {...defaultProps} tabItems={items} visibleTabIds={['wb-1']} />);
-    fireEvent.contextMenu(screen.getByText('Web'));
-    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('right-click on a tab with no menu still suppresses the default menu', () => {
@@ -622,98 +463,6 @@ describe('buildTabItems', () => {
   it('skips IDs not found in sessions or features', () => {
     const items = buildTabItems([], [], ['missing-id']);
     expect(items).toHaveLength(0);
-  });
-
-  it('sets isWatching from the watched-sessions map', () => {
-    const sessions = [makeSession('s-1'), makeSession('s-2')];
-    const items = buildTabItems(sessions, [], ['s-1', 's-2'], new Map([['s-2', { tabId: 't1', colorIndex: 0 }]]));
-    expect(items[0].isWatching).toBe(false);
-    expect(items[1].isWatching).toBe(true);
-  });
-
-  it('sets isAiTab true for ai-chat feature panes', () => {
-    const features: FeaturePaneInfo[] = [
-      { id: 'ai-1', type: 'ai-chat', displayName: 'AI Chat' },
-      { id: 'lv-1', type: 'log-viewer', displayName: 'Log Viewer' },
-    ];
-    const items = buildTabItems([], features, ['ai-1', 'lv-1']);
-    expect(items[0].isAiTab).toBe(true);
-    expect(items[1].isAiTab).toBe(false);
-  });
-
-  it('sets isWatching to false for all when the watched map is empty', () => {
-    const sessions = [makeSession('s-1')];
-    const items = buildTabItems(sessions, [], ['s-1'], new Map());
-    expect(items[0].isWatching).toBe(false);
-  });
-});
-
-describe('TabBar — "Watch in ▸" picker', () => {
-  const conversations = [
-    { id: 'c1', title: 'Chat 1', colorIndex: 0 },
-    { id: 'c2', title: 'Chat 2', colorIndex: 1 },
-  ];
-
-  it('one-click toggles watch when there are 0–1 conversations (no picker)', () => {
-    const onToggleWatch = vi.fn();
-    const onWatchInConversation = vi.fn();
-    render(
-      <Bar
-        {...defaultProps}
-        tabItems={[makeTabItem('s-1')]}
-        visibleTabIds={['s-1']}
-        onToggleWatch={onToggleWatch}
-        onWatchInConversation={onWatchInConversation}
-        conversations={[conversations[0]]}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /start ai watch/i }));
-    expect(onToggleWatch).toHaveBeenCalledWith('s-1');
-    expect(onWatchInConversation).not.toHaveBeenCalled();
-    expect(screen.queryByText('Watch in')).toBeNull();
-  });
-
-  it('opens the picker (not one-click) when 2+ conversations exist', () => {
-    const onToggleWatch = vi.fn();
-    const onWatchInConversation = vi.fn();
-    render(
-      <Bar
-        {...defaultProps}
-        tabItems={[makeTabItem('s-1')]}
-        visibleTabIds={['s-1']}
-        onToggleWatch={onToggleWatch}
-        onWatchInConversation={onWatchInConversation}
-        conversations={conversations}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /start ai watch/i }));
-    expect(onToggleWatch).not.toHaveBeenCalled();
-    expect(screen.getByText('Watch in')).toBeTruthy();
-    expect(screen.getByText('Chat 1')).toBeTruthy();
-    expect(screen.getByText('Chat 2')).toBeTruthy();
-    expect(screen.getByText('New conversation')).toBeTruthy();
-  });
-
-  it('routes a conversation pick and "New conversation" to onWatchInConversation', () => {
-    const onWatchInConversation = vi.fn();
-    render(
-      <Bar
-        {...defaultProps}
-        tabItems={[makeTabItem('s-1', { isWatching: true, watchColorIndex: 0, watchOwnerTabId: 'c1' })]}
-        visibleTabIds={['s-1']}
-        onToggleWatch={() => {}}
-        onWatchInConversation={onWatchInConversation}
-        conversations={conversations}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /ai watch/i }));
-    fireEvent.click(screen.getByText('Chat 2'));
-    expect(onWatchInConversation).toHaveBeenCalledWith('s-1', 'c2');
-
-    // Re-open and pick New conversation.
-    fireEvent.click(screen.getByRole('button', { name: /ai watch/i }));
-    fireEvent.click(screen.getByText('New conversation'));
-    expect(onWatchInConversation).toHaveBeenCalledWith('s-1', 'new');
   });
 });
 

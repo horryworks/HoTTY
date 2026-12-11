@@ -48,19 +48,6 @@ export function FeatureIcon({ type }: { type: FeaturePaneType }) {
           <line x1="6" y1="18" x2="6.01" y2="18" />
         </svg>
       );
-    case 'ai-chat':
-      return (
-        <svg {...SVG}>
-          <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" />
-        </svg>
-      );
-    case 'web-browser':
-      return (
-        <svg {...SVG}>
-          <circle cx="12" cy="12" r="10" />
-          <path d="M2 12h20M12 2c3 3 3 17 0 20M12 2c-3 3-3 17 0 20" />
-        </svg>
-      );
   }
 }
 

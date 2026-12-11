@@ -1,15 +1,6 @@
 // 強制回應對話方塊 — 確認、貼上、SSH 主機金鑰、系統提示詞、
 // 詢問 AI、IAP VM 啟動，以及儲存至主機樹狀清單。每個對話方塊對應一個鍵區塊。
 export const dialogs = {
-  closeAiWindow: {
-    title: '關閉 AI Chat',
-    message_one: '關閉此視窗會結束 {{count}} 個對話。',
-    message_other: '關閉此視窗會結束 {{count}} 個對話。',
-    workers_one: 'AI 開啟的 {{count}} 個終端機也會中斷。',
-    workers_other: 'AI 開啟的 {{count}} 個終端機也會中斷。',
-    hint: '想保留的話，請改用「移回」。',
-    confirmLabel: '關閉',
-  },
   confirm: {
     title: '確認',
     // 呼叫端未傳入時的預設確認按鈕標籤。
@@ -20,17 +11,19 @@ export const dialogs = {
       command: "{{client}} · 執行此命令？",
       key: "{{client}} · 按下此鍵？",
       connect: "{{client}} · 連線到此主機？",
+      shell: "{{client}} · 在此電腦上開啟 Shell？",
       disconnect: "{{client}} · 關閉此分頁？",
     },
     allow: {
       command: "執行",
       key: "按下",
       connect: "連線",
+      shell: "開啟",
       disconnect: "關閉",
     },
     refuse: "拒絕",
-    verdictSafe: "自動執行規則：唯讀",
-    verdictUnsure: "自動執行規則：無法確認唯讀",
+    verdictSafe: "標示為安全（唯讀）",
+    verdictUnsure: "未標示為安全",
     screen: "畫面：",
     purpose: "{{client}} 的說明：",
   },
@@ -50,11 +43,6 @@ export const dialogs = {
     reject: '拒絕',
     acceptOnce: '接受一次',
     acceptRemember: '接受並記住',
-  },
-  systemPrompt: {
-    ariaLabel: '系統提示詞檢視器',
-    // {{persona}} 會被插值。
-    title: '系統提示詞 — {{persona}}',
   },
   iapVmStart: {
     title: '要啟動 GCE VM 嗎？',

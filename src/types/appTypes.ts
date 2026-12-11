@@ -1,10 +1,8 @@
 export type ProtocolId = 'ssh' | 'telnet' | 'serial' | 'wsl' | 'cmd' | 'powershell' | 'git-bash' | 'gcloud-iap';
 export type FeatureId =
-  | 'ai-chat'
   | 'log-viewer'
   | 'ping-monitor'
   | 'file-server'
-  | 'web-browser'
   | 'interface-traffic';
 
 export type Encoding = 'utf8' | 'shift_jis' | 'euc-jp';
@@ -102,120 +100,9 @@ export interface SessionPtySizePayload {
   deviceLatchesWidth: boolean;
 }
 
-/**
- * A window rectangle in PHYSICAL pixels: `x`/`y` are the OUTER position and
- * `width`/`height` the INNER size — the pair Tauri reports via
- * `outerPosition()` / `innerSize()` and restores via `set_position` /
- * `set_size`, so a save/restore round trip does not drift by the window frame.
- *
- * Physical throughout: monitors report physical pixels, so staying in one unit
- * avoids scale-factor bugs on mixed-DPI multi-monitor setups. Mirrors
- * `WindowRect` in `src-tauri/src/commands/window.rs`.
- */
-export interface WindowRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** A live session as seen across all windows (from `list_all_sessions`). */
-export interface SessionInfo {
-  sessionId: string;
-  host: string;
-  protocol: string;
-  ownerLabel: string | null;
-}
-
-/**
- * A session offered in the AI Chat link picker — either local to this window or
- * owned by another window (cross-window AI linking). `isLocal` drives grouping;
- * `status` is 'connected' for remote sessions (they come from `list_all_sessions`,
- * which only returns live sessions).
- */
-export interface LinkableSession {
-  sessionId: string;
-  displayName: string;
-  ownerLabel: string;
-  isLocal: boolean;
-  status: string;
-  /** True for an AI worker session (no tab / xterm in this window; see
-   *  `WORKER_SESSION_PREFIX`). Drives the tray chip variant and the AI prompt. */
-  headless?: boolean;
-  /** Connection target host, when known locally (SSH/Telnet/worker). Lets the
-   *  AI prompt list terminals by address so a duplicate connection is avoided. */
-  host?: string;
-}
-
 export interface SessionErrorPayload {
   sessionId: string;
   error: string;
-}
-
-/** Pane body rectangle reported to the backend (physical pixels, window-relative). */
-export interface WebBrowserRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** Which categories of browsing data to clear (see the Clear Browsing Data
- *  modal). Mirrors `ClearDataOptions` on the backend. localStorage is never an
- *  option: the embedded browser shares its WebView2 profile with HoTTY's own UI,
- *  whose settings/bookmarks live in localStorage, so it is always preserved. */
-export interface WebBrowserClearDataOptions {
-  /** Cookies + other site storage (IndexedDB, service workers, etc.), excluding
-   *  localStorage. Clearing this logs the user out of sites. */
-  cookiesAndSiteData: boolean;
-  /** Cached images and files (HTTP disk cache). */
-  cache: boolean;
-  /** Browsing + download history. */
-  history: boolean;
-  /** Passwords saved by WebView2's autosave. */
-  passwords: boolean;
-  /** General autofill form data. */
-  autofill: boolean;
-}
-
-/** Navigation state pushed from the embedded webview (address-bar sync). */
-export interface WebBrowserNavState {
-  paneId: string;
-  url: string;
-  loading: boolean;
-}
-
-/** Back/forward availability pushed from the embedded webview (WebView2
- *  HistoryChanged). Separate from nav-state so it never disturbs the loading
- *  spinner. Windows-only; on other platforms the buttons stay disabled. */
-export interface WebBrowserHistoryState {
-  paneId: string;
-  canGoBack: boolean;
-  canGoForward: boolean;
-}
-
-/** A browser action triggered by an accelerator key pressed while the native
- *  webview (not the HTML chrome) had focus — bridged from WebView2's
- *  AcceleratorKeyPressed so shortcuts work over the page too. */
-export interface WebBrowserAccel {
-  paneId: string;
-  action: 'back' | 'forward' | 'reload' | 'focus-address';
-}
-
-/** Current zoom level (percent) pushed from the embedded webview whenever it
- *  changes — via the toolbar stepper or WebView2's built-in Ctrl+± / Ctrl+wheel
- *  (WebView2 ZoomFactorChanged). Keeps the `%` display and per-pane store in sync.
- *  Windows-only; on other platforms zoom is a no-op and no events arrive. */
-export interface WebBrowserZoomState {
-  paneId: string;
-  zoom: number;
-}
-
-/** Pushed when the native webview gains focus (WebView2 GotFocus) — i.e. the
- *  user clicked or tabbed into the page. Page clicks never reach the DOM, so
- *  this is the renderer's only signal to move pane focus to the browser pane. */
-export interface WebBrowserFocus {
-  paneId: string;
 }
 
 export interface SshHostKeyPromptPayload {
@@ -225,12 +112,6 @@ export interface SshHostKeyPromptPayload {
   keyType: string;
   fingerprint: string;
   kind: 'new' | 'changed';
-}
-
-export interface PromptPattern {
-  id: string;
-  name: string;
-  pattern: string;
 }
 
 export type ThemeId = string;
@@ -759,17 +640,6 @@ export interface HostTreeNode {
   netbox?: NetboxNodeLink;
 }
 
-/** A node in the Web bookmarks tree (SessionDialog "Web" tab). Mirrors
- *  HostTreeNode but holds only a name + URL — no secrets, so it persists in a
- *  plain Zustand store (no DPAPI). */
-export interface BookmarkNode {
-  id: string;
-  type: 'folder' | 'bookmark';
-  name: string;
-  url?: string; // only when type === 'bookmark'
-  children?: BookmarkNode[];
-}
-
 // ---------------------------------------------------------------------------
 // NetBox
 // ---------------------------------------------------------------------------
@@ -896,10 +766,6 @@ export interface NetboxSnapshot {
 }
 
 // ---------------------------------------------------------------------------
-// AI
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Updater
 // ---------------------------------------------------------------------------
 
@@ -953,169 +819,19 @@ export interface UpdaterProgress {
 /** Language for the backend's native confirmation dialog. */
 export type UpdaterDialogLang = 'en' | 'ja';
 
-export interface AIAuthStatus {
-  authenticated: boolean;
-  accountInfo?: string;
-}
-
-export interface AIModelInfo {
-  name: string;
-  displayName: string;
-}
-
-/**
- * An image attachment on an outgoing AI-chat user message. `dataBase64` is raw
- * standard-alphabet base64 (NO `data:` URL prefix); the `mimeType` (e.g.
- * `image/png`) is prepended when a `data:` URL is needed for display. Mirrors the
- * Rust `ChatImage` deserialize target in `services/ai/history.rs`.
- */
-export interface ChatImage {
-  mimeType: string;
-  dataBase64: string;
-}
-
-/**
- * Image metadata written to an AI-chat transcript. Deliberately carries NO
- * base64 payload: one turn may hold 5 images x 5 MiB (~33 MB of base64), which
- * would blow past the Log Viewer's 50 MB read cap and make the transcript
- * unopenable. The log records that an image was attached, not the image itself.
- */
-export interface ChatLogImageMeta {
-  mimeType: string;
-  bytes: number;
-}
-
-/** One conversation turn as written to the transcript. */
-export interface ChatLogTurnPayload {
-  role: 'user' | 'model';
-  content: string;
-  images?: ChatLogImageMeta[];
-}
-
-/**
- * Conversation-level context for a transcript. Captured once, when the file is
- * created on the first turn — like a terminal log's host, it is a snapshot and
- * is not rewritten when the tab is later renamed or re-linked.
- */
-export interface ChatLogMeta {
-  title: string;
-  model: string;
-  provider: string;
-  terminals: string[];
-}
-
-interface AITokenUsage {
-  promptTokenCount?: number;
-  candidatesTokenCount?: number;
-  totalTokenCount?: number;
-}
-
-/**
- * `ai-chat-response` event payload — a discriminated union keyed on
- * `responseType` (mirrors the Rust `ChatResponseKind` enum). `usageMetadata`
- * (final token counts) only appears on the terminal `'done'` event; `content`
- * is a delta on `'chunk'` and a user-facing message on `'error'`.
- */
-export type AIChatResponseData = (
-  | { sessionId: string; responseType: 'chunk'; content: string }
-  | { sessionId: string; responseType: 'done'; content: string; usageMetadata?: AITokenUsage }
-  | { sessionId: string; responseType: 'error'; content: string }
-  /**
-   * The stream was cancelled; `content` is the partial text streamed so far
-   * (may be empty). Sent for every cancel — the user's Stop (which the pane has
-   * already closed out itself, so it ignores this) AND the ones it never asked
-   * for: a provider/region/auth change cancels every in-flight stream backend-
-   * wide, and without this event the pane sat on "Thinking…" until its watchdog.
-   */
-  | { sessionId: string; responseType: 'cancelled'; content: string }
-  /** A reasoning model is still thinking; `content` is always empty. Throttled
-   *  to about once a second — it only keeps the idle watchdog from firing. */
-  | { sessionId: string; responseType: 'thinking'; content: string }
-) & {
-  /** The send this event belongs to (see utils/aiRequestTracker). */
-  requestId?: string;
-};
-
-export interface AIAuthResultPayload {
-  /** Provider id that produced this result — lets the UI ignore a late result
-   *  for a provider the user has since switched away from. */
-  provider: string;
-  success: boolean;
-  /** Why a sign-in failed, when the provider can tell (local AI server). */
-  reason?: AIAuthFailureReason;
-}
-
-/** Mirrors the Rust `AuthFailureReason` enum. */
-export type AIAuthFailureReason = 'unreachable' | 'needsKey' | 'notCompatible' | 'badUrl';
-
-export type CommandExecutionMode = 'ask-before-execute' | 'auto-execute-safe';
-
-/**
- * How auto-execution safety is decided for AI-suggested commands. The
- * user-managed Blacklist is always checked first (a match → ask before execute).
- * - `static`  — Whitelist auto-runs; everything else asks. No AI.
- * - `ai`      — the AI judges anything not blacklisted (no whitelist fast-path).
- * - `hybrid`  — Whitelist auto-runs, AI judges the rest, else ask (recommended).
- */
-export type ClassifierStrategy = 'static' | 'ai' | 'hybrid';
-
-/**
- * Structured verdict from a one-shot AI command-safety classification.
- * Mirrors the Rust `CommandVerdict` struct in `services/ai/classifier.rs`.
- */
-export interface CommandVerdict {
-  modifiesState: boolean;
-  confidence: number;
-  reason: string;
-}
-
-export interface PersonaDefinition {
-  id: string;
-  label: string;
-  systemPrompt: string;
-}
-
-/**
- * How AI-requested terminal connections (the `connect` fence) are gated.
- * - `off`   — the capability is not offered to the AI; a connect fence renders inert.
- * - `ask`   — every request needs the user's approval in the chat.
- * - `local-auto` — a PC shell opens without asking; device logins still ask (default).
- * - `local-and-host-tree-auto` — additionally, SSH/Telnet whose host matches a
- *   Host Tree entry opens with that entry's credentials without asking.
- * Auto-open only applies in `auto-execute-safe` mode; reused credentials always ask.
- */
-export type AiConnectPolicy = 'off' | 'ask' | 'local-auto' | 'local-and-host-tree-auto';
-
-/** Which local shell the AI gets when it asks for a PC terminal. */
-export type AiLocalShellType = 'powershell' | 'cmd' | 'git-bash';
-
-/**
- * Pre-filled connection-dialog fields for an AI connect request that needs a
- * human to supply a secret (an SSH host with no saved password or key). `nonce`
- * changes per request so an identical prefill is re-applied.
- */
-export interface SessionDialogPrefill {
-  protocol: 'ssh' | 'telnet';
-  host: string;
-  port: number;
-  username?: string;
-  displayName?: string;
-  nonce: number;
-}
-
 /**
  * Which connection dialog is open. Each one offers only what its kind needs:
  * `hosts` is the host tree with an SSH / Telnet form, `serial` a small serial
- * form, `gcp` the GCP instance list, `web` the Web bookmarks.
+ * form, `gcp` the GCP instance list.
  */
-export type SessionDialogKind = 'hosts' | 'serial' | 'gcp' | 'web';
+export type SessionDialogKind = 'hosts' | 'serial' | 'gcp';
 
 /**
  * A New Session menu row that opens a dialog. The local shells (WSL, Command
  * Prompt, PowerShell, Git Bash) open straight away instead; see
  * `LocalShellChoice`.
  */
-export type NewSessionChoice = 'ssh' | 'telnet' | 'serial' | 'gcp' | 'web';
+export type NewSessionChoice = 'ssh' | 'telnet' | 'serial' | 'gcp';
 
 /**
  * Open the SSH / Telnet dialog on a blank form of this protocol. `nonce`

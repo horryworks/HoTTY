@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { NewSessionMenu } from './NewSessionMenu';
 import { resetLocalShellsCache } from '../../hooks/useLocalShells';
-import { useSettingsStore } from '../../stores/settingsStore';
 
 // What the menu finds installed. Each test can change the answers.
 const shells = vi.hoisted(() => ({
@@ -35,7 +34,6 @@ describe('NewSessionMenu', () => {
     resetLocalShellsCache();
     shells.listWslDistributions.mockReset().mockResolvedValue(['Ubuntu']);
     shells.detectGitBash.mockReset().mockResolvedValue(GIT_BASH);
-    useSettingsStore.setState((s) => ({ enabledFeatures: { ...s.enabledFeatures, 'web-browser': true } }));
   });
 
   it('stays closed until the New Session row is pressed', () => {
@@ -99,11 +97,11 @@ describe('NewSessionMenu', () => {
     expect((screen.getByRole('menuitem', { name: /Git Bash/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('leaves out Web while the Web Browser feature is off', async () => {
-    useSettingsStore.setState((s) => ({ enabledFeatures: { ...s.enabledFeatures, 'web-browser': false } }));
-    setup();
+  it('offers no Web or AI Chat row (both removed in v2.2)', async () => {
+    setup({ onNewLogViewer: vi.fn() });
     await openMenu();
     expect(screen.queryByRole('menuitem', { name: 'Web' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /AI Chat/ })).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'GCP' })).toBeTruthy();
   });
 

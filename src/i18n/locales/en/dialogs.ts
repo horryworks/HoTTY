@@ -1,15 +1,6 @@
-// Modal dialogs — confirmation, paste, SSH host key, system prompt,
-// Ask AI, IAP VM start, and Save-to-Host-Tree. Grouped one key block per dialog.
+// Modal dialogs — confirmation, paste, SSH host key, IAP VM start, MCP
+// approval and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
-  closeAiWindow: {
-    title: 'Close AI Chat',
-    message_one: 'Closing this window ends {{count}} conversation.',
-    message_other: 'Closing this window ends {{count}} conversations.',
-    workers_one: 'The terminal the AI opened will also be disconnected.',
-    workers_other: 'The {{count}} terminals the AI opened will also be disconnected.',
-    hint: 'To keep them, use "Move back" instead.',
-    confirmLabel: 'Close',
-  },
   confirm: {
     title: 'Confirm',
     // Default confirm-button label when a caller does not pass one.
@@ -20,17 +11,19 @@ export const dialogs = {
       command: "{{client}} · Run this command?",
       key: "{{client}} · Press this key?",
       connect: "{{client}} · Connect to this host?",
+      shell: "{{client}} · Open a shell on this PC?",
       disconnect: "{{client}} · Close this tab?",
     },
     allow: {
       command: "Run",
       key: "Press",
       connect: "Connect",
+      shell: "Open",
       disconnect: "Close",
     },
     refuse: "Refuse",
-    verdictSafe: "Auto-execute rules: read-only",
-    verdictUnsure: "Auto-execute rules: not known to be read-only",
+    verdictSafe: "Marked safe (read-only)",
+    verdictUnsure: "Not marked safe",
     screen: "Screen:",
     purpose: "Why, according to {{client}}:",
   },
@@ -50,11 +43,6 @@ export const dialogs = {
     reject: 'Reject',
     acceptOnce: 'Accept once',
     acceptRemember: 'Accept & remember',
-  },
-  systemPrompt: {
-    ariaLabel: 'System prompt viewer',
-    // {{persona}} is interpolated.
-    title: 'System Prompt — {{persona}}',
   },
   iapVmStart: {
     title: 'Start GCE VM?',

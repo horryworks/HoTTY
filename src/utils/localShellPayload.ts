@@ -1,26 +1,37 @@
 import type { Encoding, LocalShellChoice } from '../types/appTypes';
 import type { ConnectSubmitPayload } from '../components/SessionDialog/SessionDialog';
 
-/**
- * The connect payload for a local shell picked in the New Session menu. These
- * open without a dialog, so the shell gets the global encoding and the same
- * name the dialog used to give it.
- */
-export function localShellPayload(choice: LocalShellChoice, encoding: Encoding): ConnectSubmitPayload {
+/** The tab name a local shell opens with (the same one the dialog used to give it). */
+export function localShellName(choice: LocalShellChoice): string {
     switch (choice.protocol) {
         case 'wsl':
-            return {
-                displayName: `WSL ${choice.distribution}`,
-                protocol: 'wsl',
-                config: { distribution: choice.distribution, encoding },
-            };
+            return `WSL ${choice.distribution}`;
         case 'cmd':
-            return { displayName: 'Command Prompt', protocol: 'cmd', config: { shellType: 'cmd', encoding } };
+            return 'Command Prompt';
         case 'powershell':
-            return { displayName: 'PowerShell', protocol: 'powershell', config: { shellType: 'powershell', encoding } };
+            return 'PowerShell';
+        case 'git-bash':
+            return 'Git Bash';
+    }
+}
+
+/**
+ * The connect payload for a local shell picked in the New Session menu (or
+ * opened through MCP). These open without a dialog, so the shell gets the
+ * global encoding.
+ */
+export function localShellPayload(choice: LocalShellChoice, encoding: Encoding): ConnectSubmitPayload {
+    const displayName = localShellName(choice);
+    switch (choice.protocol) {
+        case 'wsl':
+            return { displayName, protocol: 'wsl', config: { distribution: choice.distribution, encoding } };
+        case 'cmd':
+            return { displayName, protocol: 'cmd', config: { shellType: 'cmd', encoding } };
+        case 'powershell':
+            return { displayName, protocol: 'powershell', config: { shellType: 'powershell', encoding } };
         case 'git-bash':
             return {
-                displayName: 'Git Bash',
+                displayName,
                 protocol: 'git-bash',
                 config: { shellType: 'git-bash', shellPath: choice.shellPath, encoding },
             };

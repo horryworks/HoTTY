@@ -24,21 +24,9 @@ export const notifications = {
   // notification store, so every literal handed to it is user-facing UI and
   // must be a key here rather than an inline string.
   errors: {
-    aiChatSendFailed: '无法发送 AI 请求',
-    aiChatLogDisabled: '已关闭 AI 聊天日志记录',
-    aiCredentialEncrypt: '无法加密 AI 凭据',
-    aiSignInStart: '无法开始 AI 登录',
-    aiLogout: 'AI 退出登录失败',
-    aiAutoAuth: 'AI 自动登录失败',
-    aiAuthListener: '无法接收登录结果',
-    aiLogoutListener: '无法接收退出登录事件',
-    aiResponseListener: '无法接收 AI 响应',
     iapVmPromptListen: '无法接收虚拟机启动提示',
     iapVmPromptRespond: '无法响应虚拟机启动提示',
     sshHostKeyListen: '无法接收 SSH 主机密钥提示',
-    browserPaneCreate: '无法打开网页浏览器面板',
-    browserNavigate: '网页浏览器窗格无法打开该页面',
-    browserClearData: '无法清除浏览数据',
     trafficSettingsRestore: '无法恢复流量面板设置',
     trafficListener: '无法接收流量事件',
     pingMonitorListener: '无法接收 Ping 监视器事件',
@@ -51,11 +39,6 @@ export const notifications = {
     sessionLoggingUpdate: '无法更新会话日志记录',
     sessionListener: '无法接收会话事件',
     clipboardCopy: '无法复制所选内容',
-    aiWindowHandoverTimedOut: '无法将 AI 聊天移动到其他窗口，它将保留在此处。',
-    aiWindowMoveBlocked: 'AI 聊天正忙（正在回答、执行命令或等待确认），请空闲后再移动。',
-    aiWindowOpenFailed: '无法打开 AI 聊天窗口',
-    aiWindowPopInFailed: '无法将 AI 聊天移回窗口',
-    aiWindowOpenAsTabFailed: '无法将该终端作为标签页打开',
   },
   errorBoundary: {
     title: '出现了问题',

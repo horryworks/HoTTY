@@ -93,7 +93,7 @@ interface ScrollStripProps<T extends HTMLElement = HTMLElement> {
 /**
  * A horizontally scrolling row with an arrow button at each end.
  *
- * Shared by every tab strip in the app (terminal tabs, AI Chat tabs, settings
+ * Shared by every tab strip in the app (terminal tabs, settings
  * tabs) so all three scroll identically. The arrows appear only when the row
  * actually overflows, so a short row looks exactly as it did before.
  *

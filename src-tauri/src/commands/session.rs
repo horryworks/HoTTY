@@ -3,7 +3,6 @@ use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
 
-use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, State, Window};
 use tokio::sync::Mutex;
@@ -400,101 +399,6 @@ pub async fn connect_session(
     Ok(())
 }
 
-/// One live session as seen across ALL windows in the process (the enabler for
-/// cross-window AI: a chat in one window can discover and link to a terminal
-/// owned by another window). Display names / binding keys live in the renderer,
-/// so the frontend enriches this with its per-window session registry.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionInfo {
-    pub session_id: String,
-    pub host: String,
-    pub protocol: String,
-    pub owner_label: Option<String>,
-}
-
-/// List every live session across all windows (id, host, protocol, owning
-/// window). `send_input` and the watch buffer are keyed by global session id, so
-/// linking an AI chat to any returned session works regardless of window.
-#[tauri::command]
-pub async fn list_all_sessions(
-    state: State<'_, SessionState>,
-    owners: State<'_, SessionOwners>,
-) -> Result<Vec<SessionInfo>, String> {
-    let map = state.sessions.lock().await;
-    let infos = map
-        .iter()
-        .map(|(id, (_service, meta))| SessionInfo {
-            session_id: id.clone(),
-            host: meta.host.clone(),
-            protocol: meta.protocol.as_str().to_string(),
-            owner_label: owners.get(id),
-        })
-        .collect();
-    Ok(infos)
-}
-
-/// Id prefix of an AI worker session — a backend session with no tab and no
-/// xterm in its owning window (ADR-016). Must stay in step with
-/// `WORKER_SESSION_PREFIX` in `src/utils/paneTypes.ts`.
-const WORKER_SESSION_PREFIX: &str = "h-";
-
-/// Whether `id` names an AI worker session.
-fn is_worker_session_id(id: &str) -> bool {
-    id.starts_with(WORKER_SESSION_PREFIX)
-}
-
-/// Upper bound on one `adopt_sessions` call. The per-conversation worker cap is
-/// 5 by default (`aiMaxWorkerSessionsPerTab`), so this is generous; it exists
-/// only so a malformed call cannot hand us an unbounded list to walk.
-const MAX_ADOPT_IDS: usize = 64;
-/// `aiMaxWorkerSessionsPerTab` clamps to 10, so the guard must never be able to
-/// bite a legitimate handover. Checked at compile time, next to the value it
-/// guards, so raising the frontend cap without raising this fails the build.
-const _: () = assert!(MAX_ADOPT_IDS > 10);
-
-/// Transfer ownership of AI worker sessions to the calling window, and report
-/// which ids were actually taken.
-///
-/// Called when a conversation moves between windows (AI Chat pop-out / pop-in):
-/// without it the workers stay owned by the window the chat left, and closing
-/// that window would disconnect terminals the conversation is still using
-/// (`cleanup_window_sessions`, ADR-011).
-///
-/// Two guards keep this from becoming a way to steal terminals:
-/// **only `h-` worker ids** are accepted — a user's real tab always belongs to
-/// the window that renders it — and **only ids that exist** in the session map,
-/// so a caller cannot plant owner entries for sessions that were never opened.
-/// Anything else is skipped silently; the returned list is the truth about what
-/// moved.
-#[tauri::command]
-pub async fn adopt_sessions(
-    window: Window,
-    state: State<'_, SessionState>,
-    owners: State<'_, SessionOwners>,
-    session_ids: Vec<String>,
-) -> Result<Vec<String>, String> {
-    if session_ids.len() > MAX_ADOPT_IDS {
-        return Err(format!(
-            "too many sessions to adopt at once (max {MAX_ADOPT_IDS})"
-        ));
-    }
-    let label = window.label().to_string();
-    let map = state.sessions.lock().await;
-    let adopted: Vec<String> = session_ids
-        .into_iter()
-        .filter(|id| is_worker_session_id(id) && map.contains_key(id))
-        .collect();
-    for id in &adopted {
-        owners.set(id, &label);
-    }
-    drop(map);
-    if !adopted.is_empty() {
-        log::info!("window {label} adopted {} worker session(s)", adopted.len());
-    }
-    Ok(adopted)
-}
-
 #[tauri::command]
 pub async fn disconnect_session(
     state: State<'_, SessionState>,
@@ -732,59 +636,6 @@ mod tests {
         assert_eq!(ProtocolId::PowerShell.as_str(), "powershell");
         assert_eq!(ProtocolId::GitBash.as_str(), "git-bash");
         assert_eq!(ProtocolId::GcloudIap.as_str(), "gcloud-iap");
-    }
-
-    #[test]
-    fn only_worker_ids_are_adoptable() {
-        // AI worker sessions carry the `h-` prefix (ADR-016) and are the ONLY
-        // thing a conversation may take with it when it changes window.
-        assert!(is_worker_session_id("h-abc123-x9f2k1"));
-        assert!(is_worker_session_id("h-"));
-        // A real tab belongs to the window that renders it.
-        assert!(!is_worker_session_id("s-abc123-x9f2k1"));
-        assert!(!is_worker_session_id("ai-abc123-x9f2k1"));
-        assert!(!is_worker_session_id("0"));
-        assert!(!is_worker_session_id(""));
-        // Near-misses must not slip through.
-        assert!(!is_worker_session_id("H-abc"));
-        assert!(!is_worker_session_id(" h-abc"));
-        assert!(!is_worker_session_id("xh-abc"));
-    }
-
-    #[test]
-    fn worker_prefix_matches_the_frontend_constant() {
-        // src/utils/paneTypes.ts: export const WORKER_SESSION_PREFIX = 'h-'
-        assert_eq!(WORKER_SESSION_PREFIX, "h-");
-    }
-
-    #[test]
-    fn session_info_serializes_camel_case() {
-        let info = SessionInfo {
-            session_id: "s1".to_string(),
-            host: "example.com".to_string(),
-            protocol: "ssh".to_string(),
-            owner_label: Some("main".to_string()),
-        };
-        let json: serde_json::Value = serde_json::to_value(&info).unwrap();
-        assert_eq!(json["sessionId"], "s1");
-        assert_eq!(json["host"], "example.com");
-        assert_eq!(json["protocol"], "ssh");
-        assert_eq!(json["ownerLabel"], "main");
-        // The snake_case field names must NOT leak onto the wire.
-        assert!(json.get("session_id").is_none());
-        assert!(json.get("owner_label").is_none());
-    }
-
-    #[test]
-    fn session_info_owner_label_none_serializes_null() {
-        let info = SessionInfo {
-            session_id: "s2".to_string(),
-            host: "h".to_string(),
-            protocol: "telnet".to_string(),
-            owner_label: None,
-        };
-        let json: serde_json::Value = serde_json::to_value(&info).unwrap();
-        assert!(json["ownerLabel"].is_null());
     }
 
     #[test]

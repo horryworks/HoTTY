@@ -69,42 +69,6 @@
   font-family: var(--font-family);
 }
 
-.help-visual-guide {
-  background: var(--bg-tertiary);
-  padding: 12px;
-  border-radius: 8px;
-  margin: 10px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.marker-expl {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.marker-line {
-  width: 6px;
-  height: 24px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.marker-red {
-  background-color: var(--color-danger);
-}
-
-.marker-blue {
-  background-color: var(--accent-color);
-}
-
-.marker-desc {
-  font-size: calc(var(--font-size-base) - 2px);
-  line-height: 1.4;
-}
-
 .shortcuts-list {
   list-style: none;
   padding: 0;

@@ -1,15 +1,6 @@
 // モーダルダイアログ — 確認・貼り付け・SSHホスト鍵・システムプロンプト・
 // AIへの質問・IAP VM起動・ホストツリーへの保存。ダイアログごとにキーをまとめています。
 export const dialogs = {
-  closeAiWindow: {
-    title: 'AI Chat を閉じる',
-    message_one: 'このウィンドウを閉じると、会話 {{count}} 件が終了します。',
-    message_other: 'このウィンドウを閉じると、会話 {{count}} 件が終了します。',
-    workers_one: 'AI が開いた端末 {{count}} 本も切断します。',
-    workers_other: 'AI が開いた端末 {{count}} 本も切断します。',
-    hint: '残したいときは「戻す」を使ってください。',
-    confirmLabel: '閉じる',
-  },
   confirm: {
     title: '確認',
     // 呼び出し元がラベルを渡さない場合の既定の確認ボタンラベル。
@@ -20,17 +11,19 @@ export const dialogs = {
       command: "{{client}} · このコマンドを実行しますか？",
       key: "{{client}} · このキーを押しますか？",
       connect: "{{client}} · このホストに接続しますか？",
+      shell: "{{client}} · この PC のシェルを開きますか？",
       disconnect: "{{client}} · このタブを閉じますか？",
     },
     allow: {
       command: "実行",
       key: "押す",
       connect: "接続",
+      shell: "開く",
       disconnect: "閉じる",
     },
     refuse: "拒否",
-    verdictSafe: "自動実行の判定：読み取りだけ",
-    verdictUnsure: "自動実行の判定：読み取りだけとは言えない",
+    verdictSafe: "安全として表示（読み取りだけ）",
+    verdictUnsure: "安全とは表示されていません",
     screen: "画面：",
     purpose: "{{client}} による説明：",
   },
@@ -50,11 +43,6 @@ export const dialogs = {
     reject: '拒否',
     acceptOnce: '今回のみ受け入れる',
     acceptRemember: '受け入れて記憶する',
-  },
-  systemPrompt: {
-    ariaLabel: 'システムプロンプトビューア',
-    // {{persona}} が挿入されます。
-    title: 'システムプロンプト — {{persona}}',
   },
   iapVmStart: {
     title: 'GCE VM を起動しますか？',

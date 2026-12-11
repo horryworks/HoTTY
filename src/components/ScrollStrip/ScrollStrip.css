@@ -1,4 +1,4 @@
-/* Shared scrolling tab strip: terminal tabs, AI Chat tabs, settings tabs.
+/* Shared scrolling tab strip: terminal tabs, settings tabs.
    The arrow buttons only exist while the row overflows, so a short row renders
    exactly as it did before this component. */
 

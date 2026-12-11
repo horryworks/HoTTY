@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { classifyCommand, networkEgressDanger, structuralDanger } from './commandClassifier';
 import { DEFAULT_BLACKLIST, DEFAULT_WHITELIST } from './commandLists';
-import { classifyStatic } from './aiCommandClassifier';
+import { classifyCommandSafety } from './commandSafety';
 
 // The classifier no longer carries a built-in list — callers inject the
 // whitelist. Most tests use the default whitelist.
@@ -577,7 +577,7 @@ describe('classifyCommand', () => {
         'dir a,//h/s',
       ]) {
         expect(networkEgressDanger(cmd).danger, cmd).toBe(true);
-        expect(classifyStatic(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(false);
+        expect(classifyCommandSafety(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(false);
       }
       expect(networkEgressDanger('Get-Content a.txt,b.txt').danger).toBe(false);
     });
@@ -596,13 +596,13 @@ describe('classifyCommand', () => {
         'ps -ComputerName attacker.example',
       ]) {
         expect(networkEgressDanger(cmd).danger, cmd).toBe(true);
-        expect(classifyStatic(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(false);
+        expect(classifyCommandSafety(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(false);
       }
     });
 
     it('still runs the local forms', () => {
       for (const cmd of ['tasklist', 'tasklist /svc', 'systeminfo', 'Get-Service', 'Get-Process -Name pwsh', 'ps aux']) {
-        expect(classifyStatic(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(true);
+        expect(classifyCommandSafety(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(true);
       }
     });
 
@@ -614,10 +614,10 @@ describe('classifyCommand', () => {
         'Get-Service —ComputerName h.example',
         'Get-Service ―ComputerName h.example',
       ]) {
-        expect(classifyStatic(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(false);
+        expect(classifyCommandSafety(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(false);
       }
       expect(
-        classifyStatic('Get-Process \u2013Name pwsh', { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec,
+        classifyCommandSafety('Get-Process \u2013Name pwsh', { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe,
       ).toBe(true);
     });
 
@@ -630,10 +630,10 @@ describe('classifyCommand', () => {
         'Get-Content x,\u2018\\\\h.example\\s\\x\u2019',
         'Get-Content -Path:\u2018\\\\h.example\\s\\x\u2019',
       ]) {
-        expect(classifyStatic(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(false);
+        expect(classifyCommandSafety(cmd, { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(false);
       }
       expect(
-        classifyStatic('Get-Content \u2018C:\\x.txt\u2019', { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).autoExec,
+        classifyCommandSafety('Get-Content \u2018C:\\x.txt\u2019', { whitelist: wl, blacklist: DEFAULT_BLACKLIST }).safe,
       ).toBe(true);
     });
 
@@ -647,7 +647,7 @@ describe('classifyCommand', () => {
         'echo “$HOME”',
         'echo ‘a; id’',
       ]) {
-        expect(classifyStatic(cmd, { whitelist: wlPosix, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(false);
+        expect(classifyCommandSafety(cmd, { whitelist: wlPosix, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(false);
       }
     });
 
@@ -660,10 +660,10 @@ describe('classifyCommand', () => {
         'tasklist /S:attacker.example',
         'systeminfo /s:203.0.113.5',
       ]) {
-        expect(classifyStatic(cmd, { whitelist: wlNet, blacklist: DEFAULT_BLACKLIST }).autoExec, cmd).toBe(false);
+        expect(classifyCommandSafety(cmd, { whitelist: wlNet, blacklist: DEFAULT_BLACKLIST }).safe, cmd).toBe(false);
       }
       expect(
-        classifyStatic('Get-NetAdapter -Name Ethernet', { whitelist: wlNet, blacklist: DEFAULT_BLACKLIST }).autoExec,
+        classifyCommandSafety('Get-NetAdapter -Name Ethernet', { whitelist: wlNet, blacklist: DEFAULT_BLACKLIST }).safe,
       ).toBe(true);
     });
   });

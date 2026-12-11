@@ -1,11 +1,9 @@
-import { forwardRef, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
+import { forwardRef, type DragEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { conversationColorVar } from '../../utils/conversationColor';
 import { FEATURE_LABEL_KEYS } from '../../utils/paneTypes';
 import type { TabActivity } from '../../stores/tabActivityStore';
 import { PaneBadge } from '../PaneBadge/PaneBadge';
 import { FeatureIcon, ProtocolIcon } from './TabIcons';
-import { WatchButton } from './WatchButton';
 import { tabStateDot, type TabItem } from './tabBarHelpers';
 
 export interface TabRowProps {
@@ -22,8 +20,6 @@ export interface TabRowProps {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onContextMenu: (e: MouseEvent, item: TabItem) => void;
-  /** Present only when AI watching is available for terminal tabs. */
-  onWatchClick?: (e: MouseEvent, item: TabItem) => void;
   onDragStart: (e: DragEvent, item: TabItem) => void;
   onDragOver?: (e: DragEvent, item: TabItem) => void;
   onDragLeave?: () => void;
@@ -44,7 +40,6 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
     onSelect,
     onClose,
     onContextMenu,
-    onWatchClick,
     onDragStart,
     onDragOver,
     onDragLeave,
@@ -72,15 +67,11 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
       if (item.status === 'error' || item.status === 'disconnected') detailCls = ' bad';
     }
   } else if (item.displayName && item.featureType) {
-    // A feature tab named after its content (a Web Browser's site) says what
-    // kind of pane it is underneath.
+    // A feature tab named after its content says what kind of pane it is
+    // underneath. No pane sets such a name today (the Web Browser pane did).
     const typeLabel = t(FEATURE_LABEL_KEYS[item.featureType]);
     if (typeLabel !== item.displayName) detail = typeLabel;
   }
-
-  const watchColor =
-    item.isWatching && item.watchColorIndex != null ? conversationColorVar(item.watchColorIndex) : undefined;
-  const style = watchColor ? ({ '--tab-watch-color': watchColor } as CSSProperties) : undefined;
 
   const cls = [
     'tab',
@@ -88,8 +79,6 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
     item.status === 'error' ? 'error' : '',
     item.status === 'connecting' ? 'connecting' : '',
     hidden ? 'hidden-tab' : '',
-    item.isWatching ? 'gemini-linked-tab' : '',
-    item.isAiTab ? 'is-ai-tab' : '',
     dragOver ? `drag-over-${dragOver}` : '',
   ]
     .filter(Boolean)
@@ -99,7 +88,6 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
     <div
       ref={ref}
       className={cls}
-      style={style}
       data-session-id={item.id}
       draggable
       title={[label, detail].filter(Boolean).join('\n')}
@@ -133,13 +121,6 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
         {detail && <span className={`tab-detail${detailCls}`}>{detail}</span>}
       </span>
       {unread && <span className="tab-unread-count">+{activity!.lines}</span>}
-      {item.kind === 'session' && onWatchClick && (
-        <WatchButton
-          isWatching={!!item.isWatching}
-          colorIndex={item.watchColorIndex ?? undefined}
-          onClick={(e) => onWatchClick(e, item)}
-        />
-      )}
       <button
         type="button"
         className="tab-close"

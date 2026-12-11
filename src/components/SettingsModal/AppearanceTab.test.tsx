@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { AppearanceTab } from './AppearanceTab';
-import { useSettingsStore, DEFAULT_PROMPT_PATTERNS } from '../../stores/settingsStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { DEFAULT_THEME_IDS, DEFAULT_THEMES } from '../../themes/defaults';
 
 vi.mock('../../services/tauriService', () => ({
@@ -82,48 +82,10 @@ describe('AppearanceTab', () => {
     expect(useSettingsStore.getState().dockPosition).toBe('bottom');
   });
 
-  it('renders the prompt highlight checkbox', () => {
+  it('has no prompt highlight or Web Browser settings (removed in v2.2)', () => {
     renderTab();
-    const checkbox = screen.getByLabelText('Enable User Input Highlight');
-    expect(checkbox).toBeTruthy();
-  });
-
-  it('toggling prompt highlight updates the store', () => {
-    renderTab();
-    const checkbox = screen.getByLabelText('Enable User Input Highlight') as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
-    fireEvent.click(checkbox);
-    expect(useSettingsStore.getState().enablePromptHighlight).toBe(false);
-  });
-
-  it('shows prompt patterns list when enabled', () => {
-    renderTab();
-    expect(screen.getByText('Prompt Patterns (Regex)')).toBeTruthy();
-    for (const p of DEFAULT_PROMPT_PATTERNS) {
-      expect(screen.getByDisplayValue(p.name)).toBeTruthy();
-    }
-  });
-
-  it('hides prompt patterns when disabled', () => {
-    useSettingsStore.getState().update('enablePromptHighlight', false);
-    renderTab();
-    expect(screen.queryByText('Prompt Patterns (Regex)')).toBeNull();
-  });
-
-  it('add pattern button appends a new pattern', () => {
-    renderTab();
-    const addButton = screen.getByText('+ Add Pattern');
-    fireEvent.click(addButton);
-    const patterns = useSettingsStore.getState().promptPatterns;
-    expect(patterns.length).toBe(DEFAULT_PROMPT_PATTERNS.length + 1);
-    expect(patterns[patterns.length - 1].name).toBe('New Pattern');
-  });
-
-  it('reset to default restores original patterns', () => {
-    useSettingsStore.getState().update('promptPatterns', [{ id: 'x', name: 'X', pattern: 'x' }]);
-    renderTab();
-    fireEvent.click(screen.getByText('Reset to Default'));
-    expect(useSettingsStore.getState().promptPatterns).toEqual(DEFAULT_PROMPT_PATTERNS);
+    expect(screen.queryByLabelText('Enable User Input Highlight')).toBeNull();
+    expect(screen.queryByText(/web browser/i)).toBeNull();
   });
 
   it('renders encoding radio buttons', () => {

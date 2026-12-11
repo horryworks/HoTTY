@@ -7,8 +7,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use thiserror::Error;
 use tokio::task::JoinHandle;
 
-use crate::services::watch_buffer::WatchBufferState;
-
 /// Maps each session id to the window label that owns it, so terminal events
 /// (`session-data`/`-status`/`-error`) are delivered only to the window
 /// rendering that session instead of broadcast to every window in the process.
@@ -417,12 +415,6 @@ struct SessionErrorPayload {
 }
 
 pub fn emit_session_data(app: &AppHandle, session_id: &str, data: String) {
-    // Feed the app-global AI watch buffer (no-op unless this session is watched).
-    // Done here, in the one shared emit path, so every protocol's read loop
-    // contributes without per-loop changes — and so any window can read it.
-    if let Some(state) = app.try_state::<WatchBufferState>() {
-        state.append(session_id, &data);
-    }
     emit_targeted(
         app,
         session_id,
@@ -585,8 +577,8 @@ pub fn encoding_for(name: &str) -> &'static encoding_rs::Encoding {
 ///
 /// `Encoding::decode` treats every call as a complete document, so a
 /// multi-byte character split across two reads (a 3-byte UTF-8 "あ", a 2-byte
-/// Shift_JIS kanji) came out as U+FFFD on both sides of the cut — on screen, in
-/// the session log and in the AI watch buffer. This keeps the partial sequence
+/// Shift_JIS kanji) came out as U+FFFD on both sides of the cut — on screen and in
+/// the session log. This keeps the partial sequence
 /// and finishes it on the next read.
 ///
 /// Use one decoder per byte stream: SSH stdout and stderr each need their own,

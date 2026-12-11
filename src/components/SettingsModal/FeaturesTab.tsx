@@ -6,11 +6,9 @@ import HelpTooltip from '../HelpTooltip/HelpTooltip';
 // Stable translation key references per feature. Labels/descriptions are
 // resolved via t() inside the component so they react to language changes.
 const FEATURE_KEYS: { id: FeatureId; labelKey: string; descriptionKey: string }[] = [
-  { id: 'ai-chat', labelKey: 'settings.features.aiChatLabel', descriptionKey: 'settings.features.aiChatDescription' },
   { id: 'log-viewer', labelKey: 'settings.features.logViewerLabel', descriptionKey: 'settings.features.logViewerDescription' },
   { id: 'ping-monitor', labelKey: 'settings.features.pingMonitorLabel', descriptionKey: 'settings.features.pingMonitorDescription' },
   { id: 'file-server', labelKey: 'settings.features.fileServerLabel', descriptionKey: 'settings.features.fileServerDescription' },
-  { id: 'web-browser', labelKey: 'settings.features.webBrowserLabel', descriptionKey: 'settings.features.webBrowserDescription' },
   { id: 'interface-traffic', labelKey: 'settings.features.interfaceTrafficLabel', descriptionKey: 'settings.features.interfaceTrafficDescription' },
 ];
 

@@ -23,21 +23,9 @@ export const notifications = {
   // notification store, so every literal handed to it is user-facing UI and
   // must be a key here rather than an inline string.
   errors: {
-    aiChatSendFailed: 'AI へのリクエストを送信できませんでした',
-    aiChatLogDisabled: 'AI チャットのログ記録を無効にしました',
-    aiCredentialEncrypt: 'AI の認証情報を暗号化できませんでした',
-    aiSignInStart: 'AI のサインインを開始できませんでした',
-    aiLogout: 'AI のサインアウトに失敗しました',
-    aiAutoAuth: 'AI の自動サインインに失敗しました',
-    aiAuthListener: 'サインイン結果を受信できませんでした',
-    aiLogoutListener: 'サインアウトの通知を受信できませんでした',
-    aiResponseListener: 'AI の応答を受信できませんでした',
     iapVmPromptListen: 'VM 起動の確認を受信できませんでした',
     iapVmPromptRespond: 'VM 起動の確認に応答できませんでした',
     sshHostKeyListen: 'SSH ホストキーの確認を受信できませんでした',
-    browserPaneCreate: 'Web ブラウザペインを開けませんでした',
-    browserNavigate: 'Web ブラウザペインでページを開けませんでした',
-    browserClearData: '閲覧データを消去できませんでした',
     trafficSettingsRestore: 'トラフィックペインの設定を復元できませんでした',
     trafficListener: 'トラフィックの通知を受信できませんでした',
     pingMonitorListener: 'Ping モニターの通知を受信できませんでした',
@@ -50,11 +38,6 @@ export const notifications = {
     sessionLoggingUpdate: 'セッションのログ設定を更新できませんでした',
     sessionListener: 'セッションの通知を受信できませんでした',
     clipboardCopy: '選択範囲をコピーできませんでした',
-    aiWindowHandoverTimedOut: 'AI チャットを別のウィンドウへ移せませんでした。ここに残ります。',
-    aiWindowMoveBlocked: 'AI チャットは返事かコマンドの途中です。終わってから移してください。',
-    aiWindowOpenFailed: 'AI チャットウィンドウを開けませんでした',
-    aiWindowPopInFailed: 'AI チャットをウィンドウへ戻せませんでした',
-    aiWindowOpenAsTabFailed: 'そのターミナルをタブとして開けませんでした',
   },
   errorBoundary: {
     title: '問題が発生しました',

@@ -4,9 +4,4 @@
 export const terminal = {
   sendEnablePassword: "Отправить пароль enable (Ctrl+Shift+E)",
   scrollbar: 'Полоса прокрутки терминала',
-  markerRail: 'Маркеры промптов',
-  promptMarker: 'Перейти к промпту',
-  outputMarker: 'Выделить блок вывода',
-  askAiInputTitle: 'Спросить ИИ',
-  askAiInputPlaceholder: 'Спросить ИИ о выделенном тексте… (Enter — отправить)',
 };

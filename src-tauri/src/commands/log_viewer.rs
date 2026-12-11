@@ -14,18 +14,15 @@ use crate::services::session_service::humanize_fs_error;
 /// Maximum file size that can be read through the viewer (50 MB).
 const MAX_READ_SIZE: u64 = 50 * 1024 * 1024;
 
-/// Allowed file extensions for reading. `md` covers AI-chat transcripts and
-/// `csv` the Ping Monitor logs.
+/// Allowed file extensions for reading. `csv` covers the Ping Monitor logs;
+/// `md` covers the transcripts earlier versions' AI Chat wrote into the same
+/// folder.
 ///
-/// `txt` / `log` / `tslog` / `csv` are rendered as inert text or table cells by
-/// the viewer. `md` is the one exception: it is formatted, so that a chat
-/// transcript reads there as it did in the AI Chat pane. That path is the same
-/// one the pane itself uses — `marked` for the markup, then DOMPurify
-/// (`utils/htmlUtils.ts`) to strip scripts, event handlers and the rest before
-/// anything reaches the DOM — and the app's CSP (`tauri.conf.json`) bars remote
-/// subresources, so a `.md` a third party dropped into the folder cannot phone
-/// home either. Adding a new extension here does not by itself make it render
-/// as markup; that is decided in `LogViewerPane`.
+/// Every one of them is shown as inert text (or, for `csv`, table cells) by
+/// the viewer. Since v2.2 nothing renders Markdown and no HTML sanitizer ships
+/// (ADR-029), so a `.md` a third party dropped into the folder is read as
+/// plain characters. Rendering any extension as markup again would need a
+/// sanitizer first; that decision lives in `LogViewerPane`.
 ///
 /// The directory allow-list in `LogManager` remains the real boundary on
 /// *which* files can be read at all.
@@ -385,7 +382,7 @@ mod tests {
         assert!(is_allowed_extension(Path::new("file.txt")));
         assert!(is_allowed_extension(Path::new("file.log")));
         assert!(is_allowed_extension(Path::new("file.tslog")));
-        assert!(is_allowed_extension(Path::new("chat.md")));
+        assert!(is_allowed_extension(Path::new("notes.md")));
         assert!(is_allowed_extension(Path::new(
             "20260820120000-PING-MONITOR.csv"
         )));

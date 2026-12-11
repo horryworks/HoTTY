@@ -1,4 +1,4 @@
-/* A pane's one-line header (terminals, AI Chat): mark, title, detail, buttons. */
+/* A pane's one-line header (terminals and tool panes): mark, title, detail, buttons. */
 .pane-term-header {
   display: flex;
   align-items: center;
@@ -54,10 +54,4 @@
 .pane-term-close:hover {
   background-color: var(--tab-close-hover-bg);
   color: var(--text-primary);
-}
-
-/* The AI link button is the tab row's (hidden there until hover); here it is
-   always shown. */
-.pane-term-header .tab-watch-btn {
-  display: flex;
 }

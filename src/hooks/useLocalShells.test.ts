@@ -11,7 +11,7 @@ vi.mock('../services/tauriService', async (importOriginal) => {
     return { ...actual, tauriService: { ...actual.tauriService, ...shells } };
 });
 
-import { useLocalShells, resetLocalShellsCache } from './useLocalShells';
+import { useLocalShells, resetLocalShellsCache, detectLocalShells } from './useLocalShells';
 
 const GIT_BASH = 'C:/Program Files/Git/bin/bash.exe';
 
@@ -128,5 +128,29 @@ describe('useLocalShells', () => {
         resetLocalShellsCache();
         const second = renderHook(() => useLocalShells(false));
         expect(second.result.current).toEqual({ wslDistros: undefined, gitBashPath: undefined });
+    });
+});
+
+describe('detectLocalShells', () => {
+    beforeEach(() => {
+        shells.listWslDistributions.mockReset();
+        shells.detectGitBash.mockReset();
+    });
+
+    it('returns both answers together', async () => {
+        shells.listWslDistributions.mockResolvedValue(['Ubuntu-24.04']);
+        shells.detectGitBash.mockResolvedValue(GIT_BASH);
+        await expect(detectLocalShells()).resolves.toEqual({ wslDistros: ['Ubuntu-24.04'], gitBashPath: GIT_BASH });
+    });
+
+    it('reads a failed, throwing or empty check as "not installed"', async () => {
+        shells.listWslDistributions.mockImplementation(() => {
+            throw new Error('boom');
+        });
+        shells.detectGitBash.mockResolvedValue(undefined);
+        await expect(detectLocalShells()).resolves.toEqual({ wslDistros: [], gitBashPath: null });
+        shells.listWslDistributions.mockRejectedValue(new Error('wsl.exe not found'));
+        shells.detectGitBash.mockRejectedValue(new Error('search failed'));
+        await expect(detectLocalShells()).resolves.toEqual({ wslDistros: [], gitBashPath: null });
     });
 });

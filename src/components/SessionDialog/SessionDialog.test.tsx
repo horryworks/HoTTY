@@ -4,8 +4,6 @@ import { SessionDialog } from './SessionDialog';
 import type { SessionRecord } from '../../hooks/useSessionManager';
 import type { SessionRecordStatus } from '../../types/appTypes';
 import { STORAGE_KEYS } from '../../constants/storage';
-import { useBookmarkStore } from '../../stores/bookmarkStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { tauriService } from '../../services/tauriService';
 
 const makeSessions = (entries: Array<[string, SessionRecordStatus]>): Map<string, SessionRecord> => {
@@ -64,8 +62,6 @@ describe('SessionDialog', () => {
     localStorage.clear();
     vi.clearAllMocks();
     emitIapProgress = null;
-    // Reset the bookmark tree, which other cases may have filled.
-    useBookmarkStore.setState({ tree: [] });
   });
 
   it('renders nothing when not open', () => {
@@ -970,71 +966,12 @@ describe('SessionDialog', () => {
       expect(container.querySelector('.hosts-tab-tree')).toBeNull();
     });
   });
-
-  describe('Web dialog', () => {
-    it('shows the bookmark tree alone', () => {
-      const { container } = render(<SessionDialog {...defaultProps} kind="web" />);
-      expect(screen.getByText(/No bookmarks yet/)).toBeTruthy();
-      expect(container.querySelector('.form-panel')).toBeNull();
-    });
-
-    it('opens the host tree instead while the Web Browser feature is off', () => {
-      const features = useSettingsStore.getState().enabledFeatures;
-      useSettingsStore.setState({ enabledFeatures: { ...features, 'web-browser': false } });
-      try {
-        render(<SessionDialog {...defaultProps} kind="web" />);
-        expect(screen.getByText('SSH / Telnet')).toBeTruthy();
-      } finally {
-        useSettingsStore.setState({ enabledFeatures: features });
-      }
-    });
-
-    it('double-clicking a bookmark opens it and closes the dialog', () => {
-      useBookmarkStore.getState().addBookmark(null, 'Docs', 'http://docs.test');
-      const onOpenBookmark = vi.fn();
-      const onClose = vi.fn();
-      render(<SessionDialog {...defaultProps} kind="web" onOpenBookmark={onOpenBookmark} onClose={onClose} />);
-      fireEvent.doubleClick(screen.getByText('Docs'));
-      expect(onOpenBookmark).toHaveBeenCalledWith('http://docs.test');
-      expect(onClose).toHaveBeenCalled();
-    });
-
-    it('the "New Web Browser" entry opens a blank pane and closes the dialog', () => {
-      const onOpenBookmark = vi.fn();
-      const onClose = vi.fn();
-      render(<SessionDialog {...defaultProps} kind="web" onOpenBookmark={onOpenBookmark} onClose={onClose} />);
-      fireEvent.click(screen.getByText('New Web Browser'));
-      expect(onOpenBookmark).toHaveBeenCalledWith(undefined);
-      expect(onClose).toHaveBeenCalled();
-    });
-  });
 });
 
-describe('SessionDialog prefill (AI connect request, ADR-AI-007)', () => {
+describe('SessionDialog initialProtocol (New Session menu)', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    useBookmarkStore.setState({ tree: [] });
-  });
-
-  it('fills protocol / host / port / username / name', () => {
-    render(<SessionDialog {...defaultProps} prefill={{ protocol: 'ssh', host: '192.0.2.10', port: 2222, username: 'alice', displayName: 'sw-01', nonce: 1 }} />);
-    expect(screen.getByDisplayValue('192.0.2.10')).toBeTruthy();
-    expect(screen.getByDisplayValue('2222')).toBeTruthy();
-    expect(screen.getByDisplayValue('alice')).toBeTruthy();
-  });
-
-  it('re-applies when the nonce changes, and leaves the form alone when it does not', () => {
-    const { rerender } = render(<SessionDialog {...defaultProps} prefill={{ protocol: 'ssh', host: '192.0.2.10', port: 22, nonce: 1 }} />);
-    const hostInput = screen.getByDisplayValue('192.0.2.10') as HTMLInputElement;
-    fireEvent.change(hostInput, { target: { value: '192.0.2.99' } });
-    // Same nonce → the user's edit survives.
-    rerender(<SessionDialog {...defaultProps} prefill={{ protocol: 'ssh', host: '192.0.2.10', port: 22, nonce: 1 }} />);
-    expect(screen.getByDisplayValue('192.0.2.99')).toBeTruthy();
-    // New nonce → re-applied (a fresh request for the same host).
-    rerender(<SessionDialog {...defaultProps} prefill={{ protocol: 'telnet', host: '192.0.2.20', port: 23, nonce: 2 }} />);
-    expect(screen.getByDisplayValue('192.0.2.20')).toBeTruthy();
-    expect(screen.getByDisplayValue('23')).toBeTruthy();
   });
 
   it('SSH or Telnet picked in the New Session menu opens a blank form of it', () => {
@@ -1052,7 +989,6 @@ describe('SessionDialog — folder details', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    useBookmarkStore.setState({ tree: [] });
   });
 
   const seed = () => localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
@@ -1121,7 +1057,6 @@ describe('SessionDialog — a folder row selects, and only selects', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    useBookmarkStore.setState({ tree: [] });
   });
 
   it('does not connect when a panel row is double-clicked', async () => {
@@ -1159,7 +1094,6 @@ describe('SessionDialog — credential sets (ADR-027)', () => {
   beforeEach(async () => {
     localStorage.clear();
     vi.clearAllMocks();
-    useBookmarkStore.setState({ tree: [] });
     localStorage.setItem(STORAGE_KEYS.CREDENTIAL_SETS, JSON.stringify([
       { id: 'set-1', name: 'site-a admin', username: '[SAFE]netops', password: '[SAFE]set-pass', enablePassword: '[SAFE]set-en' },
     ]));

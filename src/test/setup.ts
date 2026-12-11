@@ -27,14 +27,11 @@ if (typeof Element !== 'undefined' && !Element.prototype.setPointerCapture) {
     };
 }
 
-// The AI Chat transcript store is module-global on purpose (it outlives the
-// pane that displays it). Between tests that is a leak: a transcript one test
-// left behind would make the next one's pane start with a conversation.
+// Tool-pane state kept across remounts is module-global on purpose (it outlives
+// the pane that displays it). Between tests that is a leak: state one test left
+// behind would make the next one's pane start with it.
 import { afterEach } from 'vitest';
-import { useAiTranscriptStore } from '../stores/aiTranscriptStore';
-// Tool-pane state kept across remounts is module-global for the same reason.
 import { clearAllPaneMemory } from '../hooks/usePaneMemory';
 afterEach(() => {
-    useAiTranscriptStore.setState({ panes: new Map() });
     clearAllPaneMemory();
 });

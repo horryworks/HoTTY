@@ -1,6 +1,6 @@
 # HoTTY
 
-**AI-Integrated Advanced Terminal Emulator** built with Rust (Tauri v2) + React + TypeScript.
+**Advanced terminal emulator that AI apps can drive safely** built with Rust (Tauri v2) + React + TypeScript.
 
 HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telnet, Serial, WSL, and local shell (cmd / PowerShell / Git Bash) connections. It features a multi-pane layout, integrated utility tools, theming, and session logging.
 
@@ -21,14 +21,13 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 - Keyboard pane focus navigation (`Ctrl+Tab` / `Ctrl+Shift+Tab`)
 - Drag-and-drop tab reordering and pane assignment; drag a pane's header onto another pane to swap the two
 - **Dock** — the icon column and a vertical tab list kept together on any window edge. Tabs on screen carry their pane's number mark; hidden tabs show their target or the newest line of output, with a dot for connected / disconnected / new output
-- **Multiple windows** — open additional windows (New Window / `Ctrl+Shift+N`) in a single process; each window has its own panes and sessions, while settings, theme, host tree and bookmarks stay shared and in sync across windows
+- **Multiple windows** — open additional windows (New Window / `Ctrl+Shift+N`) in a single process; each window has its own panes and sessions, while settings, theme and host tree stay shared and in sync across windows
 
 ### Integrated Utility Tools
-- **Log Viewer** — browse session logs, AI chat transcripts and Ping Monitor CSV logs, listed by day under the device they came from; open another folder from the pane, and follow a log that is still being written. In-pane search (`Ctrl+F`) supporting regular expressions, case matching, and a matching-lines-only view; `.md` transcripts render as formatted conversations and `.csv` logs as searchable tables, each with a one-click switch back to the raw file
+- **Log Viewer** — browse session logs and Ping Monitor CSV logs, listed by day under the device they came from; open another folder from the pane, and follow a log that is still being written. In-pane search (`Ctrl+F`) supporting regular expressions, case matching, and a matching-lines-only view; `.csv` logs open as searchable tables, with a one-click switch back to the raw file
 - **Ping Monitor** — add targets straight into the table (paste several at once), see the last 60 replies as a bar graph with loss and average, change the interval or start CSV recording while it runs
 - **Interface Traffic** — live SNMP interface traffic for switches and routers over SNMP v2c or v3: a utilisation bar and a graph of recent polls per port, errors and discards flagged only when they grow, a larger graph per port, devices used before one click away, 64-bit `ifXTable` counters where available, and DPAPI-encrypted credential storage
 - **File Server** — built-in TFTP & SFTP servers for uploading firmware/config to network devices (e.g. Cisco): shows the PC address the device should use and the command to type, checks Windows Firewall before a server starts, and serves only inside the chosen folder
-- **Web Browser** — embedded browser pane (Edge WebView2) for network-device web admin UIs, opened from New Session → Web with folder-organized bookmarks; keeps login sessions, can save/autofill passwords, supports per-page zoom, and can clear browsing data (cookies, cache, history, passwords) on demand
 
 ### Theming & Appearance
 - Built-in themes: Dark, Medium, Light
@@ -39,7 +38,6 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 ### Localization
 - Multilingual UI with an in-app **Display language** selector (Settings → General)
 - 8 languages: English, 日本語, 简体中文, 繁體中文, 한국어, Русский, Español, Français — switches instantly, no restart
-- AI replies follow the display language by default, overridable in the AI Chat pane
 
 ### Security & Credentials
 - Windows DPAPI encryption for stored credentials
@@ -52,28 +50,19 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 ### Session Management
 - Per-session encoding selection
 - Fixed terminal size — pin the terminal to the width negotiated at connect for devices that latch it and ignore later resizes (e.g. Huawei USG/VRP); auto-detected by default, with per-connection and per-tab overrides
-- Session logging to file — terminal output as `.txt`, and AI chat conversations as Markdown transcripts in the same folder
+- Session logging to file — terminal output as `.txt`
 - Host tree filter — narrow the tree by folder name, host name or address (`Ctrl+F`); a match inside a collapsed folder is revealed, clearing the filter restores your folder state, and hosts and folders can still be dragged to reorder while it is active
 - NetBox folder sync — mirror one NetBox server's Regions and Sites into the host tree as folders, named `<code> <site name>` with the field supplying the code configurable per organisation; read-only (`GET` only), never deletes anything, never touches the hosts you file inside, and keeps the DPAPI-encrypted API token bound to the server address it was issued for
 - NetBox IP-range placement — folders carry the prefixes registered against them, so the New Session form suggests the folder covering the address you typed, and **Sort by IP Range** matches existing hosts in bulk and shows every move before applying it; overlapping ranges are reported and left alone rather than guessed at
 - Folder details — selecting a folder shows its NetBox origin, IP ranges, direct contents, and any host whose address falls outside every range on it
 - Connection host tree export/import (encrypted .htree format) — with logins, to move to another PC, or without, to share the host list
 
-### AI Integration
-- Multi-provider support: Google AI Studio (Gemini), Vertex AI, Anthropic (Claude), OpenAI (GPT)
-- Local LLM — any server with an OpenAI-compatible API on this PC or the LAN (Ollama, LM Studio, llama.cpp, vLLM); the address and optional API key are encrypted together so the key only goes to that address, and nothing is billed
-- AI Chat pane with streaming responses, personas, token cost tracking, a context-window usage gauge, and multiple colour-coded parallel conversations
-- Image attachments — paste, drop, or attach images to an AI Chat message on vision-capable models
-- Answer language — **Auto** follows the app's display language, or pin a specific one; shared by every window and applied to conversations already in progress
-- Ask AI — select terminal output, right-click, and type a free-form question to send it (with the selection) to the AI Chat
-- Interactive Mode — AI suggests and executes terminal commands, gated by a managed Whitelist / Blacklist + AI safety classifier
-- Watch Mode — one AI Chat conversation can watch several terminals at once, with AI-suggested commands routed to the right one; captured output is sent to the AI for analysis
-- Cross-window linking — link an AI Chat to a terminal running in another window
-- AI Chat in its own window — move the whole pane, its conversations, and the terminals it watches or opened into a dedicated window and back; pinnable above other applications, remembers its geometry, and refuses to move mid-reply so nothing is lost
-- AI-opened terminals — on request, the AI can open a PC shell (PowerShell / Command Prompt / Git Bash) or an SSH/Telnet session to a device it discovered, approved from a card in the chat; these sessions have no tab, are capped and idle-closed per conversation, and can be opened as a real tab at any time. Host Tree credentials are used without the AI ever seeing them; the default asks for every request (Settings → AI)
-- Control from AI apps (MCP) — off by default; once on, Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI or Codex can list your tabs, read screens and logs, and look up saved hosts. Every command, key (except Ctrl+C), connect and close needs your approval in HoTTY, and passwords and keys are never exposed (Settings → MCP)
-- One-time data-sharing disclosure shown before terminal data is first sent to a provider (reviewable in Settings → AI); a local LLM server on this PC needs none, and one on another machine asks once per host
-- Customizable personas
+### Control from AI Apps (MCP)
+- Off by default — turn on **Settings → MCP → Allow control from AI apps**, pick your app and copy the snippet for its MCP settings: Claude Desktop / LM Studio / Cline (`mcpServers` format), Claude Code, VS Code, Cursor, Gemini CLI or Codex
+- The app can list your tabs, read screens, new output and logs, look up saved hosts, and open a session to a saved host or a shell on this PC (PowerShell / Command Prompt / WSL / Git Bash)
+- Every command, key (except Ctrl+C), connect and close waits for your approval in HoTTY. The dialog marks a command as safe or with a warning from lists you edit in Settings → MCP — a hint only; it still asks every time
+- Passwords and keys are never given to the app, and everything it reads has known secret patterns masked
+- The connection is a local named pipe that only your own Windows account can open — no network port
 
 ### Additional Features
 - GCE IAP tunnel support for Google Cloud instances
@@ -124,23 +113,18 @@ HoTTY runs locally and does **not** collect telemetry, analytics, or usage data.
 The only network calls it makes on its own are an optional update check against
 the GitHub Releases API.
 
-When you use the **AI features** (AI Chat, Ask AI, Interactive Mode, Watch Mode),
-data is sent to the third-party AI provider you configured (Google Gemini /
-Vertex AI, Anthropic, or OpenAI) using **your own API key**, under that
-provider's terms and privacy policy. With **Local LLM**, data goes only to the
-server address you entered — on this PC, or on another machine you run:
+When you turn on **Control from AI apps (MCP)**, the AI app you connect can
+read what HoTTY gives it through MCP — tab names, screen contents, new output,
+logs, and saved host names and addresses — and passes it to whatever model that
+app uses, under that app's terms. HoTTY itself sends nothing to any AI provider.
 
-- **What is sent:** the messages you type, and — when you use Ask AI or enable
-  Watch Mode — the relevant terminal output / commands captured from the session.
-- **When:** only when you explicitly invoke an AI feature. HoTTY does not stream
-  your terminal continuously.
-- **Redaction:** known secret patterns are redacted from logs by default, but
-  text you place into a chat message yourself is sent as-is — avoid pasting
-  credentials into AI prompts.
+- **When:** only when the app calls a tool, and only while the setting is on.
+- **Redaction:** known secret patterns are masked before the app sees the text,
+  and passwords and keys stored in HoTTY are never given out.
+- **Actions:** every command, key (except Ctrl+C), connect and close waits for
+  your approval in HoTTY.
 
-On first use of an AI feature, HoTTY shows a one-time consent dialog summarizing
-the above. Credentials and API keys are stored encrypted at rest via Windows
-DPAPI.
+Credentials are stored encrypted at rest via Windows DPAPI.
 
 ## Trademarks
 

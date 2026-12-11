@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTabKeyboardNav } from '../../hooks/useTabKeyboardNav';
-import { beginSessionDrag, endSessionDrag } from '../../utils/sessionDrag';
+import { beginSessionDrag } from '../../utils/sessionDrag';
 import { useTabActivityStore } from '../../stores/tabActivityStore';
 import { paneNumber } from '../../stores/paneStore';
 import { FEATURE_LABEL_KEYS } from '../../utils/paneTypes';
 import { DockMenu, type DockMenuPlacement } from '../Dock/DockMenu';
-import { groupTabs, hiddenTabsThatFit, type TabItem, type ConversationSummary } from './tabBarHelpers';
+import { groupTabs, hiddenTabsThatFit, type TabItem } from './tabBarHelpers';
 import { TabRow } from './TabRow';
 import { TabContextMenu, type TabContextMenuState } from './TabContextMenu';
-import { useWatchPicker } from './useWatchPicker';
 import { NewSessionMenu } from './NewSessionMenu';
 import { ChevronIcon } from './TabIcons';
 import type { LocalShellChoice, NewSessionChoice } from '../../types/appTypes';
@@ -39,24 +38,12 @@ interface TabBarProps {
   onPlace: (id: string, paneId: string) => void;
   /** Take a shown tab off screen without closing it. */
   onHide: (id: string) => void;
-  onToggleWatch?: (id: string) => void;
-  /** AI Chat conversations (of the singleton pane) for the "Watch in ▸" picker. */
-  conversations?: ConversationSummary[];
-  /** Route a terminal into a specific conversation (or 'new'); single-owner move. */
-  onWatchInConversation?: (sessionId: string, target: string | 'new') => void;
-  /**
-   * Watch this terminal from the AI Chat WINDOW: hand it to the AI window if one
-   * is open, otherwise move AI Chat out into one first.
-   */
-  onWatchInAiWindow?: (sessionId: string) => void;
   onSaveToHostTree?: (id: string) => void;
   onToggleFixedSize?: (id: string) => void;
-  onBookmark?: (id: string) => void;
   onNewLogViewer?: () => void;
   onNewPingMonitor?: () => void;
   onNewInterfaceTraffic?: () => void;
   onNewFileServer?: () => void;
-  onNewAiChat?: () => void;
 }
 
 interface DragOverState {
@@ -88,18 +75,12 @@ export function TabBar({
   onMoveHidden,
   onPlace,
   onHide,
-  onToggleWatch,
-  conversations = [],
-  onWatchInConversation,
-  onWatchInAiWindow,
   onSaveToHostTree,
   onToggleFixedSize,
-  onBookmark,
   onNewLogViewer,
   onNewPingMonitor,
   onNewInterfaceTraffic,
   onNewFileServer,
-  onNewAiChat,
 }: TabBarProps) {
   const { t } = useTranslation();
   const vertical = orientation === 'vertical';
@@ -118,8 +99,7 @@ export function TabBar({
   /**
    * What the tab is called. A feature tab's generic name belongs to its *type*,
    * so it is translated here rather than stored in English when the pane is
-   * created. An explicit `displayName` still wins: a session's name, or the
-   * site a Web Browser pane is showing.
+   * created. An explicit `displayName` still wins: a session's name.
    */
   const tabLabel = (item: TabItem): string =>
     item.displayName ?? (item.featureType ? t(FEATURE_LABEL_KEYS[item.featureType]) : '');
@@ -186,7 +166,6 @@ export function TabBar({
 
   const handleDragEnd = () => {
     clearDrag();
-    endSessionDrag();
   };
 
   /** Dropping on a shown row puts the dragged tab in that row's pane. */
@@ -249,35 +228,21 @@ export function TabBar({
     // when there is something in it for this tab.
     e.preventDefault();
     e.stopPropagation();
-    const isWebBrowser = item.kind === 'feature' && item.featureType === 'web-browser';
     const isSession = item.kind === 'session';
     const isSshOrTelnet = item.protocol === 'ssh' || item.protocol === 'telnet';
     const canToggleFixedSize = isSshOrTelnet && !!onToggleFixedSize && item.ptyCols != null;
-    const sessionHasItems =
-      isSession && (!!onToggleWatch || (isSshOrTelnet && !!onSaveToHostTree) || canToggleFixedSize);
-    const webHasItems = isWebBrowser && !!onBookmark;
-    if (!sessionHasItems && !webHasItems) return;
+    const sessionHasItems = isSession && ((isSshOrTelnet && !!onSaveToHostTree) || canToggleFixedSize);
+    if (!sessionHasItems) return;
     setContextMenu({
       tabId: item.id,
       kind: item.kind,
-      isWebBrowser,
       isSshOrTelnet,
-      isWatching: !!item.isWatching,
       fixedSize: !!item.fixedSize,
       ptyCols: item.ptyCols,
       x: e.clientX,
       y: e.clientY,
     });
   };
-
-  const { onWatchClick: pickWatch, menuElement: watchMenuElement } = useWatchPicker({
-    conversations,
-    onToggleWatch,
-    onWatchInConversation,
-  });
-  const handleWatchClick = pickWatch
-    ? (e: MouseEvent, item: TabItem) => pickWatch(e, item.id, item.watchOwnerTabId)
-    : undefined;
 
   const row = (item: TabItem, paneId: string | null, inMenu = false) => {
     const isActive = item.id === activeTabId;
@@ -298,7 +263,6 @@ export function TabBar({
         }}
         onClose={onClose}
         onContextMenu={openContextMenu}
-        onWatchClick={handleWatchClick}
         onDragStart={handleDragStart}
         onDragOver={inMenu ? undefined : paneId !== null ? overShownRow : overHiddenRow}
         onDragLeave={() => setDragOver(null)}
@@ -385,7 +349,6 @@ export function TabBar({
           onNewPingMonitor={onNewPingMonitor}
           onNewInterfaceTraffic={onNewInterfaceTraffic}
           onNewFileServer={onNewFileServer}
-          onNewAiChat={onNewAiChat}
         />
       </div>
       {!vertical && header}
@@ -394,14 +357,10 @@ export function TabBar({
         <TabContextMenu
           menu={contextMenu}
           onClose={() => setContextMenu(null)}
-          onToggleWatch={onToggleWatch}
-          onWatchInAiWindow={onWatchInAiWindow}
           onSaveToHostTree={onSaveToHostTree}
           onToggleFixedSize={onToggleFixedSize}
-          onBookmark={onBookmark}
         />
       )}
-      {watchMenuElement}
     </div>
   );
 }

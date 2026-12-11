@@ -56,7 +56,7 @@ pub enum NetboxError {
         "The saved NetBox token was issued for a different server address. Reconnect in Settings."
     )]
     TokenServerMismatch,
-    /// Already-formatted by `ai::errors::describe_http_error`, which caps and
+    /// Already-formatted by `http_errors::describe_http_error`, which caps and
     /// sanitizes any detail it takes from the body.
     #[error("{0}")]
     Http(String),

@@ -1,14 +1,14 @@
 /*
- * Three-rail terminal layout. Each rail is an absolutely positioned child of
- * .terminal-view so they don't share a coordinate system with the
- * horizontally-scrolling xterm host. The two right-side rails (marker +
- * scrollbar) stay anchored to the pane's right edge.
+ * Two-rail terminal layout. The scrollbar rail is an absolutely positioned
+ * child of .terminal-view so it does not share a coordinate system with the
+ * horizontally-scrolling xterm host, and stays anchored to the pane's right
+ * edge.
  *
- *   ┌─────────────────────────────────────┬────────┬────────┐
- *   │  .terminal-xterm-host               │ marker │  scrlb │
- *   │  (right: 18px)                      │ rail   │  rail  │
- *   │                                     │ 8px    │  10px  │
- *   └─────────────────────────────────────┴────────┴────────┘
+ *   ┌──────────────────────────────────────────────┬────────┐
+ *   │  .terminal-xterm-host                        │  scrlb │
+ *   │  (right: 10px)                               │  rail  │
+ *   │                                              │  10px  │
+ *   └──────────────────────────────────────────────┴────────┘
  */
 
 .terminal-view {
@@ -28,7 +28,7 @@
   top: 0;
   left: 0;
   bottom: 0;
-  right: 18px; /* 8px marker + 10px scrollbar */
+  right: 10px; /* scrollbar rail */
   overflow: hidden;
 }
 
@@ -63,7 +63,7 @@
 .terminal-xterm-host .xterm {
   width: 100%;
   height: 100%;
-  padding: 4px 0 4px 4px; /* top / right=0 / bottom / left — no right padding so text reaches the marker rail */
+  padding: 4px 0 4px 4px; /* top / right=0 / bottom / left — no right padding so text reaches the scrollbar */
   box-sizing: border-box;
 }
 
@@ -81,32 +81,10 @@
   display: none !important;
 }
 
-/* xterm decorations are unused in this layout; markers are rendered in the
-   marker-rail. Hide the decoration container as a safety net. */
+/* xterm decorations are unused in this layout. Hide the decoration container
+   as a safety net. */
 .terminal-xterm-host .xterm-decoration-container {
   display: none;
-}
-
-/* ── marker rail ────────────────────────────────────────────────── */
-
-.terminal-marker-rail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 10px; /* immediately to the left of the scrollbar */
-  width: 8px;
-  pointer-events: none; /* rail itself is transparent to clicks; markers re-enable */
-  overflow: hidden;
-  z-index: 10;
-}
-
-.terminal-marker {
-  position: absolute;
-  right: 0;
-  width: 8px;
-  pointer-events: auto;
-  cursor: pointer;
-  box-sizing: border-box;
 }
 
 /* ── scrollbar rail ─────────────────────────────────────────────── */

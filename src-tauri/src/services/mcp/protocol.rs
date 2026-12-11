@@ -125,7 +125,8 @@ pub fn answer_local(id: &Value, method: &str, params: &Value) -> Option<Value> {
 
 const INSTRUCTIONS: &str = "HoTTY is the user's terminal emulator (SSH, Telnet, serial, WSL, \
 local shells). Start with list_sessions to see the open tabs; every other tool takes a \
-session_id from that list. Give `purpose` with every call that needs approval: one short \
+session_id from that list. To open a new tab, take a host_id from list_hosts: a saved host, \
+or one of this PC's local shells (PowerShell, Command Prompt, WSL, Git Bash). Give `purpose` with every call that needs approval: one short \
 sentence, in the user's language, saying why you are doing it; the user reads it in the \
 approval dialog next to the command. read_screen shows what the user sees; read_new_output returns only \
 what arrived since your last read of that tab; send_command returns its own output. \
@@ -198,8 +199,9 @@ pub fn tool_catalogue() -> Vec<Value> {
         ),
         tool(
             "list_hosts",
-            "List the saved connections in HoTTY's host tree (id, name, folder, protocol, host). \
-             No credentials are returned.",
+            "List the saved connections in HoTTY's host tree (id, name, folder, protocol, host), \
+             and in local_shells the shells this PC can open without a login (PowerShell, \
+             Command Prompt, each WSL distribution, Git Bash). No credentials are returned.",
             json!({ "query": { "type": "string", "description": "Optional filter on name or host." } }),
             &[],
             true,
@@ -256,8 +258,8 @@ pub fn tool_catalogue() -> Vec<Value> {
         ),
         tool(
             "connect",
-            "Open a saved host-tree connection in a new visible tab. The user approves it in \
-             HoTTY first; credentials stay inside HoTTY.",
+            "Open a saved host-tree connection, or a local shell, in a new visible tab. The \
+             user approves it in HoTTY first; credentials stay inside HoTTY.",
             json!({
                 "host_id": { "type": "string", "description": "An id from list_hosts." },
                 "purpose": purpose_arg()
@@ -355,7 +357,9 @@ pub fn client_label(params: &Value) -> Option<String> {
     }
 }
 
-/// Id prefix of AI worker sessions (no tab). Mirrors `WORKER_SESSION_PREFIX`.
+/// Id prefix of the AI worker sessions (no tab) that v2.2 removed (ADR-029).
+/// Nothing mints it now; still refused, so an id of a tab-less session can
+/// never be driven from an AI app.
 const WORKER_SESSION_PREFIX: &str = "h-";
 
 fn str_arg<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, String> {
@@ -367,7 +371,7 @@ fn str_arg<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Strin
 fn session_id(args: &Map<String, Value>) -> Result<String, String> {
     let id = str_arg(args, "session_id")?;
     if id.is_empty() || id.len() > 200 || id.chars().any(char::is_control) {
-        return Err("invalid session_id".into());
+        return Err("invalid session_id; use one from list_sessions".into());
     }
     if id.starts_with(WORKER_SESSION_PREFIX) {
         return Err("that session has no tab; use a session_id from list_sessions".into());
@@ -407,7 +411,10 @@ pub fn validate_command(cmd: &str) -> Result<(), String> {
         ));
     }
     if cmd.chars().any(char::is_control) {
-        return Err("command must be one line without control characters".into());
+        return Err(
+            "command must be one line without control characters; send each line with its own send_command"
+                .into(),
+        );
     }
     if cmd.chars().any(is_format_char) {
         return Err("command must not contain invisible formatting characters".into());
@@ -490,7 +497,7 @@ pub fn parse_tool_call(params: &Value) -> Result<ToolCall, String> {
         "read_log" => {
             let path = str_arg(args, "path")?;
             if path.is_empty() || path.len() > 1024 || path.chars().any(char::is_control) {
-                return Err("invalid path".into());
+                return Err("invalid path; use a path from list_logs".into());
             }
             let tail = int_arg(args, "tail_lines", 1, 5000, 200)?;
             (
@@ -525,7 +532,7 @@ pub fn parse_tool_call(params: &Value) -> Result<ToolCall, String> {
         "connect" => {
             let host = str_arg(args, "host_id")?;
             if host.is_empty() || host.len() > 200 || host.chars().any(char::is_control) {
-                return Err("invalid host_id".into());
+                return Err("invalid host_id; use one from list_hosts".into());
             }
             (json!({ "host_id": host }), Route::AnyWindow, true)
         }
@@ -672,6 +679,13 @@ mod tests {
         assert!(!needs("read_screen", json!({})));
         let c = parse_tool_call(&json!({"name":"connect","arguments":{"host_id":"x"}})).unwrap();
         assert!(c.needs_approval);
+        // A local shell opens through the same approval-gated connect.
+        let c = parse_tool_call(
+            &json!({"name":"connect","arguments":{"host_id":"local:wsl:Ubuntu-24.04"}}),
+        )
+        .unwrap();
+        assert!(c.needs_approval);
+        assert_eq!(c.args["host_id"], "local:wsl:Ubuntu-24.04");
     }
 
     #[test]
@@ -761,6 +775,23 @@ mod tests {
         assert!(r.is_err());
         let r = parse_tool_call(&json!({"name":"read_screen","arguments":{}}));
         assert!(r.is_err());
+    }
+
+    /// A small local model recovers from a bad call only if the error says
+    /// which tool gives a valid value, so each refusal names it.
+    #[test]
+    fn bad_arguments_name_the_tool_that_gives_a_valid_one() {
+        let err = |name: &str, args: Value| {
+            parse_tool_call(&json!({ "name": name, "arguments": args })).unwrap_err()
+        };
+        assert!(err("read_screen", json!({ "session_id": "a\nb" })).contains("list_sessions"));
+        assert!(err("read_log", json!({ "path": "" })).contains("list_logs"));
+        assert!(err("connect", json!({ "host_id": "" })).contains("list_hosts"));
+        assert!(err(
+            "send_command",
+            json!({ "session_id": "s1", "command": "a\nb" })
+        )
+        .contains("its own send_command"));
     }
 
     #[test]

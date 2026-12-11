@@ -12,3 +12,46 @@
   word-break: break-all;
   user-select: text;
 }
+
+/* One command list: the add row, then the entries as removable tags. */
+.mcp-command-list-row {
+  display: flex;
+  gap: 8px;
+}
+
+.mcp-command-list-row input {
+  flex: 1;
+}
+
+.mcp-command-list-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mcp-command-list-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background-color: var(--bg-tertiary);
+  border-radius: 4px;
+  font-size: calc(var(--font-size-base) - 2px);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+}
+
+.mcp-command-list-tag button {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: calc(var(--font-size-base) - 2px);
+  line-height: 1;
+}
+
+.mcp-command-list-tag button:hover {
+  color: var(--text-primary);
+}

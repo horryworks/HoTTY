@@ -1,7 +1,6 @@
 import { useState, type ComponentProps, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { useUiOverlayStore } from '../../stores/uiOverlayStore';
 import type { DockPosition } from '../../types/appTypes';
 import { AppSidebarBottom, AppSidebarTop } from '../AppSidebar/AppSidebar';
 import { TabBar } from '../TabBar/TabBar';
@@ -76,17 +75,14 @@ export function Dock({ onOpenSettings, onOpenHelp, mcpClients, onOpenMcpSettings
   const endDrag = () => {
     setDragging(false);
     setDropEdge(null);
-    useUiOverlayStore.getState().setSessionDragging(false);
   };
 
   const onGripDragStart = (e: DragEvent) => {
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData(DOCK_DRAG_TYPE, position);
     e.dataTransfer.setData('text/plain', '');
-    // Hide Web Browser pages (native windows) so the drop zones over them get
-    // the drag events. Showing the zones is deferred: changing the DOM inside
-    // dragstart makes some engines cancel the drag.
-    useUiOverlayStore.getState().setSessionDragging(true);
+    // Showing the drop zones is deferred: changing the DOM inside dragstart
+    // makes some engines cancel the drag.
     setTimeout(() => setDragging(true), 0);
   };
 

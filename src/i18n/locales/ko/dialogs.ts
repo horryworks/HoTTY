@@ -1,15 +1,6 @@
 // Modal dialogs — confirmation, paste, SSH host key, system prompt,
 // Ask AI, IAP VM start, and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
-  closeAiWindow: {
-    title: 'AI Chat 닫기',
-    message_one: '이 창을 닫으면 대화 {{count}}개가 끝납니다.',
-    message_other: '이 창을 닫으면 대화 {{count}}개가 끝납니다.',
-    workers_one: 'AI가 연 터미널 {{count}}개도 함께 끊습니다.',
-    workers_other: 'AI가 연 터미널 {{count}}개도 함께 끊습니다.',
-    hint: '남기려면 «되돌리기»를 사용하세요.',
-    confirmLabel: '닫기',
-  },
   confirm: {
     title: '확인',
     // Default confirm-button label when a caller does not pass one.
@@ -20,17 +11,19 @@ export const dialogs = {
       command: "{{client}} · 이 명령을 실행할까요?",
       key: "{{client}} · 이 키를 누를까요?",
       connect: "{{client}} · 이 호스트에 연결할까요?",
+      shell: "{{client}} · 이 PC에서 셸을 열까요?",
       disconnect: "{{client}} · 이 탭을 닫을까요?",
     },
     allow: {
       command: "실행",
       key: "누르기",
       connect: "연결",
+      shell: "열기",
       disconnect: "닫기",
     },
     refuse: "거부",
-    verdictSafe: "자동 실행 규칙: 읽기 전용",
-    verdictUnsure: "자동 실행 규칙: 읽기 전용인지 알 수 없음",
+    verdictSafe: "안전으로 표시됨 (읽기 전용)",
+    verdictUnsure: "안전으로 표시되지 않음",
     screen: "화면:",
     purpose: "{{client}}의 설명:",
   },
@@ -50,11 +43,6 @@ export const dialogs = {
     reject: '거부',
     acceptOnce: '한 번만 허용',
     acceptRemember: '허용 및 기억',
-  },
-  systemPrompt: {
-    ariaLabel: '시스템 프롬프트 뷰어',
-    // {{persona}} is interpolated.
-    title: '시스템 프롬프트 — {{persona}}',
   },
   iapVmStart: {
     title: 'GCE VM을 시작하시겠습니까?',

@@ -1,6 +1,5 @@
 import { syncStoreAcrossWindows } from '../utils/crossWindowSync';
 import { useSettingsStore } from './settingsStore';
-import { useBookmarkStore } from './bookmarkStore';
 
 /**
  * Wire up cross-window sync for the shared (non-per-window) Zustand stores.
@@ -10,15 +9,10 @@ import { useBookmarkStore } from './bookmarkStore';
  * unit tests and bloat load order). Call once at app startup, gated on
  * `IS_TAURI` — see {@link ../App}.
  *
- * Returns a disposer that tears down both subscriptions; the caller MUST invoke
+ * Returns a disposer that tears down the subscription; the caller MUST invoke
  * it on cleanup, otherwise React StrictMode's mount→unmount→remount would leak
  * a duplicate subscriber + event listener per store (causing double broadcasts).
  */
 export function initSharedStoreSync(): () => void {
-  const disposeSettings = syncStoreAcrossWindows(useSettingsStore, 'hotty-settings');
-  const disposeBookmarks = syncStoreAcrossWindows(useBookmarkStore, 'hotty-bookmarks');
-  return () => {
-    disposeSettings();
-    disposeBookmarks();
-  };
+  return syncStoreAcrossWindows(useSettingsStore, 'hotty-settings');
 }

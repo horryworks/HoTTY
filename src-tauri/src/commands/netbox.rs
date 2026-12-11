@@ -88,7 +88,7 @@ pub async fn netbox_connect(
         // never be sent to another, and `base_url` arrives as a parameter on
         // every later call. See `NetboxState::token_for`.
         if let Err(e) = state.save_credentials(&base, &token) {
-            // Mirrors the AI providers: the connection is good for this
+            // The connection is good for this
             // session; only persistence failed, and saying so is more useful
             // than refusing a working connection.
             log::error!(

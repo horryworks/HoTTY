@@ -14,9 +14,6 @@ import type {
   Theme,
   HostEntry,
   HostTreeNode,
-  AIChatResponseData,
-  CommandExecutionMode,
-  PersonaDefinition,
   UpdateInfo,
 } from './appTypes';
 
@@ -30,8 +27,8 @@ describe('appTypes', () => {
   });
 
   it('FeatureId accepts every declared member', () => {
-    const values: FeatureId[] = ['ai-chat', 'log-viewer', 'ping-monitor', 'file-server', 'web-browser', 'interface-traffic'];
-    expect(values).toHaveLength(6);
+    const values: FeatureId[] = ['log-viewer', 'ping-monitor', 'file-server', 'interface-traffic'];
+    expect(values).toHaveLength(4);
   });
 
   it('Encoding accepts every declared member', () => {
@@ -46,11 +43,6 @@ describe('appTypes', () => {
 
   it('SessionStatus accepts every declared member', () => {
     const values: SessionStatus[] = ['connected', 'disconnected'];
-    expect(values).toHaveLength(2);
-  });
-
-  it('CommandExecutionMode accepts every declared member', () => {
-    const values: CommandExecutionMode[] = ['ask-before-execute', 'auto-execute-safe'];
     expect(values).toHaveLength(2);
   });
 
@@ -143,38 +135,6 @@ describe('appTypes', () => {
       ],
     };
     expect(node.children?.[0]?.entry?.protocol).toBe('telnet');
-  });
-
-  it('AIChatResponseData is a discriminated union with usageMetadata only on the done event', () => {
-    const chunk: AIChatResponseData = {
-      sessionId: 's',
-      responseType: 'chunk',
-      content: 'hello',
-    };
-    const done: AIChatResponseData = {
-      sessionId: 's',
-      responseType: 'done',
-      content: '',
-      usageMetadata: { totalTokenCount: 5 },
-    };
-    // A done event may omit usageMetadata (optional on that variant).
-    const doneNoUsage: AIChatResponseData = {
-      sessionId: 's',
-      responseType: 'done',
-      content: '',
-    };
-    expect(chunk.responseType).toBe('chunk');
-    expect(done.responseType === 'done' && done.usageMetadata?.totalTokenCount).toBe(5);
-    expect(doneNoUsage.responseType === 'done' && doneNoUsage.usageMetadata).toBeUndefined();
-  });
-
-  it('PersonaDefinition carries id, label and systemPrompt', () => {
-    const persona: PersonaDefinition = {
-      id: 'p',
-      label: 'General',
-      systemPrompt: 'You are helpful.',
-    };
-    expect(persona.systemPrompt).toBe('You are helpful.');
   });
 
   it('UpdateInfo has isNewer flag', () => {

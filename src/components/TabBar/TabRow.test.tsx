@@ -112,41 +112,27 @@ describe('TabRow', () => {
   });
 
   it("says what kind of pane a feature tab named after its content is, and nothing when it isn't", () => {
-    const site = makeTabItem('w1', {
+    const named = makeTabItem('pm1', {
       kind: 'feature',
-      featureType: 'web-browser',
-      displayName: 'example.com',
+      featureType: 'ping-monitor',
+      displayName: 'Core switches',
       status: undefined,
       detail: undefined,
     });
-    const { row, unmount } = renderRow({ item: site, label: 'example.com' });
-    expect(row.querySelector('.tab-detail')?.textContent).toContain('Web Browser');
+    const { row, unmount } = renderRow({ item: named, label: 'Core switches' });
+    expect(row.querySelector('.tab-detail')?.textContent).toContain('Ping Monitor');
     // Feature tabs carry no connection state.
     expect(row.querySelector('.tab-state-dot')).toBeNull();
     unmount();
 
-    const plain = renderRow({ item: { ...site, displayName: 'Web Browser' }, label: 'Web Browser' });
+    const plain = renderRow({ item: { ...named, displayName: 'Ping Monitor' }, label: 'Ping Monitor' });
     expect(plain.row.querySelector('.tab-detail')).toBeNull();
   });
 
-  it("offers the AI link button on terminals only, and passes it the item and the watcher's color", () => {
-    const onWatchClick = vi.fn();
-    const item = makeTabItem('s1', { isWatching: true, watchColorIndex: 1 });
-    const { row, onSelect, unmount } = renderRow({ item, onWatchClick });
-    expect(Array.from(row.classList)).toEqual(expect.arrayContaining(['gemini-linked-tab']));
-    expect(row.style.getPropertyValue('--tab-watch-color')).toBe('var(--pane-color-2)');
-    fireEvent.click(screen.getByRole('button', { name: 'Stop AI Watch' }));
-    expect(onWatchClick.mock.calls[0][1]).toBe(item);
-    expect(onSelect).not.toHaveBeenCalled();
-    unmount();
-
-    renderRow({ item: makeTabItem('f1', { kind: 'feature', featureType: 'ping-monitor' }), onWatchClick });
+  it('has no AI link button (AI watch was removed in v2.2)', () => {
+    const { row } = renderRow();
     expect(screen.queryByRole('button', { name: /AI Watch/ })).toBeNull();
-  });
-
-  it('has no AI link button when watching is not available', () => {
-    renderRow();
-    expect(screen.queryByRole('button', { name: /AI Watch/ })).toBeNull();
+    expect(Array.from(row.classList)).not.toContain('gemini-linked-tab');
   });
 
   it('marks the active tab and where a drag would drop', () => {

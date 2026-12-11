@@ -17,7 +17,7 @@ describe('HelpModal', () => {
     render(<HelpModal open={true} onClose={() => {}} />);
     expect(screen.getByText('Shortcuts')).toBeTruthy();
     expect(screen.getByText('Getting Started')).toBeTruthy();
-    expect(screen.getByText('AI Quick Start Guide')).toBeTruthy();
+    expect(screen.getByText('AI apps (MCP)')).toBeTruthy();
     expect(screen.getByText('Themes & Appearance')).toBeTruthy();
   });
 
@@ -79,16 +79,12 @@ describe('HelpModal', () => {
     expect(document.querySelector('.settings-modal-overlay')).toBeNull();
   });
 
-  it('renders terminal marker visual guide', () => {
+  it('has no AI Chat, Web Browser or prompt-marker sections any more (v2.2)', () => {
     render(<HelpModal open={true} onClose={() => {}} />);
-    expect(document.querySelector('.help-visual-guide')).toBeTruthy();
-    expect(document.querySelector('.marker-red')).toBeTruthy();
-    expect(document.querySelector('.marker-blue')).toBeTruthy();
-  });
-
-  it('renders AI provider comparison table', () => {
-    render(<HelpModal open={true} onClose={() => {}} />);
-    expect(document.querySelector('.help-auth-table')).toBeTruthy();
+    expect(screen.queryByText('AI Quick Start Guide')).toBeNull();
+    expect(document.querySelector('.help-visual-guide')).toBeNull();
+    expect(document.querySelector('.help-auth-table')).toBeNull();
+    expect(screen.queryByText(/Web Browser/)).toBeNull();
   });
 });
 

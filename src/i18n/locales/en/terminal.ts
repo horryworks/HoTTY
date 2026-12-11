@@ -4,9 +4,4 @@
 export const terminal = {
   sendEnablePassword: "Send enable password (Ctrl+Shift+E)",
   scrollbar: 'Terminal scrollbar',
-  markerRail: 'Prompt markers',
-  promptMarker: 'Jump to prompt',
-  outputMarker: 'Select output block',
-  askAiInputTitle: 'Ask AI',
-  askAiInputPlaceholder: 'Ask AI about the selection… (Enter to send)',
 } as const;

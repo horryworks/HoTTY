@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tauriService } from '../../services/tauriService';
-import { renderMarkdown } from '../../utils/markdown';
-import { MarkdownContent } from '../MarkdownContent/MarkdownContent';
 import type { ReleaseEntry, UpdaterProgress } from '../../types/appTypes';
 import './VersionsTab.css';
 
@@ -226,7 +224,10 @@ export function VersionsTab() {
                     <p className="versions-status">{t('settings.versions.selectPrompt')}</p>
                 )}
                 {selected && selected.notes && (
-                    <MarkdownContent sanitizedHtml={renderMarkdown(selected.notes)} />
+                    // Shown as the text GitHub holds. Markdown is no longer
+                    // rendered anywhere in the app (ADR-029), so a note can
+                    // never make the page fetch something.
+                    <pre className="versions-notes-text">{selected.notes}</pre>
                 )}
                 {selected && !selected.notes && (
                     <p className="versions-status">{t('settings.versions.noNotes')}</p>

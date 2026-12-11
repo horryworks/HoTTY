@@ -14,10 +14,16 @@ const mockSessions = new Map<string, { id: string; term: FocusableTerm }>();
 // Capture the onPasteRequest callback App passes into useSessionManager so
 // tests can drive the paste flow without going through xterm.
 let capturedOnPasteRequest: ((sessionId: string) => void | Promise<void>) | null = null;
+// …and the onSessionRemoved callback, which the auto-close path (a failed or
+// ended connection) calls after it drops the session record.
+let capturedOnSessionRemoved: ((sessionId: string) => void) | null = null;
 
 vi.mock('./hooks/useSessionManager', () => ({
-  useSessionManager: (opts: { onPasteRequest?: (sessionId: string) => void } = {}) => {
+  useSessionManager: (
+    opts: { onPasteRequest?: (sessionId: string) => void; onSessionRemoved?: (sessionId: string) => void } = {},
+  ) => {
     capturedOnPasteRequest = opts.onPasteRequest ?? null;
+    capturedOnSessionRemoved = opts.onSessionRemoved ?? null;
     return {
       sessions: mockSessions,
       openSession: mockOpenSession,
@@ -224,6 +230,7 @@ describe('App', () => {
     mockCloseSession.mockReset().mockResolvedValue(undefined);
     mockSessions.clear();
     capturedOnPasteRequest = null;
+    capturedOnSessionRemoved = null;
     pasteModalProps = null;
     (tauriService.readClipboard as Mock).mockReset().mockResolvedValue('');
     (tauriService.sendInput as Mock).mockReset().mockResolvedValue(undefined);
@@ -352,6 +359,23 @@ describe('App', () => {
     expect(mockCloseSession).toHaveBeenCalledWith('sess-1');
     expect(Object.values(usePaneStore.getState().paneAllocations)).not.toContain('sess-1');
     expect(usePaneStore.getState().sessionOrder).not.toContain('sess-1');
+  });
+
+  // A connection that fails or ends is closed by useSessionManager on its own
+  // (no user action), which then reports the removal. The tab and its pane
+  // slot must go with it, or the layout keeps a session that no longer exists.
+  it('releases the pane when a session closes itself (failed or ended connection)', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId('new-btn'));
+    await screen.findByTestId('connect-form');
+    fireEvent.click(screen.getByTestId('submit-connect'));
+    expect(usePaneStore.getState().sessionOrder).toContain('sess-1');
+
+    expect(capturedOnSessionRemoved).not.toBeNull();
+    act(() => capturedOnSessionRemoved!('sess-1'));
+
+    expect(usePaneStore.getState().sessionOrder).not.toContain('sess-1');
+    expect(Object.values(usePaneStore.getState().paneAllocations)).not.toContain('sess-1');
   });
 
   // Helper: drive the paste-confirmation modal flow up to the point where the

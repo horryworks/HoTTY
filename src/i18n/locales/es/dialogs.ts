@@ -1,15 +1,6 @@
 // Diálogos modales — confirmación, pegar, clave de host SSH,
 // prompt del sistema, Preguntar a la IA, inicio de VM IAP y Guardar en árbol de hosts.
 export const dialogs = {
-  closeAiWindow: {
-    title: 'Cerrar AI Chat',
-    message_one: 'Al cerrar esta ventana terminará {{count}} conversación.',
-    message_other: 'Al cerrar esta ventana terminarán {{count}} conversaciones.',
-    workers_one: 'También se desconectará la terminal que abrió la IA.',
-    workers_other: 'También se desconectarán las {{count}} terminales que abrió la IA.',
-    hint: 'Para conservarlas, usa «Devolver» en su lugar.',
-    confirmLabel: 'Cerrar',
-  },
   confirm: {
     title: 'Confirmar',
     // Etiqueta predeterminada del botón de confirmación cuando quien lo invoca no la pasa.
@@ -20,17 +11,19 @@ export const dialogs = {
       command: "{{client}} · ¿Ejecutar este comando?",
       key: "{{client}} · ¿Pulsar esta tecla?",
       connect: "{{client}} · ¿Conectar a este host?",
+      shell: "{{client}} · ¿Abrir un shell en este PC?",
       disconnect: "{{client}} · ¿Cerrar esta pestaña?",
     },
     allow: {
       command: "Ejecutar",
       key: "Pulsar",
       connect: "Conectar",
+      shell: "Abrir",
       disconnect: "Cerrar",
     },
     refuse: "Rechazar",
-    verdictSafe: "Reglas de ejecución automática: solo lectura",
-    verdictUnsure: "Reglas de ejecución automática: no consta que sea solo lectura",
+    verdictSafe: "Marcado como seguro (solo lectura)",
+    verdictUnsure: "No marcado como seguro",
     screen: "Pantalla:",
     purpose: "Motivo, según {{client}}:",
   },
@@ -50,11 +43,6 @@ export const dialogs = {
     reject: 'Rechazar',
     acceptOnce: 'Aceptar una vez',
     acceptRemember: 'Aceptar y recordar',
-  },
-  systemPrompt: {
-    ariaLabel: 'Visor del prompt del sistema',
-    // {{persona}} se interpola.
-    title: 'Prompt del sistema — {{persona}}',
   },
   iapVmStart: {
     title: '¿Iniciar VM de GCE?',

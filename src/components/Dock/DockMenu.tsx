@@ -25,8 +25,7 @@ const MARGIN = 4;
 /**
  * A popover that belongs to a button in the dock. It is `position: fixed` so
  * the dock's own overflow never clips it, and it carries the `dock-menu`
- * class, which is listed in `OVERLAY_SELECTOR`: while it is open a Web Browser
- * pane's native page is hidden instead of painting over it.
+ * class.
  *
  * The position is written straight to the DOM after layout, because it
  * depends on the menu's own measured size.

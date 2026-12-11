@@ -18,9 +18,6 @@ import {
   parseCsv,
   type CsvCell,
 } from './logCsv';
-import { MAX_MARKDOWN_BYTES, highlightHtml, isMarkdownFile } from './logMarkdown';
-import { MarkdownContent } from '../MarkdownContent/MarkdownContent';
-import { renderMarkdown } from '../../utils/markdown';
 import { Segmented } from '../PaneTools/PaneTools';
 import { describeLogFile, followInterval, groupByDay, isLive } from './logFileInfo';
 import type { LogFile } from '../../types/appTypes';
@@ -80,14 +77,9 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
   const [matchIndex, setMatchIndex] = useState(0);
   // A .csv opens as a table; the toggle lets the user drop back to raw text.
   const [csvAsTable, setCsvAsTable] = useState(true);
-  // A .md opens formatted, for the same reason. Like `csvAsTable` this is a
-  // pane-level preference, not per-file — flipping to the source stays flipped
-  // while the user walks the file list.
-  const [mdRendered, setMdRendered] = useState(true);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const currentMatchRef = useRef<HTMLElement | null>(null);
-  const mdRef = useRef<HTMLDivElement>(null);
 
   /**
    * Read the folder's file list. A quiet read (the periodic refresh) leaves the
@@ -258,44 +250,23 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
     [csvTable, searchRegex, filterOnly],
   );
 
-  // ---- Markdown view -------------------------------------------------------
-
-  const isMd = !!selectedFile && isMarkdownFile(selectedFile.name);
-  // Formatting is synchronous (marked, then a walk over every text node), so a
-  // huge file would freeze the pane. Past the cap it stays raw text.
-  const mdTooLarge = isMd && content.length > MAX_MARKDOWN_BYTES;
-  const showMarkdown = isMd && mdRendered && !mdTooLarge;
-
-  const mdHtml = useMemo(
-    () => (showMarkdown ? renderMarkdown(content) : null),
-    [showMarkdown, content],
-  );
-
-  // Split from `mdHtml` on purpose: stepping through matches only toggles a
-  // class on one <mark> (see the effect below), so neither the markdown parse
-  // nor the highlight walk re-runs on next/previous.
-  const mdHighlight = useMemo(
-    () => (mdHtml !== null && searchRegex ? highlightHtml(mdHtml, searchRegex, MAX_MATCHES) : null),
-    [mdHtml, searchRegex],
-  );
-
   // Highlight mode: one <pre> whose children alternate plain text and <mark>,
   // so the DOM cost is O(matches) rather than O(lines).
   const highlight = useMemo(
     () =>
-      !showCsvTable && !showMarkdown && searchRegex && !filterOnly
+      !showCsvTable && searchRegex && !filterOnly
         ? splitByMatches(content, searchRegex, MAX_MATCHES)
         : null,
-    [showCsvTable, showMarkdown, content, searchRegex, filterOnly],
+    [showCsvTable, content, searchRegex, filterOnly],
   );
 
   // Filter mode: only the lines that contain a match.
   const filtered = useMemo(
     () =>
-      !showCsvTable && !showMarkdown && searchRegex && filterOnly
+      !showCsvTable && searchRegex && filterOnly
         ? filterMatchingLines(content, searchRegex, MAX_MATCHES)
         : null,
-    [showCsvTable, showMarkdown, content, searchRegex, filterOnly],
+    [showCsvTable, content, searchRegex, filterOnly],
   );
 
   // Pre-split each surviving line once, so stepping through matches doesn't
@@ -309,9 +280,9 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
   );
 
   const matchCount =
-    csvView?.total ?? mdHighlight?.total ?? highlight?.total ?? filtered?.lines.length ?? 0;
+    csvView?.total ?? highlight?.total ?? filtered?.lines.length ?? 0;
   const matchesTruncated =
-    csvView?.truncated ?? mdHighlight?.truncated ?? highlight?.truncated ?? filtered?.truncated ?? false;
+    csvView?.truncated ?? highlight?.truncated ?? filtered?.truncated ?? false;
   // Clamp during render so a shrinking result set can never index out of range
   // before the reset effect below runs.
   const currentMatch = matchCount === 0 ? 0 : Math.min(matchIndex, matchCount - 1);
@@ -320,29 +291,12 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
   const selectedPath = selectedFile?.path ?? null;
   useEffect(() => {
     setMatchIndex(0);
-  }, [debouncedQuery, caseSensitive, useRegex, filterOnly, csvAsTable, mdRendered, selectedPath]);
+  }, [debouncedQuery, caseSensitive, useRegex, filterOnly, csvAsTable, selectedPath]);
 
   // Bring the focused match into view. No smooth scrolling — keep it snappy.
   useEffect(() => {
     currentMatchRef.current?.scrollIntoView({ block: 'center' });
   }, [currentMatch, highlight, filtered, csvView]);
-
-  // The markdown view is set through innerHTML, so its <mark>s cannot carry a
-  // React ref. Focus them by their ordinal instead: a class swap on two
-  // elements, with no re-render of the document.
-  //
-  // `loading` is a dependency because a refresh unmounts the view and mounts a
-  // fresh copy of the same HTML — `currentMatch` and `mdHighlight` are
-  // unchanged, so without it the new copy would never get its `.current`.
-  useEffect(() => {
-    const root = mdRef.current;
-    if (!root) return;
-    root.querySelector('.log-viewer-mark.current')?.classList.remove('current');
-    const el = root.querySelector<HTMLElement>(`.log-viewer-mark[data-match-index="${currentMatch}"]`);
-    if (!el) return;
-    el.classList.add('current');
-    el.scrollIntoView({ block: 'center' });
-  }, [currentMatch, mdHighlight, loading]);
 
   const setCurrentMatchRef = useCallback((el: HTMLElement | null) => {
     currentMatchRef.current = el;
@@ -523,17 +477,6 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
                   ariaLabel={t('panes.logViewer.viewAria')}
                 />
               )}
-              {isMd && (
-                <Segmented
-                  options={[
-                    { value: 'formatted', label: t('panes.logViewer.viewFormatted') },
-                    { value: 'text', label: t('panes.logViewer.viewText') },
-                  ]}
-                  value={mdRendered ? 'formatted' : 'text'}
-                  onChange={(v) => setMdRendered(v === 'formatted')}
-                  ariaLabel={t('panes.logViewer.viewAria')}
-                />
-              )}
               <button
                 type="button"
                 className={`log-viewer-follow${follow ? ' on' : ''}`}
@@ -621,10 +564,9 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
                   { value: 'all', label: t('panes.logViewer.linesAll') },
                   { value: 'matching', label: t('panes.logViewer.linesMatching') },
                 ]}
-                value={filterOnly && !showMarkdown ? 'matching' : 'all'}
+                value={filterOnly ? 'matching' : 'all'}
                 onChange={(v) => setFilterOnly(v === 'matching')}
                 ariaLabel={t('panes.logViewer.linesAria')}
-                disabled={showMarkdown}
               />
             </div>
           )}
@@ -674,11 +616,6 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
                 </div>
               )
             )}
-            {!loading && selectedFile && showMarkdown && (
-              <div className="log-viewer-md" ref={mdRef}>
-                <MarkdownContent sanitizedHtml={mdHighlight?.html ?? mdHtml ?? ''} />
-              </div>
-            )}
             {!loading && selectedFile && !csvView && filteredRows && (
               filteredRows.length === 0 ? (
                 <div className="log-viewer-placeholder">{t('panes.logViewer.noMatches')}</div>
@@ -699,17 +636,10 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
                 </div>
               )
             )}
-            {!loading && selectedFile && !csvView && !showMarkdown && !filteredRows && (
-              <>
-                {mdTooLarge && mdRendered && (
-                  <div className="log-viewer-md-notice">
-                    {t('panes.logViewer.mdTooLarge')}
-                  </div>
-                )}
-                <pre className="log-viewer-pre">
-                  {highlight ? renderSegments(highlight.segments, 0) : content}
-                </pre>
-              </>
+            {!loading && selectedFile && !csvView && !filteredRows && (
+              <pre className="log-viewer-pre">
+                {highlight ? renderSegments(highlight.segments, 0) : content}
+              </pre>
             )}
             {!loading && !selectedFile && folderPath && (
               <div className="log-viewer-placeholder">{t('panes.logViewer.selectFile')}</div>

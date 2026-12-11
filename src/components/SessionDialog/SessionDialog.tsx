@@ -12,8 +12,6 @@ import { findFolder } from '../../utils/netboxPlacement';
 import { nodeIcon } from '../../utils/nodeIcon';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import { GcpInstancesPane, type VmSelection } from '../GcpInstancesPane/GcpInstancesPane';
-import { BookmarkTree } from '../BookmarkTree/BookmarkTree';
-import { flattenBookmarks } from '../BookmarkTree/bookmarkTreeHelpers';
 import { useDragSafeClick } from '../../hooks/useDragSafeClick';
 import { Dialog } from '../Dialog/Dialog';
 import { useSshKeys } from '../../hooks/useSshKeys';
@@ -24,7 +22,7 @@ import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal'
 import { useResize } from '../../hooks/useResize';
 import { useSettingsStore } from '../../stores/settingsStore';
 import type { SessionRecord } from '../../hooks/useSessionManager';
-import type { HostTreeNode, HostEntry, ProtocolId, Encoding, BookmarkNode, SessionDialogKind, SessionDialogPrefill, SessionDialogProtocolPick } from '../../types/appTypes';
+import type { HostTreeNode, HostEntry, ProtocolId, Encoding, SessionDialogKind, SessionDialogProtocolPick } from '../../types/appTypes';
 import type {
     SshConnectionConfig,
     TelnetConnectionConfig,
@@ -86,16 +84,6 @@ interface SessionDialogProps {
      * dialog falls back to never clearing on connect.
      */
     sessions?: Map<string, SessionRecord>;
-    /** Open a Web Browser pane from the Web tab and close the dialog. With a URL
-     *  (a bookmark) it loads that site; without one it opens a blank tab. */
-    onOpenBookmark?: (url?: string) => void;
-    /**
-     * Pre-fill the New Connection form (ADR-AI-007): an AI connect request whose
-     * host needs a human-supplied secret lands here with protocol / host / port /
-     * username set, so the user only types the password. Applied whenever the
-     * dialog is open and `nonce` changes.
-     */
-    prefill?: SessionDialogPrefill;
     /**
      * Which dialog this is (the New Session menu row it was opened from). Each
      * shows only what its kind needs; the default is the host tree.
@@ -134,9 +122,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     onConnected,
     onCancelConnect,
     sessions,
-    onOpenBookmark,
-    prefill,
-    kind: requestedKind = 'hosts',
+    kind = 'hosts',
     initialProtocol,
     onManageCredentials,
 }) => {
@@ -144,10 +130,6 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
     const hostManager = useHostManager();
     const netboxSync = useNetboxSync();
     const settings = useSettingsStore();
-    // The Web (bookmarks) dialog follows the Settings → Features "Web Browser"
-    // toggle; with it off the host tree opens instead.
-    const webEnabled = settings.enabledFeatures['web-browser'];
-    const kind: SessionDialogKind = requestedKind === 'web' && !webEnabled ? 'hosts' : requestedKind;
 
     const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
     const [isDecrypting, setIsDecrypting] = useState(false);
@@ -449,37 +431,12 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setFixedTerminalSize('default');
     }, []);
 
-    // AI connect request needing a human-supplied secret (ADR-AI-007): pre-fill
-    // the New Connection form so the user only has to type the password. Keyed
-    // on the prefill NONCE (mirrored through a ref, synced in its own effect) so
-    // an identical request re-applies while a mere re-render of the same request
-    // leaves the user's edits alone — without an exhaustive-deps suppression,
-    // which would make the React Compiler skip this component.
-    const prefillRef = useRef(prefill);
-    useEffect(() => { prefillRef.current = prefill; }, [prefill]);
-    const prefillNonce = prefill?.nonce;
-    // True while the form holds values the AI pre-filled. Those belong to that one
-    // request: closing the dialog clears them (see the close effect), or the AI's
-    // display name would become the name of the next, unrelated connection.
-    const filledFromPrefillRef = useRef(false);
-    useEffect(() => {
-        const p = prefillRef.current;
-        if (!isOpen || !p || p.nonce !== prefillNonce) return;
-        /* eslint-disable react-hooks/set-state-in-effect */
-        setNewConnectionDraft(null);
-        resetForm();
-        setProtocol(p.protocol);
-        setPort(String(p.port));
-        setHost(p.host);
-        setUsername(p.username ?? '');
-        setDisplayName(p.displayName ?? '');
-        filledFromPrefillRef.current = true;
-        /* eslint-enable react-hooks/set-state-in-effect */
-    }, [isOpen, prefillNonce, resetForm]);
-
     // SSH or Telnet picked in the dock's New Session menu: a blank New
-    // Connection form of that protocol. Keyed on the nonce the same way as the
-    // prefill.
+    // Connection form of that protocol. Keyed on the pick's NONCE (mirrored
+    // through a ref, synced in its own effect) so picking the same protocol
+    // again re-applies while a mere re-render leaves the user's edits alone —
+    // without an exhaustive-deps suppression, which would make the React
+    // Compiler skip this component.
     const initialProtocolRef = useRef(initialProtocol);
     useEffect(() => { initialProtocolRef.current = initialProtocol; }, [initialProtocol]);
     const initialProtocolNonce = initialProtocol?.nonce;
@@ -552,12 +509,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setConnectingSessionId(null);
         setConnectError(null);
         setIapPhase(null);
-        if (filledFromPrefillRef.current) {
-            filledFromPrefillRef.current = false;
-            resetForm();
-        }
         /* eslint-enable react-hooks/set-state-in-effect */
-    }, [isOpen, resetForm]);
+    }, [isOpen]);
 
     // Subscribe to GCP/IAP connect-phase progress so the connecting spinner shows
     // a live phase label ("Registering SSH key…", "Starting IAP tunnel…", …)
@@ -693,27 +646,6 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             }, false);
         },
         [dispatchConnect],
-    );
-
-    // --- Web tab: open a Web Browser pane (bookmark URL or blank), then close ---
-    const handleOpenBookmarkFromDialog = useCallback(
-        (url?: string) => {
-            onOpenBookmark?.(url);
-            onClose();
-        },
-        [onOpenBookmark, onClose],
-    );
-
-    // "Open All": open every bookmark beneath a folder (recursively) as new
-    // browser panes, then close the dialog once (not per item).
-    const handleOpenAllBookmarks = useCallback(
-        (folder: BookmarkNode) => {
-            for (const b of flattenBookmarks(folder.children ?? [])) {
-                if (b.url) onOpenBookmark?.(b.url);
-            }
-            onClose();
-        },
-        [onOpenBookmark, onClose],
     );
 
     // --- Double-click: connect immediately ---
@@ -1612,7 +1544,6 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
 
     const title = kind === 'serial' ? t('sessionDialog.tabs.serial')
         : kind === 'gcp' ? t('sessionDialog.tabs.gcp')
-        : kind === 'web' ? t('sessionDialog.tabs.web')
         : 'SSH / Telnet';
 
     return (
@@ -1755,15 +1686,9 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                             </div>
                         ) : kind === 'serial' ? (
                             <div className="form-panel serial-form-panel">{connectForm}</div>
-                        ) : kind === 'gcp' ? (
+                        ) : (
                             <GcpInstancesPane
                                 onActivateInstance={handleActivateGcpInstance}
-                            />
-                        ) : (
-                            <BookmarkTree
-                                onOpenBookmark={handleOpenBookmarkFromDialog}
-                                onNewBlank={() => handleOpenBookmarkFromDialog()}
-                                onOpenAll={handleOpenAllBookmarks}
                             />
                         )}
                     </div>

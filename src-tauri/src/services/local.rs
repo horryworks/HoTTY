@@ -167,10 +167,8 @@ impl SessionService for LocalSession {
         );
 
         // Honour the pre-connect `term_resize` the way SSH/Telnet do (ADR-016).
-        // A tab reports its measured grid before connect; an AI worker session has
-        // no xterm at all and seeds a deliberate 160x50 so device output is not
-        // wrapped in the capture. Opening at a hardcoded 80x24 ignored both, and
-        // nothing resizes a worker afterwards.
+        // A tab reports its measured grid before connect; opening at a
+        // hardcoded 80x24 ignored it.
         let (pty_cols, pty_rows) = resolve_initial_pty_size(&app, &session_id).await;
         let pty_system = native_pty_system();
         let pty_pair = pty_system

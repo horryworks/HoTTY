@@ -10,9 +10,7 @@ import { useSettingsStore } from '../stores/settingsStore';
  * renderer from silently growing the approval set (ADR-010). The dialog only
  * appears the first time a folder is used; later calls resolve immediately.
  *
- * Shared by `useSessionManager.openSession` (user-opened tabs) and
- * `useAiWorkerSessions.openWorkerSession` (AI-opened worker sessions) so both
- * kinds of session log — or don't — under exactly the same rule.
+ * Used by `useSessionManager.openSession` for every tab it opens.
  */
 export async function resolveLoggingForConnect(): Promise<{ enabled: boolean; path: string }> {
     const { loggingEnabled, loggingPath } = useSettingsStore.getState();

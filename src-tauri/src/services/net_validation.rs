@@ -1,6 +1,6 @@
 //! Shared syntax checks for network targets that arrive from outside the
-//! backend — typed by a user, saved in the host tree, or proposed by the AI
-//! Chat (`connect` fence). Two callers, two strictness levels:
+//! backend — typed by a user, saved in the host tree, or sent by an MCP
+//! client's `connect` (which resolves a saved host). Two strictness levels:
 //!
 //! - [`is_valid_host_target`] is the Ping Monitor's rule: the target is handed
 //!   to the OS `ping` binary, so it must contain no shell metacharacters at all
@@ -12,9 +12,7 @@
 //!   renderer-supplied string can never smuggle those into a log line or an
 //!   error message.
 //!
-//! The frontend mirrors the strict rule for AI-supplied hosts
-//! (`CONNECT_HOST_RE` in `src/utils/aiConnectRequest.ts`); the backend check
-//! here is the defense the frontend cannot bypass.
+//! These backend checks are the defense a renderer cannot bypass.
 
 use std::sync::OnceLock;
 

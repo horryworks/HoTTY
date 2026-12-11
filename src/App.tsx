@@ -4,10 +4,9 @@ import { Sidebar } from './components/Sidebar/Sidebar';
 import { sidebarPaneId } from './components/Sidebar/sidebarHelpers';
 import { Dock } from './components/Dock/Dock';
 import { PaneBadge } from './components/PaneBadge/PaneBadge';
-import { buildTabItems, type ConversationSummary } from './components/TabBar/tabBarHelpers';
+import { buildTabItems } from './components/TabBar/tabBarHelpers';
 import { TerminalPaneHeader } from './components/TerminalPaneHeader/TerminalPaneHeader';
 import { PaneHeader } from './components/PaneHeader/PaneHeader';
-import { conversationColorIndex } from './utils/conversationColor';
 import { TerminalView } from './components/Terminal/Terminal';
 import { ConnectingOverlay } from './components/ConnectingOverlay/ConnectingOverlay';
 // --- Lazily loaded panes and modals -----------------------------------------
@@ -23,8 +22,6 @@ const LogViewerPane = lazy(() => import('./components/LogViewerPane/LogViewerPan
 const PingMonitorPane = lazy(() => import('./components/PingMonitorPane/PingMonitorPane').then((m) => ({ default: m.PingMonitorPane })));
 const InterfaceTrafficPane = lazy(() => import('./components/InterfaceTrafficPane/InterfaceTrafficPane').then((m) => ({ default: m.InterfaceTrafficPane })));
 const FileServerPane = lazy(() => import('./components/FileServerPane/FileServerPane').then((m) => ({ default: m.FileServerPane })));
-const WebBrowserPane = lazy(() => import('./components/WebBrowserPane/WebBrowserPane').then((m) => ({ default: m.WebBrowserPane })));
-const AIChatPane = lazy(() => import('./components/AIChatPane/AIChatPane').then((m) => ({ default: m.AIChatPane })));
 const SessionDialog = lazy(() => import('./components/SessionDialog/SessionDialog').then((m) => ({ default: m.SessionDialog })));
 const SaveToHostTreeDialog = lazy(() => import('./components/SaveToHostTreeDialog/SaveToHostTreeDialog').then((m) => ({ default: m.SaveToHostTreeDialog })));
 const SettingsModal = lazy(() => import('./components/SettingsModal/SettingsModal').then((m) => ({ default: m.SettingsModal })));
@@ -35,13 +32,11 @@ import type { SettingsTab } from './components/SettingsModal/SettingsModal';
 // SshHostKeyModal / IapVmStartModal stay EAGER: they take no props and register
 // their tauriService prompt listeners in a mount effect, so deferring them would
 // mean the listener is never attached (they are always rendered, never gated).
-// PasteConfirmationModal / AiConsentModal stay eager too — ~2 KB each and on the
-// Ctrl+V hot path, where a one-frame delay would be felt.
+// PasteConfirmationModal stays eager too — ~2 KB and on the Ctrl+V hot path,
+// where a one-frame delay would be felt.
 import { SshHostKeyModal } from './components/SshHostKeyModal/SshHostKeyModal';
 import { IapVmStartModal } from './components/IapVmStartModal/IapVmStartModal';
 import { PasteConfirmationModal } from './components/PasteConfirmationModal/PasteConfirmationModal';
-import { AiConsentModal } from './components/AiConsentModal/AiConsentModal';
-import { ConfirmModal } from './components/ConfirmModal/ConfirmModal';
 import { UpdateNotification } from './components/UpdateNotification/UpdateNotification';
 import { ErrorNotification } from './components/ErrorNotification/ErrorNotification';
 import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary';
@@ -52,21 +47,9 @@ import { useMcpBridge, type McpAppApi } from './hooks/useMcpBridge';
 import { McpApprovalDialog } from './components/McpApprovalDialog/McpApprovalDialog';
 import { useNetboxSync } from './hooks/useNetboxSync';
 import { useNetboxStartupSync } from './hooks/useNetboxStartupSync';
-import { useAiAuthOwner } from './hooks/useAiAuthOwner';
-import { useAiChat, getActiveTab } from './hooks/useAiChat';
-import { useAiConsent } from './hooks/useAiConsent';
-import { useAiOrchestrator } from './hooks/useAiOrchestrator';
-import { useAiChatWindow } from './hooks/useAiChatWindow';
-import { useAiWorkerSessions, configForAdopt } from './hooks/useAiWorkerSessions';
-import type { AiWorkerSession } from './stores/aiWorkerSessionStore';
-import { useSessionNameShare } from './hooks/useSessionNameShare';
-import { connectDeclinedNote } from './components/AIChatPane/terminalOutputUtils';
-import { usePaneStore, gridPaneIds, visiblePaneIdsInOrder, paneNumber, AI_WINDOW_PANE_ID } from './stores/paneStore';
+import { usePaneStore, gridPaneIds, visiblePaneIdsInOrder, paneNumber } from './stores/paneStore';
 import { useSidebarLayoutStore } from './stores/sidebarLayoutStore';
 import { useTabActivity } from './hooks/useTabActivity';
-import { initOverlayWatcher } from './stores/uiOverlayStore';
-import { useWebBrowserBookmarkStore } from './stores/webBrowserBookmarkStore';
-import { useWebBrowserZoomStore } from './stores/webBrowserZoomStore';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from './stores/settingsStore';
 import { changeLanguage } from './i18n';
@@ -77,14 +60,10 @@ import { useThemes } from './hooks/useThemes';
 import { usePaneKeyboardNav } from './hooks/usePaneKeyboardNav';
 import { useNewWindowShortcut } from './hooks/useNewWindowShortcut';
 import { initSharedStoreSync } from './stores/sharedStoreSync';
-import { IS_AI_CHAT_WINDOW, IS_TAURI, WINDOW_LABEL } from './utils/windowLabel';
-import { AI_WINDOW_INITIAL_PANE } from './utils/aiWindowPane';
-import { viewFromRecord } from './utils/sessionLookup';
-import { disposePaneStreams } from './hooks/useChatStream';
-import type { AiDialogRequest } from './utils/aiWindowHandover';
-import { remoteSessionName } from './utils/sessionNameShare';
-import type { LinkableSession, LocalShellChoice, NewSessionChoice, SessionDialogKind, SessionDialogPrefill, SessionDialogProtocolPick, SessionInfo } from './types/appTypes';
+import { IS_TAURI, WINDOW_LABEL } from './utils/windowLabel';
+import type { LocalShellChoice, NewSessionChoice, SessionDialogKind, SessionDialogProtocolPick } from './types/appTypes';
 import { localShellPayload } from './utils/localShellPayload';
+import { detectLocalShells } from './hooks/useLocalShells';
 import { buildConfigFromHostNode, resolveEnablePassword, sendableEnablePassword } from './utils/hostConnectConfig';
 import { useCredentialSets } from './hooks/useCredentialSets';
 import { useErrorNotificationStore } from './stores/errorNotificationStore';
@@ -93,7 +72,6 @@ import {
   makeFeaturePaneId,
   getPaneContentType,
   isFeaturePane,
-  isWorkerSessionId,
   FEATURE_LABEL_KEYS,
   type FeaturePaneInfo,
   type FeaturePaneType,
@@ -116,6 +94,12 @@ import './App.css';
  * render is React's sanctioned derive-from-props pattern and is already used in
  * SettingsModal for its `prevOpen` tracking.
  */
+/** The address a session was opened to, as the MCP tab list reports it. */
+function sessionHost(rec: SessionRecord): string {
+  const host = (rec.connectionConfig as { host?: unknown } | undefined)?.host;
+  return typeof host === 'string' ? host : '';
+}
+
 function useMountLatch(open: boolean): boolean {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
@@ -123,23 +107,8 @@ function useMountLatch(open: boolean): boolean {
 }
 
 function App() {
-  // Single per-window owner of the AI auth lifecycle (auto re-auth + event
-  // mirroring into aiAuthStore). Panes and Settings only read the store.
-  useAiAuthOwner();
-
-  // One-time AI data-sharing consent gate. Constructed early because useAiChat
-  // (below) and the AI orchestrator both need `ensureAiConsent`.
-  const consent = useAiConsent();
-
   const [pasteReq, setPasteReq] = useState<{ sessionId: string; content: string } | null>(null);
-  // An AI Chat window is born holding one pane (installed into the layout store
-  // at module load by `aiWindowPane.ts`), so seed it here rather than creating
-  // it after mount — otherwise the window's first frame is empty.
-  const [featurePanes, setFeaturePanes] = useState<Map<string, FeaturePaneInfo>>(() =>
-    AI_WINDOW_INITIAL_PANE
-      ? new Map([[AI_WINDOW_INITIAL_PANE.id, AI_WINDOW_INITIAL_PANE]])
-      : new Map(),
-  );
+  const [featurePanes, setFeaturePanes] = useState<Map<string, FeaturePaneInfo>>(() => new Map());
 
   const handlePasteRequest = useCallback(async (sessionId: string) => {
     try {
@@ -151,18 +120,15 @@ function App() {
     }
   }, []);
 
-  // Delegate so useSessionManager (constructed before the AI orchestrator) can
-  // reach the orchestrator's session-removal cleanup. useSessionManager keeps
-  // its own ref to onSessionRemoved and refreshes it every render, and removals
-  // only happen well after mount — so a stable delegate forwarding to the
-  // orchestrator (wired in an effect below) is sufficient.
-  const handleSessionRemovedRef = useRef<(id: string) => void>(() => {});
-  const onSessionRemoved = useCallback((id: string) => handleSessionRemovedRef.current(id), []);
-  // Same delegate shape for Ctrl+Shift+E: the sender needs the host tree, which
+  // A session that closes itself (a failed connect, or the connection ended)
+  // is dropped by useSessionManager, which then reports it here: its tab and
+  // pane slot go with it. Manual closes release the pane in handleCloseTab.
+  const onSessionRemoved = useCallback((id: string) => usePaneStore.getState().removeSession(id), []);
+  // Delegate for Ctrl+Shift+E: the sender needs the host tree, which
   // is built after useSessionManager. Wired in an effect below.
   const sendEnablePasswordRef = useRef<(id: string) => void>(() => {});
   const onEnablePasswordRequest = useCallback((id: string) => sendEnablePasswordRef.current(id), []);
-  const { sessions, openSession, adoptSession, closeSession, getSession, setSessionFixedSize } = useSessionManager({
+  const { sessions, openSession, closeSession, getSession, setSessionFixedSize } = useSessionManager({
     onPasteRequest: handlePasteRequest,
     onSessionRemoved,
     onEnablePasswordRequest,
@@ -214,18 +180,12 @@ function App() {
   const showTopBar = useSidebarLayoutStore((s) => s.showTopBar);
   const showBottomBar = useSidebarLayoutStore((s) => s.showBottomBar);
 
-  // Publish this window's terminal names and take in the other windows', so a
-  // popped-out AI Chat shows real names and can auto-rebind on reconnect. The
-  // counter re-renders this component when another window's names arrive, so
-  // the picker list below picks them up.
-  const sharedNamesArrived = useSessionNameShare(sessions);
-
   // Ctrl+Tab / Ctrl+Shift+Tab cycle keyboard focus between visible panes.
   usePaneKeyboardNav();
   // Ctrl+Shift+N opens a new HoTTY window in the same process.
   useNewWindowShortcut();
 
-  // Keep shared stores (settings, bookmarks) in sync across windows. Returns a
+  // Keep shared stores (settings) in sync across windows. Returns a
   // disposer so StrictMode's double-mount doesn't leak duplicate listeners.
   // No-op outside Tauri (tests).
   useEffect(() => {
@@ -275,268 +235,12 @@ function App() {
   const language = useSettingsStore((s) => s.language);
   const themeId = useSettingsStore((s) => s.theme);
   const fontSize = useSettingsStore((s) => s.fontSize);
-  // Subscribed (not a getState() snapshot) so a theme/background change re-renders
-  // the AI Chat pane immediately instead of on the next unrelated App re-render.
-  const terminalBackground = useSettingsStore((s) => s.terminalBackground);
   const fontFamily = useSettingsStore((s) => s.fontFamily);
   const dockPosition = useSettingsStore((s) => s.dockPosition);
   const enabledFeatures = useSettingsStore((s) => s.enabledFeatures);
   const updateSetting = useSettingsStore((s) => s.update);
 
-  const aiPersonas = useSettingsStore((s) => s.aiPersonas);
-
-  // Track last known terminal session for AI targeting
-  const [lastTerminalSessionId, setLastTerminalSessionId] = useState<string | null>(null);
-
-  // Briefly flash the pane bound to a session, used when the user clicks an AI
-  // Chat tab so the linked terminal pane is visually identified.
-  const [flashedSessionId, setFlashedSessionId] = useState<string | null>(null);
-  const flashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flashSessionPane = useCallback((sessionId: string) => {
-    if (flashTimeoutRef.current) clearTimeout(flashTimeoutRef.current);
-    // Toggle off first so a re-click on the same tab restarts the animation.
-    setFlashedSessionId(null);
-    requestAnimationFrame(() => {
-      setFlashedSessionId(sessionId);
-      flashTimeoutRef.current = setTimeout(() => {
-        setFlashedSessionId(null);
-        flashTimeoutRef.current = null;
-      }, 600);
-    });
-  }, []);
-  useEffect(() => {
-    return () => {
-      if (flashTimeoutRef.current) clearTimeout(flashTimeoutRef.current);
-    };
-  }, []);
-
-  // Watch the DOM for modal/dropdown overlays so the Web Browser pane can hide
-  // its native (OS-composited) webview when something must render over it.
-  useEffect(() => {
-    initOverlayWatcher();
-  }, []);
-
-  const activePaneAllocation = paneAllocations[activePaneId];
-  useEffect(() => {
-    if (activePaneAllocation && !isFeaturePane(activePaneAllocation)) {
-      // "Last-seen terminal" is genuinely retained state — it must PERSIST when
-      // the active pane becomes a non-terminal feature pane, so it can't be
-      // derived during render (there is nothing to derive from at that point).
-      // (ESLint may flag this directive as unused — a false positive: the React
-      // Compiler plugin reports its diagnostics in a pass the unused-directive
-      // checker does not see. Removing it turns this line into a hard error.)
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLastTerminalSessionId(activePaneAllocation);
-    }
-  }, [activePaneAllocation]);
-
-  // Read-and-clear a session's backend watch buffer, handed to useAiChat for
-  // chat sends that include the linked terminal's recent output.
-  const takeWatchBuffer = useCallback(
-    (sid: string) => tauriService.takeWatchBuffer(sid),
-    [],
-  );
-  // …and a non-clearing read for a terminal whose buffer an AI command poll
-  // currently owns (see useAiChat.sendMessage).
-  const peekWatchBuffer = useCallback(
-    (sid: string) => tauriService.getWatchBuffer(sid),
-    [],
-  );
-  // "Is an AI command being polled on this terminal?" — answered by the
-  // orchestrator, which is created after useAiChat and the worker hook, so both
-  // reach it through this ref (filled in below).
-  const isSessionBusyRef = useRef<(sid: string) => boolean>(() => false);
-
-  /**
-   * Register an AI Chat pane under a KNOWN id and give it a slot.
-   *
-   * Split out of `createAiChatPane` because two callers must bypass its
-   * "feature enabled / one per window" gate: a dedicated AI Chat window, whose
-   * entire reason to exist is that pane, and a conversation arriving from
-   * another window, which MUST keep its original pane id — the backend chat
-   * history is keyed `paneId::tabId`, so a fresh id would orphan every turn.
-   *
-   * Idempotent: re-registering an id already in the layout is a no-op, which
-   * also makes StrictMode's double-mount harmless.
-   */
-  const registerAiChatPane = useCallback((id: string): string => {
-    if (usePaneStore.getState().sessionOrder.includes(id)) return id;
-    setFeaturePanes((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Map(prev);
-      next.set(id, { id, type: 'ai-chat' });
-      return next;
-    });
-    addSessionToStore(id);
-    return id;
-  }, [addSessionToStore]);
-
-  /**
-   * Swap this window's AI Chat pane for one arriving from another window.
-   *
-   * The incoming pane keeps its own id (backend history is keyed
-   * `paneId::tabId`), so the pane a dedicated AI window opened with has to step
-   * aside rather than be reused.
-   */
-  const replaceAiChatPane = useCallback((oldId: string, newId: string) => {
-    if (oldId === newId) return;
-    setFeaturePanes((prev) => {
-      const next = new Map(prev);
-      next.delete(oldId);
-      next.set(newId, { id: newId, type: 'ai-chat' });
-      return next;
-    });
-    removeSessionFromStore(oldId);
-    addSessionToStore(newId);
-  }, [addSessionToStore, removeSessionFromStore]);
-
-  /**
-   * Drop an AI Chat pane from this window after its conversations moved
-   * elsewhere. Unlike closing the pane, this must NOT free the backend chat
-   * history — the other window is still talking to it.
-   */
-  const removeAiChatPane = useCallback((paneId: string) => {
-    setFeaturePanes((prev) => {
-      if (!prev.has(paneId)) return prev;
-      const next = new Map(prev);
-      next.delete(paneId);
-      return next;
-    });
-    removeSessionFromStore(paneId);
-  }, [removeSessionFromStore]);
-
-  const createAiChatPane = useCallback((): string | undefined => {
-    if (!useSettingsStore.getState().enabledFeatures['ai-chat']) return undefined;
-    // Only allow one AI chat pane at a time
-    const existing = Array.from(featurePanes.values()).find(p => p.type === 'ai-chat');
-    if (existing) return existing.id;
-    return registerAiChatPane(makeFeaturePaneId('ai-chat'));
-  }, [featurePanes, registerAiChatPane]);
-
-  // Other windows' live sessions, owned by `useAiOrchestrator` below but needed by
-  // `useAiChat` above it. App holds the ref so both AI paths look sessions up
-  // against the same set (ADR-AI-007's single-source invariant).
-  const crossWindowSessionsRef = useRef<readonly SessionInfo[]>([]);
-
-  const {
-    aiChatStates,
-    updateAiChatState,
-    updateTabById,
-    enqueuePendingMessage,
-    dequeuePendingMessage,
-    enqueuePendingUserMessage,
-    dequeuePendingUserMessage,
-    addTab,
-    closeTab,
-    removeAiChatState,
-    getAiChatState,
-    importAiChatState,
-    forgetAiChatState,
-    setActiveTab,
-    addTabLink,
-    removeTabLink,
-    rebindTabLink,
-    sendMessage: aiSendMessage,
-    askAi,
-  } = useAiChat({
-    sessions,
-    featurePanes,
-    aiPersonas,
-    // ADR-AI-007 invariant: the alias the model reads, the alias the resolver
-    // matches and the alias the envelope echoes come from ONE builder fed by the
-    // SAME sources. `useAiChat` runs before `useAiOrchestrator` (which owns the
-    // cross-window list), so App holds the ref and fills it in below — without it
-    // this path alone resolved a cross-window terminal to its raw session id
-    // while the other two resolved it to its host, and `target=` stopped matching.
-    crossWindowSessionsRef,
-    takeWatchBuffer,
-    peekWatchBuffer,
-    isSessionBusyRef,
-    ensureAiConsent: consent.ensureAiConsent,
-    createAiChatPane,
-    lastTerminalSessionId,
-    paneAllocations,
-    activePaneId,
-    setActivePaneId,
-  });
-
-  // AI worker sessions (ADR-AI-007): backend sessions the AI opened on its own
-  // behalf that have no tab. Mounted once here; the orchestrator drives them.
-  // `aiWindow` is created further down (it needs `aiChatPaneId`), so the worker
-  // hook reaches its hand-off through a ref rather than a direct reference.
-  const handOffMaterializeRef = useRef<(w: AiWorkerSession) => boolean>(() => false);
-
-  const workers = useAiWorkerSessions({
-    adoptSession,
-    addSessionToStore,
-    handOffMaterialize: (w) => handOffMaterializeRef.current(w),
-    // A worker mid-command is in use, however long the command runs.
-    isBusy: (id) => isSessionBusyRef.current(id),
-    // A worker that ended or was closed leaves its conversation's watched set
-    // (no keep-stale: a worker never auto-rebinds).
-    onWorkerGone: (w) => removeTabLink(w.paneId, w.tabId, w.id),
-  });
-
-  // AI Chat watch/command-execution lifecycle: capture toggling, cross-window
-  // session discovery, "AI Monitor" tab routing, and the command runner. Owns
-  // the watch state + poll/sleep timers that App previously carried inline.
-  const aiOrch = useAiOrchestrator({
-    sessions,
-    featurePanes,
-    lastTerminalSessionId,
-    setActivePaneId,
-    createAiChatPane,
-    ensureConsent: consent.ensureAiConsent,
-    workers,
-    hostTree: hostManager.tree,
-    aiChat: {
-      aiChatStates,
-      updateAiChatState,
-      updateTabById,
-      enqueuePendingMessage,
-      addTab,
-      closeTab,
-      setActiveTab,
-      addTabLink,
-      removeTabLink,
-      rebindTabLink,
-    },
-  });
-  const {
-    watchingSessionId,
-    setWatchingSessionId,
-    watchedSessions,
-    crossWindowSessions,
-    refreshCrossWindowSessions,
-    removeAiChatTabsForSession,
-    toggleWatch,
-    watchInConversation,
-    openAiChatPane,
-    busyPaneIds,
-    clearRunCommandIntervals,
-  } = aiOrch;
-  useEffect(() => {
-    crossWindowSessionsRef.current = crossWindowSessions;
-  }, [crossWindowSessions]);
-  useEffect(() => {
-    isSessionBusyRef.current = aiOrch.isSessionBusy;
-  }, [aiOrch.isSessionBusy]);
-
-  // Forward the orchestrator's session-removal cleanup to the delegate ref that
-  // useSessionManager (constructed earlier) invokes on session removal.
-  useEffect(() => {
-    handleSessionRemovedRef.current = aiOrch.handleSessionRemoved;
-  }, [aiOrch.handleSessionRemoved]);
-
   const [connectOpen, setConnectOpen] = useState(false);
-  // An AI connect request that needs a human-supplied secret (ADR-AI-007) opens
-  // the connection dialog pre-filled; the intent remembers which conversation to
-  // link the resulting session to (or to tell that the user closed the dialog).
-  const [dialogPrefill, setDialogPrefill] = useState<SessionDialogPrefill | undefined>(undefined);
-  // `remote` is set when the dialog is shown on behalf of an AI Chat window's
-  // conversation: the outcome then goes back to that window instead of being
-  // linked here.
-  const [aiDialogIntent, setAiDialogIntent] = useState<{ paneId: string; tabId: string; key: string; remote?: AiDialogRequest } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab | undefined>(undefined);
   const openSettings = useCallback((tab?: SettingsTab) => {
@@ -622,113 +326,9 @@ function App() {
     .map((id) => sessions.get(id))
     .filter((s): s is SessionRecord => !!s);
 
-  // Sessions selectable in the AI Chat link picker: this window's own sessions
-  // plus every other window's live sessions (cross-window AI linking).
-  const linkableSessions: LinkableSession[] = [
-    ...orderedSessions.map((s) => ({
-      sessionId: s.id,
-      displayName: s.displayName,
-      ownerLabel: WINDOW_LABEL,
-      isLocal: true,
-      status: s.status,
-      // `host` feeds the AI connect duplicate guard (ADR-AI-007: one session per
-      // host per conversation). Without it a conversation reached through the
-      // link picker sees no address and opens a second worker to the same device.
-      host: viewFromRecord(s).host,
-      headless: false,
-    })),
-    ...crossWindowSessions
-      // Another window's AI worker sessions belong to that window's conversation
-      // and are never offered here.
-      .filter((cs) => !!cs.ownerLabel && cs.ownerLabel !== WINDOW_LABEL && !isWorkerSessionId(cs.sessionId))
-      .map((cs) => ({
-        sessionId: cs.sessionId,
-        // What the owning window calls it (its tab name), else the bare host —
-        // the same preference `lookupSession` applies, so the picker, the chips
-        // and the model's alias list agree. (`sharedNamesArrived` is what makes
-        // this re-evaluate when a table lands.)
-        displayName: (sharedNamesArrived >= 0 && remoteSessionName(cs.sessionId)?.displayName) || cs.host || cs.sessionId,
-        ownerLabel: cs.ownerLabel as string,
-        isLocal: false,
-        status: 'connected',
-        host: cs.host || undefined,
-        headless: false,
-      })),
-  ];
-
   const featurePanesList: FeaturePaneInfo[] = Array.from(featurePanes.values());
 
-  const tabItems = buildTabItems(orderedSessions, featurePanesList, sessionOrder, watchedSessions);
-
-  // Conversations of the singleton AI Chat pane, for the terminal tab's "Watch in ▸"
-  // picker. Titles are resolved here (with the "Tab N" fallback) so TabBar needs no
-  // aiChat i18n; the color matches each conversation's tab and its watched terminals.
-  const aiChatPaneId = featurePanesList.find((f) => f.type === 'ai-chat')?.id;
-
-  const activeAiConversationTitle = aiChatPaneId
-    ? (() => {
-        const st = aiChatStates.get(aiChatPaneId);
-        return st?.tabs.find((tb) => tb.id === st.activeTabId)?.title || undefined;
-      })()
-    : undefined;
-
-  // Moving the AI Chat pane between this window and a dedicated AI Chat window.
-  // Declared here, below `aiChatPaneId`, for the reason above.
-  const aiWindow = useAiChatWindow({
-    aiChatPaneId,
-    getAiChatState,
-    importAiChatState,
-    forgetAiChatState,
-    registerAiChatPane,
-    replaceAiChatPane,
-    removeAiChatPane,
-    clearRunCommandIntervals,
-    activeConversationTitle: activeAiConversationTitle,
-    watchInConversation,
-    activeConversationTabId: aiChatPaneId ? aiChatStates.get(aiChatPaneId)?.activeTabId : undefined,
-    // A window with no AI Chat yet starts one watching the terminal (the AI
-    // Monitor toggle's cold start), consent-gated.
-    watchColdStart: toggleWatch,
-    // An AI Chat window's conversation needs a human to type a secret: show
-    // the pre-filled dialog here and report what happened.
-    showDialogForRemote: (req) => {
-      setAiDialogIntent({ paneId: req.paneId, tabId: req.tabId, key: req.key, remote: req });
-      setDialogPrefill(req.prefill);
-      setDialogKind('hosts');
-      setConnectOpen(true);
-    },
-    onRemoteDialogResult: (paneId, tabId, key, sessionId) => {
-      if (sessionId) aiOrch.adoptAiTerminal(paneId, tabId, sessionId, key);
-      else enqueuePendingMessage(paneId, tabId, connectDeclinedNote(key));
-    },
-    // Give a terminal handed over by an AI Chat window a real tab here. Same
-    // path a local materialize takes, so the id — and therefore the AI's link
-    // and its capture — carries on unchanged.
-    adoptRemoteSession: (w, history) => {
-      adoptSession({
-        id: w.id,
-        displayName: w.displayName,
-        protocol: w.protocol,
-        config: configForAdopt(w),
-        status: w.status,
-        errorMessage: w.errorMessage,
-        initialText: history,
-      });
-      addSessionToStore(w.id);
-    },
-  });
-
-  useEffect(() => {
-    handOffMaterializeRef.current = aiWindow.handOffMaterialize;
-  });
-
-  const aiConversations: ConversationSummary[] = aiChatPaneId
-    ? (aiChatStates.get(aiChatPaneId)?.tabs ?? []).map((tab) => ({
-        id: tab.id,
-        title: tab.title || t('aiChat.tabStrip.tabN', { n: tab.ordinal }),
-        colorIndex: conversationColorIndex(tab.ordinal),
-      }))
-    : [];
+  const tabItems = buildTabItems(orderedSessions, featurePanesList, sessionOrder);
 
   // Panes the user can actually see, in visual order: the grid, then the edge
   // bars that are shown. A hidden bar still holds its tab, but that tab is off
@@ -755,11 +355,10 @@ function App() {
   }, [activePaneVisible, layoutMode, setActivePaneId]);
 
   // Which dialog the New Session menu row opens: SSH / Telnet (the host tree),
-  // Serial, GCP or Web. Every other way in (an AI prefill) is the host tree.
+  // Serial or GCP.
   const [dialogKind, setDialogKind] = useState<SessionDialogKind>('hosts');
   // SSH or Telnet opens the host-tree dialog on a blank form of that protocol.
-  // The pick belongs to that one opening: closing the dialog drops it, or the
-  // next opening (an AI prefill) would reset the form to it again.
+  // The pick belongs to that one opening: closing the dialog drops it.
   const [dialogProtocolPick, setDialogProtocolPick] = useState<SessionDialogProtocolPick | undefined>(undefined);
   const handleNewConnectionClick = (choice: NewSessionChoice) => {
     if (choice === 'ssh' || choice === 'telnet') {
@@ -772,9 +371,8 @@ function App() {
   };
   // The local shells have nothing to fill in, so the menu starts them directly.
   // A failure surfaces as a toast and the tab closes itself, as for any connect.
-  const handleOpenLocalShell = (choice: LocalShellChoice) => {
+  const handleOpenLocalShell = (choice: LocalShellChoice): string =>
     handleConnectSubmit(localShellPayload(choice, useSettingsStore.getState().globalEncoding));
-  };
 
   const handleConnectSubmit = (payload: ConnectSubmitPayload): string => {
     // Start the connection AND allocate its pane right away, while the dialog
@@ -792,16 +390,6 @@ function App() {
     // The id is returned so the dialog can track this session's lifecycle.
     const id = openSession(payload);
     addSessionToStore(id);
-    // A pending AI connect intent adopts whatever the user submitted (even an
-    // edited host — a human choice wins): link it to the conversation and wait
-    // for its prompt exactly like an AI-opened worker. For a dialog shown on an
-    // AI Chat window's behalf, that conversation lives over there.
-    if (aiDialogIntent) {
-      setAiDialogIntent(null);
-      setDialogPrefill(undefined);
-      if (aiDialogIntent.remote) aiWindow.reportDialogResult(aiDialogIntent.remote, id);
-      else aiOrch.adoptAiTerminal(aiDialogIntent.paneId, aiDialogIntent.tabId, id, aiDialogIntent.key);
-    }
     return id;
   };
 
@@ -870,34 +458,6 @@ function App() {
         tauriService.fileServerTftpStop(id).catch(() => {});
         tauriService.fileServerSftpStop(id).catch(() => {});
       }
-      if (type === 'web-browser') {
-        // Destroy the embedded child webview so it doesn't leak (it is kept
-        // alive across mere remounts, so closing the tab is the teardown point).
-        tauriService.webBrowserDestroy(id).catch(() => {});
-        // Drop the pane's remembered zoom level so it can't outlive the pane.
-        useWebBrowserZoomStore.getState().removeZoom(id);
-        setWebBrowserInitialUrls((prev) => {
-          if (!prev.has(id)) return prev;
-          const next = new Map(prev);
-          next.delete(id);
-          return next;
-        });
-      }
-      if (type === 'ai-chat') {
-        clearRunCommandIntervals(id);
-        // AI-opened worker sessions die with the conversation pane that owns them.
-        workers.closeWorkersForPane(id);
-        setWatchingSessionId(null);
-        // The transcripts live outside the pane (they survive its re-creation);
-        // closing the pane is what ends them.
-        disposePaneStreams(id);
-        // Free the pane's per-tab backend histories and drop its in-memory state.
-        // Backend capture for the terminals it watched is released by the
-        // orchestrator's watch diff once the state is gone — only THIS pane's
-        // terminals, so a second AI pane in the window (one that arrived from
-        // another window) keeps its capture.
-        removeAiChatState(id);
-      }
       setFeaturePanes((prev) => {
         const next = new Map(prev);
         next.delete(id);
@@ -905,12 +465,7 @@ function App() {
       });
       removeSessionFromStore(id);
     } else {
-      if (watchingSessionId === id) {
-        void tauriService.setWatching(id, false, 0);
-        setWatchingSessionId(null);
-      }
       await closeSession(id);
-      removeAiChatTabsForSession(id);
       removeSessionFromStore(id);
     }
   };
@@ -926,58 +481,6 @@ function App() {
     addSessionToStore(id);
   }, [addSessionToStore]);
 
-  // Track initial URLs for web browser panes opened from a Web bookmark.
-  const [webBrowserInitialUrls, setWebBrowserInitialUrls] = useState<Map<string, string>>(new Map());
-
-  // Open a Web Browser pane from the New Session "Web" tab. With a URL (bookmark)
-  // it loads that site; without one (the "New Web Browser" entry) it opens blank.
-  // The callback closes over only stable setters + module fns, so the manual memo
-  // is correct; the compiler can't prove it and would drop the memo, so keep it.
-  // (The "unused directive" warning on the next line is a false positive — see
-  // the note on the set-state-in-effect disable above.)
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
-  const handleOpenBookmark = useCallback((url?: string) => {
-    if (!useSettingsStore.getState().enabledFeatures['web-browser']) return;
-    const id = makeFeaturePaneId('web-browser');
-    // Left undefined without a site, so the tab falls back to the translated
-    // "Web Browser" label rather than a stored English one.
-    let displayName: string | undefined;
-    if (url) {
-      try { displayName = new URL(url).hostname || undefined; } catch { /* no host: keep the generic label */ }
-    }
-    setFeaturePanes((prev) => {
-      const next = new Map(prev);
-      next.set(id, { id, type: 'web-browser', displayName });
-      return next;
-    });
-    if (url) {
-      setWebBrowserInitialUrls((prev) => {
-        const next = new Map(prev);
-        next.set(id, url);
-        return next;
-      });
-    }
-    addSessionToStore(id);
-    setActivePaneId(id);
-  }, [addSessionToStore, setActivePaneId]);
-
-  // Keep a web-browser tab's name in sync with the site being browsed: derive
-  // the host from the current URL (falls back to the generic name on parse fail
-  // or about:blank). No-op if the pane no longer exists.
-  const updateWebBrowserTabName = useCallback((paneId: string, url: string) => {
-    let name: string | undefined;
-    if (url && url !== 'about:blank') {
-      try { name = new URL(url).hostname || undefined; } catch { /* no host: keep the generic label */ }
-    }
-    setFeaturePanes((prev) => {
-      const cur = prev.get(paneId);
-      if (!cur || cur.displayName === name) return prev;
-      const next = new Map(prev);
-      next.set(paneId, { ...cur, displayName: name });
-      return next;
-    });
-  }, []);
-
   const handleDropSession = (sessionId: string, targetPaneId: string) => {
     moveSessionToPane(sessionId, targetPaneId);
   };
@@ -988,20 +491,19 @@ function App() {
     const session = sid && contentType === 'session' ? sessions.get(sid) : undefined;
     const featureInfo = sid && contentType !== 'session' ? featurePanes.get(sid) : undefined;
 
-    const isFlashed = !!sid && sid === flashedSessionId;
     // Every pane with content gets the same one-line header: the pane mark, its
-    // name and a close button (a terminal adds its target and the AI link).
-    const showHeader = !!sid && !IS_AI_CHAT_WINDOW;
+    // name and a close button (a terminal adds its target).
+    const showHeader = !!sid;
     const terminalHeader = showHeader && !!session;
     const featureHeader = showHeader && !!featureInfo;
-    // A feature pane named after its content (a Web Browser's site) says so
-    // after the kind of pane it is.
+    // A feature pane named after its content says so after the kind of pane
+    // it is.
     const featureLabel = featureInfo ? t(FEATURE_LABEL_KEYS[featureInfo.type]) : '';
     const featureName = featureInfo ? tabItems.find((i) => i.id === featureInfo.id)?.displayName : undefined;
     const number = paneNumber(visiblePaneIds, paneId);
     return (
       <div
-        className={`pane${paneId === activePaneId ? ' pane-active' : ''}${isFlashed ? ' pane-flash' : ''}${showHeader ? ' pane-has-header' : ''}`}
+        className={`pane${paneId === activePaneId ? ' pane-active' : ''}${showHeader ? ' pane-has-header' : ''}`}
         onClick={() => setActivePaneId(paneId)}
       >
         {featureHeader && (
@@ -1019,16 +521,7 @@ function App() {
             paneId={paneId}
             paneNumber={number}
             session={session}
-            watch={(() => {
-              const item = tabItems.find((i) => i.id === session.id);
-              return item?.isWatching
-                ? { colorIndex: item.watchColorIndex, ownerTabId: item.watchOwnerTabId }
-                : undefined;
-            })()}
             onClose={handleCloseTab}
-            onToggleWatch={toggleWatch}
-            conversations={aiConversations}
-            onWatchInConversation={watchInConversation}
             onSendEnablePassword={
               session.hostNodeId && enableHostIds.has(session.hostNodeId)
                 ? () => { void sendEnablePassword(session.id); }
@@ -1070,9 +563,6 @@ function App() {
                 session={session}
                 active={paneId === activePaneId}
                 onPasteRequest={handlePasteRequest}
-                onAskAiSubmit={(sessionId, selection, question) =>
-                  askAi(selection, question, sessionId)
-                }
               />
               {session.status === 'connecting' && (
                 <ConnectingOverlay
@@ -1106,98 +596,6 @@ function App() {
               paneId={featureInfo.id}
               active={paneId === activePaneId}
             />
-          ) : featureInfo?.type === 'web-browser' ? (
-            <WebBrowserPane
-              key={featureInfo.id}
-              paneId={featureInfo.id}
-              active={paneId === activePaneId}
-              initialUrl={webBrowserInitialUrls.get(featureInfo.id)}
-              onUrlChange={(url) => updateWebBrowserTabName(featureInfo.id, url)}
-              onOpenInNewPane={handleOpenBookmark}
-              onPageFocus={() => setActivePaneId(paneId)}
-            />
-          ) : featureInfo?.type === 'ai-chat' ? (
-            <AIChatPane
-              key={featureInfo.id}
-              paneId={featureInfo.id}
-              active={paneId === activePaneId}
-              chatState={aiChatStates.get(featureInfo.id)}
-              onChatStateChange={(newState) => updateAiChatState(featureInfo.id, newState)}
-              onUpdateTabById={(tabId, partial) => updateTabById(featureInfo.id, tabId, partial)}
-              onEnqueuePending={(tabId, message) => enqueuePendingMessage(featureInfo.id, tabId, message)}
-              onDequeuePending={(tabId) => dequeuePendingMessage(featureInfo.id, tabId)}
-              onEnqueuePendingUser={(tabId, message, images) => enqueuePendingUserMessage(featureInfo.id, tabId, message, images)}
-              onDequeuePendingUser={(tabId) => dequeuePendingUserMessage(featureInfo.id, tabId)}
-              ensureConsent={consent.ensureAiConsent}
-              // The bare "+" opens an UNLINKED tab (general chat); it no longer
-              // inherits the last-focused terminal. Callers that want a linked tab
-              // pass the session id explicitly (e.g. terminal "Watch with AI").
-              onAddTab={(initialLink) => addTab(featureInfo.id, initialLink)}
-              onCloseTab={(tabId) => {
-                // Closing a conversation closes the worker sessions it opened.
-                workers.closeWorkersForTab(featureInfo.id, tabId);
-                closeTab(featureInfo.id, tabId);
-              }}
-              onClosePane={() => handleCloseTab(featureInfo.id)}
-              onSelectTab={(tabId) => setActiveTab(featureInfo.id, tabId)}
-              onFlashSessionPane={flashSessionPane}
-              paneOfSession={(sid) => {
-                const pid = visiblePaneIds.find((p) => paneAllocations[p] === sid);
-                return pid ? { paneId: pid, number: paneNumber(visiblePaneIds, pid) } : null;
-              }}
-              sessions={sessions}
-              onRunCommand={(targetId, cmd, originatingTabId) =>
-                aiOrch.onRunCommand(targetId, cmd, originatingTabId, featureInfo.id)
-              }
-              onCancelRuns={(tabId) => aiOrch.cancelRunsForTab(featureInfo.id, tabId)}
-              onSendMessage={(text, images, tabId) => aiSendMessage(featureInfo.id, text, images, tabId)}
-              aiPersonas={aiPersonas}
-              terminalBackground={terminalBackground}
-              linkableSessions={linkableSessions}
-              crossWindowSessions={crossWindowSessions}
-              onRefreshSessions={refreshCrossWindowSessions}
-              // Add a terminal to the active tab's watched set (the header "+"
-              // picker). Adding streams that terminal's output to the AI, so gate
-              // the first add on the data-sharing consent (same as enabling Watch).
-              onAddLink={(sid) => {
-                const st = aiChatStates.get(featureInfo.id);
-                const activeTab = st ? getActiveTab(st) : undefined;
-                if (!activeTab) return;
-                void consent.ensureAiConsent().then((ok) => {
-                  if (ok) addTabLink(featureInfo.id, activeTab.id, sid);
-                });
-              }}
-              // Remove a watched terminal (chip ×). Egresses nothing → no consent.
-              onRemoveLink={(sid) => {
-                const st = aiChatStates.get(featureInfo.id);
-                const activeTab = st ? getActiveTab(st) : undefined;
-                if (!activeTab) return;
-                removeTabLink(featureInfo.id, activeTab.id, sid);
-              }}
-              onOpenSettings={() => openSettings('ai')}
-              // ── AI-initiated terminal sessions (ADR-AI-007) ──
-              hostTree={hostManager.tree}
-              onOpenTerminal={(tabId, resolved) => aiOrch.openAiTerminal(featureInfo.id, tabId, resolved)}
-              onOpenTerminalInDialog={(tabId, prefill, key) => {
-                // An AI Chat window has no terminal area: a session opened from
-                // a dialog here would be invisible, so an ordinary window shows it.
-                if (aiWindow.delegateDialog(featureInfo.id, tabId, key, prefill)) return;
-                setAiDialogIntent({ paneId: featureInfo.id, tabId, key });
-                setDialogPrefill(prefill);
-                setDialogKind('hosts');
-                setConnectOpen(true);
-              }}
-              onMaterializeWorker={(sid) => { void workers.materializeWorker(sid); }}
-              onCloseWorker={(sid) => workers.closeWorkerSession(sid)}
-              // ── Moving this conversation between windows ──
-              onPanePort={aiWindow.registerPanePort}
-              onPopOutWindow={aiWindow.popOut}
-              onPopInWindow={aiWindow.popIn}
-              windowMoving={aiWindow.moving}
-              commandRunning={busyPaneIds.has(featureInfo.id)}
-              alwaysOnTop={aiWindow.alwaysOnTop}
-              onToggleAlwaysOnTop={aiWindow.toggleAlwaysOnTop}
-            />
           ) : (
             <div className="pane-empty">
               <div className="pane-empty-body">
@@ -1220,7 +618,7 @@ function App() {
       listTabs: () =>
         sessionOrder
           .map((id) => sessionsRef.current.get(id))
-          .filter((r): r is SessionRecord => !!r && !isWorkerSessionId(r.id))
+          .filter((r): r is SessionRecord => !!r)
           .map((r) => {
             const pid = visiblePaneIds.find((p) => paneAllocations[p] === r.id);
             return {
@@ -1228,7 +626,7 @@ function App() {
               name: r.displayName,
               pane: pid ? paneNumber(visiblePaneIds, pid) : null,
               protocol: r.protocol,
-              host: viewFromRecord(r).host ?? '',
+              host: sessionHost(r),
               status: r.status,
             };
           }),
@@ -1249,20 +647,15 @@ function App() {
       closeTab: (id) => handleCloseTab(id),
       hostConfig: (node) => buildConfigFromHostNode(node),
       openTab: (req) => handleConnectSubmit(req),
+      localShells: () => detectLocalShells(),
+      openLocalShell: (choice) => handleOpenLocalShell(choice),
     };
   });
 
   return (
     <div className="app-root">
-      <div
-        className={
-          IS_AI_CHAT_WINDOW
-            ? 'app-container app-container-chat'
-            : `app-container app-container-dock-${dockPosition}`
-        }
-      >
-        {!IS_AI_CHAT_WINDOW && (
-          <Dock
+      <div className={`app-container app-container-dock-${dockPosition}`}>
+        <Dock
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenHelp={() => setHelpOpen(true)}
             mcpClients={mcp.clientCount}
@@ -1278,10 +671,6 @@ function App() {
             onMoveHidden={handleMoveHiddenTab}
             onPlace={moveSessionToPane}
             onHide={unplaceSession}
-            onToggleWatch={toggleWatch}
-            conversations={aiConversations}
-            onWatchInConversation={watchInConversation}
-            onWatchInAiWindow={enabledFeatures['ai-chat'] ? aiWindow.watchInAiWindow : undefined}
             onSaveToHostTree={(id) => setSaveToTreeSessionId(id)}
             onToggleFixedSize={(id) => {
               const rec = sessionsRef.current.get(id);
@@ -1300,30 +689,13 @@ function App() {
                 }
               }
             }}
-            onBookmark={(id) => {
-              // A hidden web-browser tab is in no slot (its pane is unmounted), so
-              // move it into the active pane to mount it, then request the bookmark
-              // modal — the request persists until that pane consumes it.
-              moveSessionToPane(id, activePaneId);
-              setActivePaneId(activePaneId);
-              useWebBrowserBookmarkStore.getState().requestBookmark(id);
-            }}
             onNewLogViewer={enabledFeatures['log-viewer'] ? () => handleNewFeaturePane('log-viewer') : undefined}
             onNewPingMonitor={enabledFeatures['ping-monitor'] ? () => handleNewFeaturePane('ping-monitor') : undefined}
             onNewInterfaceTraffic={enabledFeatures['interface-traffic'] ? () => handleNewFeaturePane('interface-traffic') : undefined}
             onNewFileServer={enabledFeatures['file-server'] ? () => handleNewFeaturePane('file-server') : undefined}
-            onNewAiChat={enabledFeatures['ai-chat'] ? openAiChatPane : undefined}
           />
-        )}
         <div className="main-layout">
           <div className="content-area">
-            {IS_AI_CHAT_WINDOW ? (
-              // One pane, no grid and no edge bars. It still goes through
-              // `renderPane`, so the AI Chat pane gets the identical props,
-              // ErrorBoundary and lazy-chunk boundary it has inside the grid.
-              renderPane(AI_WINDOW_PANE_ID)
-            ) : (
-            <>
             <Sidebar
               edge="left"
               onDropSession={(sid) => handleDropSession(sid, sidebarPaneId('left'))}
@@ -1351,8 +723,6 @@ function App() {
             >
               {renderPane(sidebarPaneId('right'))}
             </Sidebar>
-            </>
-            )}
           </div>
         </div>
       </div>
@@ -1368,24 +738,15 @@ function App() {
           <SessionDialog
             open={connectOpen}
             onClose={() => {
-              // Closing the dialog on a pending AI connect intent = the user declined.
-              if (aiDialogIntent) {
-                setAiDialogIntent(null);
-                if (aiDialogIntent.remote) aiWindow.reportDialogResult(aiDialogIntent.remote, undefined);
-                else enqueuePendingMessage(aiDialogIntent.paneId, aiDialogIntent.tabId, connectDeclinedNote(aiDialogIntent.key));
-              }
-              setDialogPrefill(undefined);
               setDialogProtocolPick(undefined);
               setConnectOpen(false);
             }}
-            prefill={dialogPrefill}
             kind={dialogKind}
             initialProtocol={dialogProtocolPick}
             onConnect={handleConnectSubmit}
             onConnected={handleSessionConnected}
             onCancelConnect={handleCancelConnect}
             sessions={sessions}
-            onOpenBookmark={handleOpenBookmark}
             onManageCredentials={() => openSettings('credentials')}
           />
         </Suspense>
@@ -1463,31 +824,6 @@ function App() {
             setPasteReq(null);
             queueMicrotask(() => term?.focus());
           }}
-        />
-      )}
-      {consent.aiConsentOpen && (
-        <AiConsentModal
-          onAccept={consent.handleAiConsentAccept}
-          onCancel={consent.handleAiConsentCancel}
-          host={consent.aiConsentHost}
-        />
-      )}
-      {/* Closing an AI Chat window ends its conversations, so it says what will
-          be lost in numbers. Only raised when there IS something to lose — an
-          empty chat closes straight away. */}
-      {aiWindow.closeRequest && (
-        <ConfirmModal
-          title={t('dialogs.closeAiWindow.title')}
-          message={[
-            t('dialogs.closeAiWindow.message', { count: aiWindow.closeRequest.conversations }),
-            aiWindow.closeRequest.workers > 0
-              ? t('dialogs.closeAiWindow.workers', { count: aiWindow.closeRequest.workers })
-              : '',
-            t('dialogs.closeAiWindow.hint'),
-          ].filter(Boolean).join('\n')}
-          confirmLabel={t('dialogs.closeAiWindow.confirmLabel')}
-          onConfirm={aiWindow.confirmClose}
-          onCancel={aiWindow.cancelClose}
         />
       )}
     </div>

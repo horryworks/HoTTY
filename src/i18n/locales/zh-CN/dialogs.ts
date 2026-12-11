@@ -1,15 +1,6 @@
 // Modal dialogs — confirmation, paste, SSH host key, system prompt,
 // Ask AI, IAP VM start, and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
-  closeAiWindow: {
-    title: '关闭 AI Chat',
-    message_one: '关闭此窗口将结束 {{count}} 个对话。',
-    message_other: '关闭此窗口将结束 {{count}} 个对话。',
-    workers_one: 'AI 打开的 {{count}} 个终端也会断开。',
-    workers_other: 'AI 打开的 {{count}} 个终端也会断开。',
-    hint: '想保留的话，请改用「移回」。',
-    confirmLabel: '关闭',
-  },
   confirm: {
     title: '确认',
     // Default confirm-button label when a caller does not pass one.
@@ -20,17 +11,19 @@ export const dialogs = {
       command: "{{client}} · 运行此命令？",
       key: "{{client}} · 按下此键？",
       connect: "{{client}} · 连接到此主机？",
+      shell: "{{client}} · 在此电脑上打开 Shell？",
       disconnect: "{{client}} · 关闭此标签页？",
     },
     allow: {
       command: "运行",
       key: "按下",
       connect: "连接",
+      shell: "打开",
       disconnect: "关闭",
     },
     refuse: "拒绝",
-    verdictSafe: "自动执行规则：只读",
-    verdictUnsure: "自动执行规则：无法确认只读",
+    verdictSafe: "标记为安全（只读）",
+    verdictUnsure: "未标记为安全",
     screen: "屏幕：",
     purpose: "{{client}} 的说明：",
   },
@@ -50,11 +43,6 @@ export const dialogs = {
     reject: '拒绝',
     acceptOnce: '仅本次接受',
     acceptRemember: '接受并记住',
-  },
-  systemPrompt: {
-    ariaLabel: '系统提示词查看器',
-    // {{persona}} is interpolated.
-    title: '系统提示词 — {{persona}}',
   },
   iapVmStart: {
     title: '启动 GCE 虚拟机？',

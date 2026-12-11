@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::services::ai::errors::{describe_http_error, describe_transport_error};
+use crate::services::http_errors::{describe_http_error, describe_transport_error};
 
 use super::site_id::{CustomFieldDef, SiteIdField};
 use super::url::relative_target;
@@ -611,7 +611,7 @@ fn not_netbox(status: u16) -> Probe {
 }
 
 /// A failed status from NetBox, as the user should read it. A 404 means a
-/// missing API path here (the shared wording speaks of a missing AI model).
+/// missing API path here, which the shared wording cannot know.
 /// Only a JSON body carries a message worth showing; an HTML error page would
 /// be echoed raw.
 fn status_error(status: u16, body: &str) -> NetboxError {

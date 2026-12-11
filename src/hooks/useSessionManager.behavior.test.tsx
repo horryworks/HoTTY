@@ -890,41 +890,6 @@ describe('useSessionManager — terminal hot path', () => {
     expect(sendInputMock).toHaveBeenLastCalledWith(id, '\x1b\x7f');
   });
 
-  it('never converts DEL to BS for an adopted ConPTY session either', async () => {
-    const { result } = renderHook(() => useSessionManager());
-    await act(async () => { await flushMicrotasks(); });
-    act(() => {
-      result.current.adoptSession({
-        id: 'worker-1',
-        displayName: 'worker',
-        protocol: 'powershell',
-        status: 'connected',
-      });
-    });
-    const term = terminalStubs[terminalStubs.length - 1];
-    const onData = term.onData.mock.calls[0][0] as (d: string) => void;
-
-    act(() => { onData('a\x7fb'); });
-    expect(sendInputMock).toHaveBeenLastCalledWith('worker-1', 'a\x7fb');
-  });
-
-  it('still converts DEL to BS for an adopted raw-wire session', async () => {
-    const { result } = renderHook(() => useSessionManager());
-    await act(async () => { await flushMicrotasks(); });
-    act(() => {
-      result.current.adoptSession({
-        id: 'worker-2',
-        displayName: 'worker',
-        protocol: 'telnet',
-        status: 'connected',
-      });
-    });
-    const term = terminalStubs[terminalStubs.length - 1];
-    const onData = term.onData.mock.calls[0][0] as (d: string) => void;
-
-    act(() => { onData('a\x7fb'); });
-    expect(sendInputMock).toHaveBeenLastCalledWith('worker-2', 'a\x08b');
-  });
 });
 
 describe('useSessionManager — log folder changes', () => {

@@ -5,13 +5,13 @@ use std::path::Path;
 
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::services::ai::config_store::EncryptedConfigStore;
+use crate::services::config_store::EncryptedConfigStore;
 
 use super::client::validate_token;
 use super::NetboxError;
 
 /// DPAPI-sealed, under `%APPDATA%\com.hotty.terminal\`. `path_safety` already
-/// refuses that directory as a File Server root or an AI-supplied path, so the
+/// refuses that directory as a File Server root, so the
 /// file inherits that protection.
 const TOKEN_FILE: &str = "netbox_token.bin";
 

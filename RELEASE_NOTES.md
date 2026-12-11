@@ -1,5 +1,35 @@
 # Release Notes
 
+## v2.2.0-beta1
+
+**The built-in AI Chat is gone: AI apps such as Claude Desktop and LM Studio drive HoTTY over MCP instead, and can now open a shell on this PC. The Web Browser pane, prompt markers and Markdown rendering are removed too.**
+
+HoTTY's job changes from "a terminal with AI inside" to "a terminal that AI apps can operate safely". Thinking and searching belong to the AI app; HoTTY runs the terminal and asks you before anything reaches a device.
+
+### Removed
+
+- **AI Chat and everything built on it.** The AI Chat pane and its own window, the five providers (Gemini, Vertex AI, Anthropic, OpenAI, local LLM), Ask AI on a selection, Interactive and Watch modes, AI-opened terminals, and the AI tab in Settings. **Saved API keys, AI settings and the data-sharing consent are deleted on first start.** Chat transcripts already in your log folder are left alone.
+- **The Web Browser pane and its bookmarks.** Bookmarks are deleted on first start; there is no export. **Passwords and cookies the pane saved stay in HoTTY's WebView2 profile** — to remove them, open the Web Browser pane in v2.1.x and clear its browsing data *before* updating.
+- **Prompt markers.** The coloured marks on a pane's right edge, click-to-select a command's output, and the prompt pattern settings in Settings → Appearance are gone. Select text by dragging as usual.
+- **Markdown rendering.** The Log Viewer opens `.md` files as plain text, and Settings → Versions shows release notes as plain text.
+
+### New Features
+
+- **AI apps can open a shell on this PC.** Over MCP, `list_hosts` now lists the shells HoTTY found (PowerShell, Command Prompt, each WSL distribution, Git Bash), and `connect` opens one in a new tab after you approve it in HoTTY. The app cannot name a shell or path HoTTY did not find itself.
+- **The command lists moved to Settings → MCP** as **Marked safe** and **Marked with a warning**. They only label a command in the approval dialog; every command still asks.
+
+### Improvements
+
+- **The first MCP client choice reads "Claude Desktop / LM Studio / Cline (mcpServers)"** — the same snippet works for any app that uses the `mcpServers` settings format.
+- **MCP refusals say how to fix the call.** A wrong session, log or host id names the tool that lists valid ones (`list_sessions`, `list_logs`, `list_hosts`), and a request you refused says not to retry it. This helps smaller local models.
+- **Smaller app.** Dropping the AI providers and the browser removed several dependencies (`marked`, `dompurify`, `jsonwebtoken`, `webview2-com`).
+
+### Security
+
+- **Nothing renders Markdown any more,** so the path behind the three login-hash (NTLM) leaks fixed in v2.1.6-beta2 to beta4 is gone as a whole.
+- **The AI providers' addresses are removed from the app's network allow-list (CSP),** and the permission to close a window from code, which only the AI window used, is no longer granted.
+- **v2.1.x will not receive security fixes after v2.2 ships.** If you stay on v2.1.x for AI Chat, plan to move.
+
 ## v2.1.8
 
 **Bug fixes: a mistyped import password can be retyped, AI Chat connects to hosts that use a credential set, Telnet auto-login sends non-ASCII logins correctly, and session logs no longer pick up stray characters.**

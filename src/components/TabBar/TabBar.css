@@ -216,10 +216,6 @@
   color: var(--text-secondary);
 }
 
-.tab.is-ai-tab .tab-lead {
-  color: var(--accent-secondary);
-}
-
 .tab-text {
   display: flex;
   flex-direction: column;
@@ -302,9 +298,8 @@
   right: 5px;
 }
 
-/* ── Close and AI-watch buttons: shown on hover / for the selected tab ── */
-.tab-close,
-.tab-watch-btn {
+/* ── Close button: shown on hover / for the selected tab ── */
+.tab-close {
   display: none;
   align-items: center;
   justify-content: center;
@@ -322,10 +317,7 @@
 }
 
 .tab:hover .tab-close,
-.tab:hover .tab-watch-btn,
-.tab.active .tab-close,
-.tab.active .tab-watch-btn,
-.tab-watch-btn.watching {
+.tab.active .tab-close {
   display: flex;
 }
 
@@ -334,71 +326,8 @@
   color: var(--text-primary);
 }
 
-.compact .tab-close,
-.compact .tab-watch-btn {
+.compact .tab-close {
   display: none !important;
-}
-
-/* "AI" in a rounded frame, so the button says what it links to. */
-.tab-watch-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  font-family: var(--ui-font-family);
-  font-size: calc(var(--font-size-base) - 6px);
-  font-weight: 700;
-  letter-spacing: -0.2px;
-  line-height: 1;
-}
-
-.tab-watch-btn:hover {
-  color: var(--text-primary);
-}
-
-.tab-watch-btn.watching {
-  color: var(--tab-watch-color, var(--success-color));
-  animation: ai-glow-pulse 1.5s infinite ease-in-out;
-}
-
-.tab-watch-btn.watching .tab-watch-mark {
-  background: color-mix(in srgb, var(--tab-watch-color, var(--success-color)) 18%, transparent);
-}
-
-/* Pulse color follows the owning conversation (--tab-watch-color, set inline
-   on the watched tab). */
-@keyframes ai-glow-pulse {
-  0%, 100% {
-    box-shadow: 0 0 2px color-mix(in srgb, var(--tab-watch-color, var(--success-color)) 40%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 8px color-mix(in srgb, var(--tab-watch-color, var(--success-color)) 80%, transparent);
-  }
-}
-
-/* A watched terminal carries its conversation's color on its outer edge. */
-.tab.gemini-linked-tab::after {
-  content: '';
-  position: absolute;
-  background: var(--tab-watch-color, var(--accent-color));
-  border-radius: 2px;
-}
-
-.tab-bar-vertical .tab.gemini-linked-tab::after {
-  top: 6px;
-  bottom: 6px;
-  left: -3px;
-  width: 3px;
-}
-
-.tab-bar-horizontal .tab.gemini-linked-tab::after {
-  left: 6px;
-  right: 6px;
-  bottom: -3px;
-  height: 3px;
 }
 
 .tab.connecting .tab-label {
@@ -510,80 +439,4 @@
 
 .tab-context-menu-item:hover {
   background-color: var(--bg-primary);
-}
-
-/* ── "Watch in ▸" picker (opens from a tab's AI Watch button at 2+ conversations) ── */
-.tab-watch-menu {
-  position: fixed;
-  background-color: var(--sidebar-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 4px;
-  min-width: 180px;
-  z-index: 30000;
-  box-shadow: 0 4px 12px var(--modal-shadow);
-  font-family: var(--ui-font-family);
-}
-
-.tab-watch-menu-title {
-  padding: 4px 10px 6px;
-  color: var(--text-secondary);
-  font-size: calc(var(--font-size-base) - 3px);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.tab-watch-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  color: var(--text-primary);
-  font-size: calc(var(--font-size-base) - 1px);
-  white-space: nowrap;
-}
-
-.tab-watch-menu-item:hover {
-  background-color: var(--bg-primary);
-}
-
-.tab-watch-menu-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.tab-watch-menu-label {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
-}
-
-.tab-watch-menu-item.owner .tab-watch-menu-label {
-  font-weight: 600;
-}
-
-.tab-watch-menu-check {
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.tab-watch-menu-new {
-  margin-top: 2px;
-  border-top: 1px solid var(--border-color);
-  color: var(--text-secondary);
-}
-
-.tab-watch-menu-plus {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  color: var(--text-secondary);
-  font-size: calc(var(--font-size-base) + 2px);
-  line-height: 1;
 }

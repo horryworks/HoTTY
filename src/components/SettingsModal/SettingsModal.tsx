@@ -4,7 +4,6 @@ import { useTabKeyboardNav } from '../../hooks/useTabKeyboardNav';
 import { Dialog } from '../Dialog/Dialog';
 import { ScrollStrip } from '../ScrollStrip/ScrollStrip';
 import { AboutTab } from './AboutTab';
-import { AISettingsTab } from './AISettingsTab';
 import { McpTab } from './McpTab';
 import { AppearanceTab } from './AppearanceTab';
 import { GeneralTab } from './GeneralTab';
@@ -25,7 +24,6 @@ export type SettingsTab =
   | 'credentials'
   | 'features'
   | 'netbox'
-  | 'ai'
   | 'mcp'
   | 'versions'
   | 'about';
@@ -36,7 +34,7 @@ interface SettingsModalProps {
   themesData: Record<string, Theme>;
   onOpenCustomThemeCreator: () => void;
   onDeleteTheme: (themeKey: string) => Promise<void>;
-  /** Tab to show when the modal opens (deep link, e.g. AI Chat → 'ai'). */
+  /** Tab to show when the modal opens (deep link, e.g. the dock's MCP icon → 'mcp'). */
   initialTab?: SettingsTab;
 }
 
@@ -60,7 +58,6 @@ const TAB_IDS: SettingsTab[] = [
   'credentials',
   'features',
   'netbox',
-  'ai',
   'mcp',
   'versions',
   'about',
@@ -112,7 +109,7 @@ export function SettingsModal({
           tabIndex={0}
           ariaLabel={t('settings.title')}
           onKeyDown={onTabKeyDown}
-          // Keeps a deep-linked tab visible (AI Chat opens 'ai', the update
+          // Keeps a deep-linked tab visible (the dock's MCP icon opens 'mcp', the update
           // toast opens 'versions'): an invisible "selected" tab reads as the
           // wrong tab being open.
           activeChildRef={activeTabRef}
@@ -147,7 +144,6 @@ export function SettingsModal({
       {tab === 'credentials' && <CredentialSetsTab />}
       {tab === 'features' && <FeaturesTab />}
       {tab === 'netbox' && <NetboxTab />}
-      {tab === 'ai' && <AISettingsTab />}
       {tab === 'mcp' && <McpTab />}
       {tab === 'versions' && <VersionsTab />}
       {tab === 'about' && <AboutTab />}

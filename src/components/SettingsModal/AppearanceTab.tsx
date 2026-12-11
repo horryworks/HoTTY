@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSettingsStore, DEFAULT_PROMPT_PATTERNS } from '../../stores/settingsStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { DEFAULT_THEMES, DEFAULT_THEME_IDS, isBuiltInThemeId } from '../../themes/defaults';
 import { tauriService } from '../../services/tauriService';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import HelpTooltip from '../HelpTooltip/HelpTooltip';
 import { logError } from '../../utils/logger';
-import type { Encoding, PromptPattern, Theme } from '../../types/appTypes';
+import type { Encoding, Theme } from '../../types/appTypes';
 
 interface AppearanceTabProps {
   themesData: Record<string, Theme>;
@@ -290,25 +290,6 @@ export function AppearanceTab({ themesData, onOpenCustomThemeCreator, onDeleteTh
         </div>
       </div>
 
-      {/* ── Web Browser ── */}
-      <div className="settings-card">
-        <h3 className="settings-section-title">{t('settings.appearance.webBrowserSection')}</h3>
-        <div className="settings-group">
-          <label>
-            {t('settings.appearance.webBrowserDefaultZoom')}
-            <HelpTooltip text={t('settings.appearance.webBrowserDefaultZoomHelp')} />
-          </label>
-          <input
-            type="number"
-            min={25}
-            max={500}
-            step={25}
-            value={settings.webBrowserDefaultZoom}
-            onChange={(e) => update('webBrowserDefaultZoom', parseInt(e.target.value, 10) || 100)}
-          />
-        </div>
-      </div>
-
       {/* ── Terminal Display ── */}
       <div className="settings-card">
         <h3 className="settings-section-title">{t('settings.appearance.terminalDisplaySection')}</h3>
@@ -332,168 +313,6 @@ export function AppearanceTab({ themesData, onOpenCustomThemeCreator, onDeleteTh
           ))}
         </div>
       </div>
-
-        {/* ── Prompt Highlight ── */}
-        <div className="settings-group">
-          <label>{t('settings.appearance.promptHighlight')}</label>
-        <label className="settings-checkbox">
-          <input
-            type="checkbox"
-            checked={settings.enablePromptHighlight}
-            onChange={(e) => update('enablePromptHighlight', e.target.checked)}
-          />
-          {t('settings.appearance.enableUserInputHighlight')}
-        </label>
-        {settings.enablePromptHighlight && (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 'calc(var(--font-size-base) - 1px)' }}>
-                {t('settings.appearance.highlightColor')}
-              </span>
-              <input
-                type="color"
-                value={settings.promptHighlightColor}
-                onChange={(e) => update('promptHighlightColor', e.target.value)}
-                style={{
-                  border: 'none',
-                  width: '30px',
-                  height: '30px',
-                  cursor: 'pointer',
-                  padding: 0,
-                  backgroundColor: 'transparent',
-                }}
-              />
-              <input
-                type="text"
-                value={settings.promptHighlightColor}
-                onChange={(e) => update('promptHighlightColor', e.target.value)}
-                className="settings-input"
-                style={{
-                  width: '120px',
-                  padding: '5px 8px',
-                  background: 'var(--input-bg)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '4px',
-                  color: 'var(--text-primary)',
-                  fontFamily: 'var(--font-family)',
-                  fontSize: 'var(--font-size-base)',
-                  outline: 'none',
-                }}
-              />
-            </div>
-            <label
-              style={{
-                marginBottom: '10px',
-                display: 'block',
-                fontSize: 'calc(var(--font-size-base) - 1px)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {t('settings.appearance.promptPatternsRegex')}
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px' }}>
-              {settings.promptPatterns?.map((p: PromptPattern, index: number) => (
-                <div
-                  key={p.id}
-                  style={{
-                    display: 'flex',
-                    gap: '8px',
-                    alignItems: 'center',
-                    padding: '6px 10px',
-                    backgroundColor: 'var(--bg-secondary)',
-                    borderRadius: '4px',
-                    border: '1px solid var(--border-color)',
-                  }}
-                >
-                  <input
-                    type="text"
-                    value={p.name}
-                    onChange={(e) => {
-                      const newPatterns = [...settings.promptPatterns];
-                      newPatterns[index] = { ...p, name: e.target.value };
-                      update('promptPatterns', newPatterns);
-                    }}
-                    placeholder={t('settings.appearance.namePlaceholder')}
-                    style={{
-                      width: '140px',
-                      padding: '5px 8px',
-                      flexShrink: 0,
-                      background: 'var(--input-bg)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '4px',
-                      color: 'var(--text-primary)',
-                      fontFamily: 'var(--ui-font-family)',
-                      fontSize: 'calc(var(--font-size-base) - 1px)',
-                      outline: 'none',
-                    }}
-                  />
-                  <input
-                    type="text"
-                    value={p.pattern}
-                    onChange={(e) => {
-                      const newPatterns = [...settings.promptPatterns];
-                      newPatterns[index] = { ...p, pattern: e.target.value };
-                      update('promptPatterns', newPatterns);
-                    }}
-                    placeholder={t('settings.appearance.regexPlaceholder')}
-                    style={{
-                      flex: 1,
-                      padding: '5px 8px',
-                      fontFamily: 'var(--font-family)',
-                      fontSize: 'calc(var(--font-size-base) - 1px)',
-                      background: 'var(--input-bg)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '4px',
-                      color: 'var(--text-primary)',
-                      outline: 'none',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const newPatterns = settings.promptPatterns.filter((_, i) => i !== index);
-                      update('promptPatterns', newPatterns);
-                    }}
-                    style={{
-                      padding: '4px 8px',
-                      cursor: 'pointer',
-                      backgroundColor: 'var(--btn-danger-bg)',
-                      color: 'var(--text-primary)',
-                      border: 'none',
-                      borderRadius: '3px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    &times;
-                  </button>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: '10px', paddingBottom: '10px' }}>
-              <button
-                type="button"
-                className="settings-button"
-                onClick={() => {
-                  const id = crypto.randomUUID();
-                  const newPattern: PromptPattern = { id, name: 'New Pattern', pattern: '^pattern\\s*' };
-                  update('promptPatterns', [...(settings.promptPatterns || []), newPattern]);
-                }}
-              >
-                {t('settings.appearance.addPattern')}
-              </button>
-              <button
-                type="button"
-                className="settings-button"
-                onClick={() => {
-                  update('promptPatterns', DEFAULT_PROMPT_PATTERNS);
-                }}
-              >
-                {t('settings.appearance.resetToDefault')}
-              </button>
-            </div>
-          </>
-        )}
-        </div>
       </div>
     </>
   );

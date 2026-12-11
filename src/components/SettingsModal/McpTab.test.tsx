@@ -11,11 +11,12 @@ vi.mock('../../services/tauriService', () => ({
 import { McpTab } from './McpTab';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { tauriService } from '../../services/tauriService';
+import { DEFAULT_BLACKLIST, DEFAULT_WHITELIST } from '../../utils/commandLists';
 
 describe('McpTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useSettingsStore.getState().update('mcpEnabled', false);
+    useSettingsStore.getState().reset();
   });
 
   it('shows only the switch while MCP is off', () => {
@@ -37,5 +38,44 @@ describe('McpTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy setting' }));
     await waitFor(() => expect(tauriService.writeClipboard).toHaveBeenCalledWith('config for vscode'));
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+  });
+
+  it('names the local-LLM apps that read the same mcpServers setting', async () => {
+    useSettingsStore.getState().update('mcpEnabled', true);
+    render(<McpTab />);
+    const option = screen.getByRole('option', { name: /lm studio/i }) as HTMLOptionElement;
+    expect(option.value).toBe('claudeDesktop');
+    expect(option.textContent).toMatch(/cline/i);
+    expect(await screen.findByText('config for claudeDesktop')).toBeTruthy();
+  });
+
+  describe('command lists for the approval verdict', () => {
+    it('adds an entry lower-cased and only once', () => {
+      render(<McpTab />);
+      const input = screen.getByLabelText(/marked safe/i);
+      fireEvent.change(input, { target: { value: '  Show Clock ' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(useSettingsStore.getState().whitelistCommands).toContain('show clock');
+      const before = useSettingsStore.getState().whitelistCommands.length;
+      fireEvent.change(input, { target: { value: 'show clock' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(useSettingsStore.getState().whitelistCommands).toHaveLength(before);
+    });
+
+    it('removes an entry with its x button', () => {
+      useSettingsStore.getState().update('blacklistCommands', ['reload', 'rm -rf']);
+      render(<McpTab />);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove reload' }));
+      expect(useSettingsStore.getState().blacklistCommands).toEqual(['rm -rf']);
+    });
+
+    it('Reset puts the built-in list back', () => {
+      useSettingsStore.getState().update('whitelistCommands', []);
+      useSettingsStore.getState().update('blacklistCommands', []);
+      render(<McpTab />);
+      for (const b of screen.getAllByRole('button', { name: 'Reset' })) fireEvent.click(b);
+      expect(useSettingsStore.getState().whitelistCommands).toEqual(DEFAULT_WHITELIST);
+      expect(useSettingsStore.getState().blacklistCommands).toEqual(DEFAULT_BLACKLIST);
+    });
   });
 });

@@ -1,7 +1,7 @@
 [package]
 name = "hotty"
-version = "2.1.8"
-description = "HoTTY - AI Integrated Advanced Terminal Emulator (Rust/Tauri)"
+version = "2.2.0-beta1"
+description = "HoTTY - SSH/Telnet/Serial terminal emulator that AI apps can operate over MCP (Rust/Tauri)"
 authors = ["horryworks"]
 license = "GPL-3.0-or-later"
 repository = "https://github.com/horryworks/HoTTY"
@@ -28,25 +28,6 @@ crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.5.6", features = [] }
-
-[features]
-# `embedded-webview` enables tauri's multiwebview (`Window::add_child` /
-# `WebviewBuilder`) used by the Web Browser pane to embed a native WebView2 child
-# at a pane's rectangle.
-#
-# It is intentionally NON-DEFAULT. Tauri's `unstable` linkage makes the bare
-# `cargo test` harness binary fail to LOAD on Windows with 0xC0000139
-# (STATUS_ENTRYPOINT_NOT_FOUND) — the test exe lacks the application manifest
-# that `tauri-build` embeds in the real app binary (which resolves the comctl32
-# v6 imports the unstable webview code pulls in). The shipped app enables this
-# feature via the tauri build (`tauri build --features embedded-webview`, wired
-# in package.json), so the app works; keeping it off the default set lets
-# `cargo test` / `cargo check` / `cargo clippy` run unmodified.
-#
-# NOTE: the `unstable` API may change across tauri minor/patch releases — the
-# crate is version-pinned; re-verify `add_child`/`WebviewBuilder` on every bump.
-# To check the gated code: `cargo clippy --features embedded-webview`.
-embedded-webview = ["tauri/unstable"]
 
 [dependencies]
 # Tauri
@@ -147,12 +128,6 @@ windows = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
 ] }
-# WebView2 COM access for the Web Browser pane (enable password autosave /
-# autofill). Versions MUST match what wry/tauri pull (see Cargo.lock):
-# webview2-com 0.38.2 → windows-core 0.61.2. Used only by the feature-gated
-# `embedded-webview` code; already present transitively via tauri (no lock delta).
-webview2-com = "0.38"
-windows-core = "0.61"
 
 # Error handling
 thiserror = "2"
@@ -169,43 +144,11 @@ futures = "0.3"
 # Cancellation tokens for async tasks
 tokio-util = { version = "0.7", features = ["rt"] }
 
-# JWT creation for Vertex AI service account authentication (RS256 over a PEM
-# service-account key).
-#
-# v10 replaced v9's hard `ring` dependency with a selectable crypto backend.
-# jsonwebtoken was `ring`'s only consumer in the BUILD graph, and `aws-lc-rs` is
-# already compiled here via russh 0.60 — so selecting `aws_lc_rs` drops a whole
-# second C/assembly crypto stack for zero new native build requirements.
-# Verify with `cargo tree -e all -i ring --target all` (expect "nothing to
-# print"), NOT by grepping Cargo.lock: the lock is resolved without features, so
-# it still lists ring under rustls-webpki's optional `ring` feature, which is
-# off. deny.toml bans the crate outright so a silent return fails CI.
-#
-# Pinned to "10" rather than "11" on purpose. 11.0.0 was published 2026-07-24.
-# jsonwebtoken is on the project's crypto list, whose new versions wait 14 days
-# instead of the usual 7 before adoption (CLAUDE.md, Dependency Supply-Chain
-# Policy). That wait is only the floor, though: 11.x is merely *eligible*, not
-# soaked, while 10.4.0 has ~3 months in the
-# field on the auth path. Treat the 11.x bump as a deliberate, separately
-# verified change — re-check that the backend still resolves to aws_lc_rs, since
-# the feature set is precisely what moved between 9 and 10.
-#
-# `use_pem` is part of `default` and stays on — EncodingKey::from_rsa_pem needs it.
-jsonwebtoken = { version = "10", features = ["aws_lc_rs"] }
-
 # Lightweight regex (no proc-macro, used for validation)
 regex-lite = "0.1"
 
 # Secure memory wiping for sensitive data (passwords, passphrases)
 zeroize = "1"
-
-[dev-dependencies]
-# Integration tests for the shared SSE stream drivers (tests/ai_streaming.rs)
-# feed synthetic byte streams to the same loops production uses — no live HTTP.
-# All already resolved as normal/transitive deps, so `--locked` sees no delta.
-tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
-tokio-util = { version = "0.7", features = ["rt"] }
-futures = "0.3"
 
 # ---------------------------------------------------------------------------
 # Release profile.
@@ -221,7 +164,7 @@ futures = "0.3"
 # ---------------------------------------------------------------------------
 [profile.release]
 # cargo default. This app is latency-sensitive (PTY read loop, SSH transport,
-# SNMP polling, SSE stream drivers) — "s"/"z" would trade measurable throughput
+# SNMP polling) — "s"/"z" would trade measurable throughput
 # for a few hundred KB, which is the wrong side of the trade here.
 opt-level = 3
 

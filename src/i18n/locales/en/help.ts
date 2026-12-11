@@ -16,7 +16,6 @@ export const help = {
     clearOrSigint: 'Clear selection / Send SIGINT',
     paste: 'Paste to terminal (with security check)',
     sendEnablePassword: "Send the host’s saved enable password",
-    sendMessage: 'Send message in Ask AI dialog',
     findInLog: 'Search in the open log (Log Viewer pane)',
     filterHosts: 'Filter the host tree (New Session dialog)',
     closeModal: 'Close modal / dialog',
@@ -103,31 +102,21 @@ export const help = {
     emptyPaneHints:
       '<0>Empty pane hints:</0> Empty panes — grid cells and edge bars — show their pane number and a "Drop Tab Here" prompt so you know where to drop a tab.',
     lineWrap:
-      '<0>Line Wrap toggle:</0> Disable <1>Settings → Appearance → Line Wrap</1> to enable a horizontal scrollbar on terminal panes. The view auto-scrolls to keep the cursor in sight as you type past the right edge, and snaps back to column 0 on Enter. The vertical scrollbar and prompt marker stay anchored to the pane\'s right edge regardless of horizontal scroll position.',
+      '<0>Line Wrap toggle:</0> Disable <1>Settings → Appearance → Line Wrap</1> to enable a horizontal scrollbar on terminal panes. The view auto-scrolls to keep the cursor in sight as you type past the right edge, and snaps back to column 0 on Enter. The vertical scrollbar stays anchored to the pane\'s right edge regardless of horizontal scroll position.',
     fixedTerminalSize:
       '<0>Fixed terminal size:</0> Some network devices (e.g. Huawei USG/VRP) lock their terminal width at login and ignore later resizes, so editing a recalled command that wraps goes out of sync. <1>Settings → General → Terminal → Fixed terminal size</1> pins the grid to the width negotiated at connect. <2>Auto</2> pins only devices HoTTY recognises from the SSH identification; you can also force it on or off globally, per connection in the connection form, or for the current tab from its right-click menu. A pinned terminal shows a tinted letterbox when the pane is wider than the grid, and scrolls horizontally when it is narrower.',
     multiWindow:
-      '<0>Multiple windows:</0> Open another window with the <1>New Window</1> button in the dock or <2>Ctrl + Shift + N</2> — launching HoTTY again opens a new window in the same process. Each window keeps its own panes and terminal sessions, while your settings, theme, host tree and bookmarks stay shared and in sync across all windows. An AI Chat can even link to a terminal running in another window.',
+      '<0>Multiple windows:</0> Open another window with the <1>New Window</1> button in the dock or <2>Ctrl + Shift + N</2> — launching HoTTY again opens a new window in the same process. Each window keeps its own panes and terminal sessions, while your settings, theme and host tree stay shared and in sync across all windows.',
   },
 
   copyPaste: {
     summary: 'Copy & Paste',
     copy:
-      '<0>Copy:</0> Simply select text in the terminal or click a <1>Terminal Marker</1> to select an entire block. Content is automatically copied to your clipboard upon selection.',
+      '<0>Copy:</0> Simply select text in the terminal. Content is automatically copied to your clipboard upon selection.',
     paste:
       '<0>Paste:</0> Right-click anywhere in the terminal or use <1>Ctrl + V</1>.',
     safety:
       '<0>Safety Check:</0> A <1>Paste Confirmation</1> dialog will appear if you try to paste multiple lines. This prevents accidental execution of dangerous commands.',
-  },
-
-  markers: {
-    summary: 'Terminal Markers',
-    redTitle: 'Red/Orange line: Prompt',
-    redDesc: 'Indicates where you typed a command.',
-    blueTitle: 'Blue line: Output',
-    blueDesc: 'Indicates the result/output of a command.',
-    tip:
-      '<0>Tip:</0> Click a marker to select the entire block. Right-click it to quickly ask AI about that specific output.',
   },
 
   logging: {
@@ -136,18 +125,15 @@ export const help = {
       '<0>Session Logging:</0> Enable automatic logging in <1>Settings → General</1>. All terminal output is saved as timestamped <2>.log</2> files to the folder you specify.',
     folderApproval:
       '<0>Folder approval:</0> The first time HoTTY uses a logging folder — whether you start a session, toggle logging on, or open the Log Viewer — a native confirm dialog asks you to approve that folder. Picking a folder via the <1>Browse...</1> button approves it automatically. Approvals persist across app launches (saved under <2>%APPDATA%\\com.hotty.terminal\\approved_log_dirs.json</2>), so you only see the dialog once per folder. The mechanism exists so a typed or imported path can\'t silently grant log access.',
-    aiChatLogging:
-      '<0>AI chat logs:</0> While logging is on, each AI Chat conversation is appended to a Markdown file (<1>...-AICHAT-....md</1>) in the same folder and appears in the Log Viewer. Attached images are noted but not saved. Starting a new chat, closing a tab, or switching AI provider begins a new file. Text you type is saved exactly as written, so avoid typing credentials into the chat.',
     logViewer:
-      '<0>Log Viewer:</0> Open <1>New Session → Log Viewer</1> at the end of the tab list for a dedicated log-browsing pane. Files are listed by day under the device or chat they came from, with a red dot on one still being written. Press the folder name at the top to open another folder. A file still being written opens following its end, so new lines scroll into view; scroll up to stop.',
+      '<0>Log Viewer:</0> Open <1>New Session → Log Viewer</1> at the end of the tab list for a dedicated log-browsing pane. Files are listed by day under the device they came from, with a red dot on one still being written. Press the folder name at the top to open another folder. A file still being written opens following its end, so new lines scroll into view; scroll up to stop.',
     fileTypes:
-      '<0>File types:</0> A session log opens as plain text. An AI chat transcript (<1>.md</1>) opens formatted — headings, tables and code blocks, exactly as the reply looked in the AI Chat pane. A Ping Monitor log (<2>.csv</2>) opens as a table. The choice next to the file name switches either one back to the raw text, and search works the same in every view.',
+      "<0>File types:</0> A session log opens as plain text, and so does a Markdown file (<1>.md</1>). A Ping Monitor log (<2>.csv</2>) opens as a table; the choice next to the file name switches it back to the raw text. Search works the same in every view.",
     pingCsv:
       '<0>Ping Monitor CSV:</0> Ping Monitor saves its results into the same logging folder set in <1>Settings → General</1>, so its files appear in the Log Viewer next to your session logs. Press <2>Record CSV</2> to start a file; with no folder set yet, it opens Settings instead.',
     search:
       '<0>Search:</0> Use the search bar inside Log Viewer to find text, and choose Matching lines to see only the lines that match. Toggle the <1>.*</1> button to switch between plain-text and regular expression search.',
   },
-
 
   fileServer: {
     summary:
@@ -186,193 +172,10 @@ export const help = {
       '<0>Enable / disable:</0> The pane can be turned off in <1>Settings → Features</1>.',
   },
 
-  webBrowser: {
-    summary: 'Web Browser & Bookmarks',
-    intro:
-      'Open web pages inside HoTTY in an embedded browser — handy for network-device web admin UIs (routers, switches, iLO/iDRAC) right next to your terminals. Choose <1>🌐 Web</1> in the <0>New Session</0> menu, then click <2>🆕 New Web Browser</2> for a blank tab, or double-click a saved bookmark to open that site.',
-    bookmarks:
-      '<0>Bookmarks:</0> Organize sites in a folder tree in the <1>Web</1> dialog — add, rename, delete, and drag to reorder. Double-click a bookmark to open it in a new browser pane. While browsing, the bookmarks button in the toolbar lists your saved bookmarks for quick access.',
-    openAll:
-      '<0>Open All bookmarks:</0> Right-click a bookmark folder — in the <1>Web</1> dialog or the in-browser bookmarks list — and choose <2>Open All</2> to open every bookmark inside it (including sub-folders), each in its own browser pane. When a folder holds 5 or more bookmarks you are asked to confirm first.',
-    star:
-      '<0>★ Bookmark this page:</0> While browsing, click the <1>★</1> button in the toolbar to save the current page into a folder you choose.',
-    toolbar:
-      '<0>Toolbar:</0> Back, Forward, Reload/Stop, and an address bar. Only <1>http://</1> and <2>https://</2> addresses are allowed; a typed address without a scheme defaults to <3>http://</3>. Text that isn’t a web address is searched on the web. A zoom control zooms the page (also with Ctrl + mouse wheel), and you can set a default zoom that new panes start at.',
-    passwords:
-      '<0>Logins and passwords:</0> The browser keeps your login sessions and can save and autofill passwords, stored in HoTTY’s own encrypted browser profile (separate from your system Edge/Chrome).',
-    clearData:
-      '<0>Clear browsing data:</0> Open the ⋯ More menu in the toolbar and choose Clear browsing data to remove cookies and site data, cache, history, saved passwords, and autofill — you choose what to remove. Your bookmarks and HoTTY settings are always kept.',
-    enable:
-      '<0>Enable / disable:</0> The Web entry in the New Session menu can be turned off in <1>Settings → Features</1>.',
-  },
-
-
-  aiQuickStart: {
-    summary: 'AI Quick Start Guide',
-    intro:
-      'HoTTY has built-in AI that can analyze terminal output, explain errors, suggest fixes, and even execute commands for you. Here\'s how to get started in 3 steps:',
-    step1:
-      '<0>Choose a provider:</0> Go to <1>Settings → AI → AI Provider</1> and select one. <2>Google AI Studio (Gemini)</2> or <3>Vertex AI</3> are recommended — see the comparison table below.',
-    step2:
-      '<0>Sign in:</0> The sign-in form for the selected provider appears right below the provider selector in <1>Settings → AI</1> — enter your credentials there.',
-    step3:
-      '<0>Start chatting:</0> Type a question, or select terminal text, right-click, and type your question in the <1>"Ask AI"</1> box.',
-    outro:
-      'That\'s it! You can start asking questions right away — no complex configuration needed.',
-  },
-
-  aiFeatures: {
-    summary: 'AI Features Overview',
-    aiChatHeading: 'AI Chat',
-    aiChatIntro:
-      'Click <0><1></1> New Session</0> → <2>"AI Chat"</2> to open the AI Chat pane. Inside it, the tab strip at the top lets you keep multiple parallel conversations — use <3>+</3> to start a fresh tab, and right-click a tab to clear its conversation. Type your question and press <4>Ctrl + Enter</4> to send.',
-    linkedTerminal:
-      '<0>Watched terminals:</0> Starting AI Watch on a terminal adds it to your active AI Chat conversation — toggle it on several terminals and one conversation watches them all at once. When more than one conversation is open, AI Watch opens a picker so you choose which one watches the terminal (a terminal belongs to a single conversation; picking another moves it there). Each conversation has its own color, shared by its watched terminal tabs, its conversation tab and its chips, so you can see which conversation watches which terminals. Each watched terminal appears as a chip at the left of the AI Chat toolbar, marked with the number of the pane showing it; click a chip to jump to that terminal, its × to stop watching it, or the + after the chips to pick another from a menu (a disconnected terminal greys out and re-links automatically when it reconnects). When several terminals are watched, the AI routes each command to the right one, and each command card names the terminal it runs on; otherwise it runs on the terminal you used most recently. Use + in the tab strip for a separate conversation with its own set of terminals.',
-    streamWatchdog:
-      '<0>Stream watchdog:</0> If an AI provider stops sending data mid-response (network drop, hung backend), the in-flight request is automatically cancelled after 3 minutes of silence and an error message appears in the chat — no more stuck "streaming" states.',
-    attachImages:
-      '<0>Attach images:</0> Paste an image (Ctrl + V), drop image files onto the message box, or use the paperclip button to send screenshots to the AI. PNG, JPEG, WebP and GIF are supported (up to 5 images, 5 MB each). The selected model must support image input.',
-    answerLanguage:
-      '<0>Answer language:</0> The AI replies in the app\'s display language by default, so switching <1>Settings → General → Display language</1> switches the AI\'s replies too. To pin a different one, open the <2>model button</2> beside the message box and choose a language — <3>Auto</3> follows the interface and shows which language that currently is. The choice is shared by every conversation in every window, including ones already under way, and applies from your next message onward. Commands, terminal output, file paths and identifiers are always left untranslated.',
-    localLlmHeading: "Local LLM",
-    localLlmBody: "Settings → AI → AI Provider → Local LLM talks to any server with an OpenAI-compatible API — Ollama, LM Studio, llama.cpp, vLLM — on this PC or your LAN. Enter its address (for example http://localhost:11434) and, if the server needs one, an API key. Nothing is billed. A server on another machine asks for consent once. Small models may not follow the one-command-per-reply rule, so by default only whitelisted commands run automatically. If answers seem to forget the start of a long output, raise the server's context length (Ollama: OLLAMA_CONTEXT_LENGTH).",
-    mcpHeading: "AI apps (MCP)",
-    mcpBody:
-      "Turn on Settings → MCP → Allow control from AI apps, pick your app (Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex), press Copy setting and paste it into that app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config), then restart the app. It can then list your tabs, read their screens and logs, and look up saved hosts. Every command, key (except Ctrl+C), connect and close shows an approval dialog in HoTTY first, titled with the app's name; nothing runs if you refuse or do not answer within two minutes. Passwords and keys are never available to it. What the app reads goes to whichever AI service that app uses. A plug icon in the dock shows while an app is connected. If the app gives a reason, the dialog shows it under the app's name; it is the app's own claim. A command returns its output once the prompt is back.",
-    ownWindowHeading: "AI Chat in Its Own Window",
-    ownWindowBody:
-      "The window button at the right end of the AI Chat toolbar moves the whole pane — every conversation, its watched terminals and any terminals the AI opened — into a window of its own, so the terminal keeps the full HoTTY window. The same button moves it back. In that window a pin button keeps it above other applications, and its position and size are remembered for next time. A conversation only ever lives in one place, so the button is greyed out while a reply is streaming, a command is running, or something is waiting for your answer. Closing the AI Chat window ends its conversations, and asks first when there is anything to lose — use the move-back button to keep them. A terminal tab's right-click menu also has \"Watch in the AI Chat window\", which hands that terminal to the AI window (opening one if needed).",
-    askAiHeading: 'Ask AI (Right-Click)',
-    askAiBody:
-      'Select text in the terminal (or click a <0>Terminal Marker</0> to select a whole output block), then right-click and type your question in the <1>"Ask AI"</1> box — press Enter to send. HoTTY opens the AI chat with your question and the selected text.',
-    interactiveHeading: 'Interactive Mode (Command Execution)',
-    interactiveBody:
-      'When the AI suggests a command, it can send it directly to your terminal session for execution. You\'ll see the command before it runs, so you stay in control. Whenever a suggested command is waiting for your confirmation, you can run it or click "Skip" to decline — declining lets the AI know so it can suggest a different approach.',
-    executionHeading: 'Execution Mode & Auto-Execute',
-    executionBody:
-      'The <0>execution mode</0> switch at the right end of the AI Chat toolbar controls how AI-suggested commands run: Ask each time, or Auto. In Auto, each command is judged and either runs automatically or waits for a manual confirmation, and the Max button beside the switch opens the run limit, Pause (which halts the auto-run loop without changing the mode) and a link to the safety settings. Configure the consecutive execution limit and the <1>device-response idle timeout</1> (default 10 seconds; 0 disables) in <2>Settings → AI → Command Execution</2>. When a command begins with <3>sleep N</3> (e.g. <4>sleep 120 &amp;&amp; validate</4>), HoTTY waits those seconds locally instead of sending the sleep to the device — so the idle timeout doesn\'t mis-fire during the wait — then runs any chained command afterward; toggle this and its maximum delay in <5>Settings → AI</5>.',
-    safetyHeading: 'Command Safety Classifier (Whitelist / Blacklist / AI)',
-    safetyBody:
-      'How each command is judged for auto-execution is decided by three layers, configurable in <0>Settings → AI → Command Execution</0>. The <1>Blacklist</1> is checked first — a match never auto-runs (a manual Run is still offered). Two floors sit above both lists and cannot be edited away: a command that redirects, chains, substitutes or has a bracket outside quotes never auto-runs, and neither does one that can send data off this machine (curl, wget, nc, nmap, whois and the like) — those always ask, whichever strategy you pick. The <2>Whitelist</2> auto-runs obvious read-only commands, except with an option that runs another program or writes a file (such as sort -o or rg --pre). Anything in between is sent to the <3>AI</3>, which judges whether it changes configuration; only commands judged read-only with enough confidence auto-run, everything else asks. Both lists are fully editable: a single word matches a base command (e.g. <4>docker</4>), and an entry with spaces matches as a substring (e.g. <5>rm -rf</5>, <6>git push</6>); each list has a <7>Reset to defaults</7> button. Pick the strategy (Static / AI / <8>Hybrid</8>, the default) and the AI confidence threshold in the same place. Every execute block carries a colour-coded verdict line — Safe · whitelisted, Safe · AI, Check · AI, Blocked, or Needs confirmation — and clicking it expands the full reason, so a routine safe run reads quietly while the decision stays one click away.',
-    personasHeading: 'Personas',
-    personasBody:
-      'Switch between AI roles (General Helper, Network Expert, Security Analyst, etc.) from the model button beside the message box. Each persona has a system prompt tailored for that domain. Click the <0>system prompt</0> indicator to inspect the exact instruction sent to the model and copy it to the clipboard.',
-    personasNetworkExpert:
-      'The <0>Network Expert</0> persona auto-preps a linked terminal: when its chat is linked to a live session, it automatically identifies the device and disables paging before you ask anything. Switching the linked terminal to a different device starts a fresh chat first, while reconnecting to the same device just re-disables paging and keeps your conversation.',
-    connectHeading: 'AI-opened terminals',
-    connectBody:
-      "When an investigation needs it, the AI can ask HoTTY to open a terminal for it: a <0>PC shell</0> (to run ping, tracert or nslookup from your computer) or an <1>SSH/Telnet session to a neighbour</1> it discovered with CDP/LLDP. The request appears as a card in the chat showing the target, the login name and where the credentials would come from; you approve or decline it there. A host saved in the host tree can be asked for by its saved name instead of its address. AI-opened sessions have no tab — their output is captured for the AI and appears in the conversation — and they show up as chips beside the watched terminals, where you can open one as a real tab or disconnect it. They are limited per conversation, closed automatically when idle, and closed when the conversation is closed. Configure the policy, the shell, the limit and the idle timeout in <2>Settings → AI</2>; reusing a watched terminal's password is off by default and always asks first. The SSH host-key check is unchanged: a first connection to an unknown device still asks you.",
-  },
-
-  watchMode: {
-    summary: 'Watch Mode (AI Monitoring)',
-    intro:
-      'Watch Mode lets AI monitor a terminal session\'s output and analyze it on demand — ideal for long-running commands or log tailing.',
-    step1:
-      'Click the <0><1></1></0> icon on any terminal tab to start watching — the icon and the tab underline light up in the watching conversation\'s color. With two or more AI Chat conversations open, the icon opens a picker so you choose which conversation watches the terminal.',
-    step2: 'Run commands as usual. All output is captured into a buffer.',
-    step3:
-      'In the linked <0>AI chat tab</0>, just type your question — or right-click terminal text and choose <1>Ask AI</1>. The captured output is automatically included for analysis.',
-    tip:
-      '<0>Tip:</0> Let it collect output and ask AI to summarize or find errors when you\'re ready. The buffer size limit can be adjusted in <1>Settings → AI → AI Monitor Buffer Limit</1>.',
-  },
-
-  chooseProvider: {
-    summary: 'Choosing an AI Provider',
-    intro:
-      'HoTTY supports four AI providers. Choose the one that best fits your needs:',
-    thProvider: 'Provider',
-    thBestFor: 'Best For',
-    thAuth: 'Auth',
-    thStatus: 'Status',
-    geminiName: 'Google AI Studio<0></0>(Gemini)',
-    geminiBestFor: 'Personal use, free tier available',
-    geminiAuth: 'OAuth2',
-    geminiStatus: 'Fully tested',
-    vertexName: 'Google Cloud<0></0>Vertex AI',
-    vertexBestFor: 'Enterprise / production use',
-    vertexAuth: 'ADC / Service Account',
-    vertexStatus: 'Fully tested',
-    anthropicName: 'Anthropic<0></0>(Claude)',
-    anthropicBestFor: 'Claude models via API key',
-    anthropicAuth: 'API Key',
-    experimental: 'Experimental',
-    experimentalNote: '(untested — may not work as expected)',
-    openaiName: 'OpenAI',
-    openaiBestFor: 'GPT models via API key',
-    openaiAuth: 'API Key',
-    recommendation:
-      '<0>Recommendation:</0> If you\'re unsure, start with <1>Google AI Studio (Gemini)</1> — it has a free tier and is the most thoroughly tested provider.',
-  },
-
-  aiSetup: {
-    summary: 'AI Setup & Authentication',
-    whereHeading: 'Where do I enter my credentials?',
-    whereBody1:
-      'Everything lives in <0>Settings → AI</0>: pick a provider there, and that provider\'s sign-in form appears right below, together with your authentication status and a Logout button.',
-    whereBody2:
-      'The <0>AI Chat pane</0> itself has no credential fields — while you are not signed in, it shows an <1>Open Settings</1> button that jumps straight to the AI tab. You sign in once; HoTTY re-authenticates automatically on later launches, and signing out is the Logout button in the same place.',
-    geminiHeading: 'Google AI Studio (Gemini) — Sign in with Google (OAuth2)',
-    geminiIntro:
-      'This provider signs in with your Google account via OAuth2 — an AI Studio <0>API key cannot be used</0>. You create your own (free) OAuth client once:',
-    geminiStep1:
-      'In <0>Google Cloud Console</0> (console.cloud.google.com), create or select a project, then enable the <1>Generative Language API</1> (APIs & Services → Library).',
-    geminiStep2:
-      'Set up the <0>OAuth consent screen</0> (APIs & Services): "External" is fine. While the app is in <1>Testing</1> mode, add your own Google account under <2>Test users</2> — without this, Google blocks the sign-in.',
-    geminiStep3:
-      'Create the client under APIs & Services → Credentials → <0>Create credentials → OAuth client ID</0>, application type <1>Desktop app</1>, and copy the <2>Client ID</2> and <3>Client Secret</3>. No redirect URI is needed — HoTTY listens on a temporary localhost port automatically.',
-    geminiStep4:
-      'In HoTTY, open <0>Settings → AI</0>, select <1>Google AI Studio (Gemini)</1> as your provider, paste the Client ID and Client Secret into the sign-in form below, and click <2>"Sign in with Google"</2>.',
-    geminiStep5:
-      'Your browser opens Google\'s consent page — approve access within 5 minutes. HoTTY receives the sign-in locally and the chat is ready to use.',
-    geminiNote:
-      'Free-tier accounts may have data used for model training. Enable billing on your Google Cloud project to opt out.',
-    vertexHeading: 'Google Cloud Vertex AI — ADC or Service Account',
-    vertexStep1:
-      'In Google Cloud Console, enable the <0>Vertex AI API</0> for your project and make sure your account (or the service account) has the <1>Vertex AI User</1> role (roles/aiplatform.user).',
-    vertexStep2:
-      '<0>ADC (easiest):</0> Install the Google Cloud CLI, then run:<1></1><2>gcloud auth application-default login</2><3></3>HoTTY detects these credentials automatically.',
-    vertexStep3:
-      '<0>Service Account (alternative):</0> Create a JSON key under IAM & Admin → Service Accounts and save it locally; in the sign-in panel choose <1>Service Account</1> and enter the key file path.',
-    vertexStep4:
-      'In <0>Settings → AI</0>, enter your <1>Google Cloud Project ID</1>, select a <2>Region</2>, choose the authentication type, and click <3>Sign in</3>.',
-    anthropicHeading: 'Anthropic (Claude) — API Key',
-    anthropicExperimental: '( Experimental)',
-    anthropicStep1:
-      'Create an account at <0>console.anthropic.com</0> and add API credits — API billing is separate from a Claude.ai subscription.',
-    anthropicStep2:
-      'Create a key under Settings → <0>API Keys</0> and copy it right away — it is shown only once (it starts with <1>sk-ant-</1>).',
-    anthropicStep3:
-      'In HoTTY, open <0>Settings → AI</0>, select <1>Anthropic</1> as your provider, paste the API key, and click Sign in.',
-    anthropicNote:
-      'This provider is experimental and has not been fully tested. Some features (Watch Mode, Interactive Mode, etc.) may not work as expected. Please report any issues you encounter.',
-    openaiHeading: 'OpenAI — API Key',
-    openaiExperimental: '( Experimental)',
-    openaiStep1:
-      'Create an account at <0>platform.openai.com</0> and set up billing or credits — API billing is separate from ChatGPT Plus.',
-    openaiStep2:
-      'Create a key under <0>API keys</0> and copy it right away — it is shown only once (it starts with <1>sk-</1>).',
-    openaiStep3:
-      'In HoTTY, open <0>Settings → AI</0>, select <1>OpenAI</1> as your provider, paste the API key, and click Sign in.',
-    openaiNote:
-      'This provider is experimental and has not been fully tested. Some features (Watch Mode, Interactive Mode, etc.) may not work as expected. Please report any issues you encounter.',
-    troubleshootHeading: 'If sign-in fails',
-    troubleshootGemini:
-      '<0>Gemini:</0> An "Access blocked" / "app has not completed verification" page means your Google account is not listed under <1>Test users</1> on the OAuth consent screen. A sign-in attempt also expires after 5 minutes — just start it again.',
-    troubleshootVertex:
-      '<0>Vertex AI:</0> Permission (403) errors usually mean the Vertex AI API is not enabled or the <1>Vertex AI User</1> role is missing. If ADC has expired, re-run <2>gcloud auth application-default login</2>.',
-    troubleshootKeys:
-      '<0>OpenAI / Anthropic:</0> 401 means the key is invalid or revoked; 429 usually means you are out of credits or rate-limited.',
-    credentialsNote:
-      'All credentials are encrypted with Windows DPAPI and stored locally — they are never transmitted outside your machine except to the respective AI provider.',
-  },
-
-  customizing: {
-    summary: 'Customizing AI Commands & Personas',
-    customPersonas:
-      '<0>Custom Personas:</0> In <1>Settings → AI → Personas</1>, create personas with custom system prompts. The chosen persona is applied as the initial system instruction for every new AI chat session.',
-    proactiveInvestigation:
-      '<0>Proactive Investigation:</0> The AI automatically suggests terminal commands when it needs more information to fulfill your request, and can capture results for continued analysis in Watch Mode.',
+  mcp: {
+    summary: "AI apps (MCP)",
+    body:
+      "Turn on Settings → MCP → Allow control from AI apps, pick your app (Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex), press Copy setting and paste it into that app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config), then restart the app. It can then list your tabs, read their screens and logs, and look up saved hosts. It can also open a saved host, or a shell on this PC (PowerShell, Command Prompt, WSL, Git Bash), in a new tab. Every command, key (except Ctrl+C), connect and close shows an approval dialog in HoTTY first, titled with the app's name; nothing runs if you refuse or do not answer within two minutes. Passwords and keys are never available to it. What the app reads goes to whichever AI service that app uses. A plug icon in the dock shows while an app is connected. If the app gives a reason, the dialog shows it under the app's name; it is the app's own claim. A command returns its output once the prompt is back.",
   },
 
   themes: {
@@ -381,13 +184,11 @@ export const help = {
       'Switch between built-in themes (<0>Dark</0>, <1>Medium</1>, <2>Light</2>) in <3>Settings → Appearance → Theme</3>.',
     customThemes:
       '<0>Custom Themes:</0> Click <1>"+ Create Custom Theme"</1> to open the theme editor. Adjust any color variable and save under a custom name. Custom themes can be edited or deleted at any time.',
-    providerColors:
-      '<0>AI Provider Colors:</0> The theme editor includes an <1>AI Providers</1> section for customizing the brand colors used by the Gemini, OpenAI, Anthropic, and Vertex AI icons.',
     futuristic:
       '<0>Futuristic Effects:</0> The theme editor\'s <1>Futuristic Effects</1> section adds optional neon glow on active panes and sidebar icons, glassmorphism backdrop blur on modals, and configurable icon stroke width.',
     unusedPane:
       '<0>Unused Pane Background:</0> In <1>Settings → Appearance</1>, choose a solid color or custom image to show in empty grid panes.',
     language:
-      '<0>Display Language:</0> Switch the interface language in <1>Settings → General → Display language</1>. HoTTY is available in English, 日本語, 简体中文, 繁體中文, 한국어, Русский, Español, and Français — the change applies instantly. (The AI response language follows this setting by default; override it in the AI chat panel\'s settings.)',
+      '<0>Display Language:</0> Switch the interface language in <1>Settings → General → Display language</1>. HoTTY is available in English, 日本語, 简体中文, 繁體中文, 한국어, Русский, Español, and Français — the change applies instantly.',
   },
 } as const;

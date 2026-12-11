@@ -100,26 +100,6 @@ export interface OpenRequest {
   hostNodeId?: string;
 }
 
-/**
- * Attach a terminal to a session that ALREADY exists in the backend but has no
- * xterm in this window — an AI worker session being "materialized" into a real
- * tab. Unlike OpenRequest nothing is connected: the record is created in the
- * given status and later status/data events flow into it like any other tab.
- */
-export interface AdoptRequest {
-  id: string;
-  displayName: string;
-  protocol: ProtocolId;
-  /** Secret-free connection config (host/port/username) so the binding key and
-   *  "Save to Host Tree" keep working. */
-  config?: AnyConfig;
-  status: SessionRecordStatus;
-  errorMessage?: string;
-  /** Captured output to replay into the new terminal as history (ANSI already
-   *  stripped by the watch buffer; LF is normalized to CRLF). */
-  initialText?: string;
-}
-
 function makeSessionId(): string {
   return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -474,9 +454,7 @@ export function useSessionManager(options: UseSessionManagerOptions = {}) {
   }, []);
 
   // Construct the xterm instance (+ fit addon) for a session id, wired for
-  // copy-on-select, paste interception and keystroke forwarding. Shared by
-  // openSession (fresh connect) and adoptSession (attach to a live backend
-  // session that had no terminal yet — an AI worker being materialized).
+  // copy-on-select, paste interception and keystroke forwarding.
   const createTerminal = useCallback(
     (
       id: string,
@@ -659,44 +637,6 @@ export function useSessionManager(options: UseSessionManagerOptions = {}) {
     [scheduleAutoClose, createTerminal]
   );
 
-  // Materialize a backend session that has no terminal in this window (an AI
-  // worker session) into a normal tab record. No connect happens — the backend
-  // session is already live — so this is synchronous and cannot fail. The
-  // caller allocates the pane (usePaneStore.addSession) exactly as after
-  // openSession. From here on, status/data/error events reach the record
-  // through the global listeners like any other tab.
-  const adoptSession = useCallback(
-    (req: AdoptRequest): void => {
-      if (sessionsRef.current.has(req.id)) return;
-      const s = useSettingsStore.getState();
-      const fixedSize = resolveFixedSize(undefined, s.fixedTerminalSizeMode, undefined);
-      const { term, fitAddon } = createTerminal(req.id, req.protocol, fixedSize);
-      if (req.initialText) {
-        // The watch buffer is ANSI-stripped plain text with bare LF line ends;
-        // xterm needs CRLF or every line would start where the previous ended.
-        term.write(req.initialText.replace(/\r?\n/g, '\r\n'));
-      }
-      const displayName = (req.displayName ?? '').trim() || i18n.t('sessionDialog.defaultSessionName', { protocol: req.protocol });
-      const rec: SessionRecord = {
-        id: req.id,
-        displayName,
-        protocol: req.protocol,
-        status: req.status,
-        errorMessage: req.errorMessage,
-        term,
-        fitAddon,
-        connectionConfig: req.config,
-        fixedSize,
-      };
-      setSessions((prev) => {
-        const next = new Map(prev);
-        next.set(req.id, rec);
-        return next;
-      });
-    },
-    [createTerminal]
-  );
-
   const closeSession = useCallback(async (id: string) => {
     // Mark before the disconnect: it makes the backend reject the in-flight
     // connect, and that rejection must already find the mark.
@@ -757,5 +697,5 @@ export function useSessionManager(options: UseSessionManagerOptions = {}) {
     });
   }, []);
 
-  return { sessions, openSession, adoptSession, closeSession, getSession, setSessionFixedSize };
+  return { sessions, openSession, closeSession, getSession, setSessionFixedSize };
 }

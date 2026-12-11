@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { PaneHeader } from './PaneHeader';
-import { useUiOverlayStore } from '../../stores/uiOverlayStore';
 
 function makeDataTransfer() {
   const data: Record<string, string> = {};
@@ -32,8 +31,7 @@ describe('PaneHeader', () => {
     expect(container.querySelector('.pane-term-header')?.getAttribute('draggable')).toBe('false');
   });
 
-  it('dragging the header carries the tab and hides web views until the drag ends', () => {
-    useUiOverlayStore.setState({ sessionDragging: false });
+  it('dragging the header carries the tab', () => {
     const { container } = render(
       <PaneHeader paneId="0" paneNumber={1} title="t" onClose={() => {}} dragSessionId="s1" />
     );
@@ -43,13 +41,9 @@ describe('PaneHeader', () => {
     fireEvent.dragStart(header, { dataTransfer: dt });
     expect(dt.data['application/x-hotty-session']).toBe('s1');
     expect(dt.effectAllowed).toBe('move');
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(true);
-    fireEvent.dragEnd(header, { dataTransfer: dt });
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(false);
   });
 
   it('a drag that starts on a button does not move the pane', () => {
-    useUiOverlayStore.setState({ sessionDragging: false });
     const { container } = render(
       <PaneHeader paneId="0" paneNumber={1} title="t" onClose={() => {}} dragSessionId="s1" />
     );
@@ -57,6 +51,5 @@ describe('PaneHeader', () => {
     const notCancelled = fireEvent.dragStart(container.querySelector('.pane-term-close')!, { dataTransfer: dt });
     expect(notCancelled).toBe(false);
     expect(dt.setData).not.toHaveBeenCalled();
-    expect(useUiOverlayStore.getState().sessionDragging).toBe(false);
   });
 });

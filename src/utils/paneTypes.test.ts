@@ -4,9 +4,6 @@ import {
   getPaneContentType,
   isFeaturePane,
   FEATURE_LABEL_KEYS,
-  makeWorkerSessionId,
-  isWorkerSessionId,
-  WORKER_SESSION_PREFIX,
   type FeaturePaneType,
 } from './paneTypes';
 import { en } from '../i18n/locales/en';
@@ -17,9 +14,7 @@ describe('paneTypes', () => {
       const cases: [FeaturePaneType, string][] = [
         ['log-viewer', 'lv-'],
         ['ping-monitor', 'pm-'],
-        ['ai-chat', 'ai-'],
         ['file-server', 'fs-'],
-        ['web-browser', 'wb-'],
         ['interface-traffic', 'if-'],
       ];
       for (const [type, prefix] of cases) {
@@ -39,9 +34,7 @@ describe('paneTypes', () => {
     it('returns correct type for feature pane IDs', () => {
       expect(getPaneContentType('lv-abc123')).toBe('log-viewer');
       expect(getPaneContentType('pm-xyz789')).toBe('ping-monitor');
-      expect(getPaneContentType('ai-def456')).toBe('ai-chat');
       expect(getPaneContentType('fs-ghi012')).toBe('file-server');
-      expect(getPaneContentType('wb-jkl345')).toBe('web-browser');
       expect(getPaneContentType('if-mno678')).toBe('interface-traffic');
     });
 
@@ -60,15 +53,19 @@ describe('paneTypes', () => {
       expect(getPaneContentType('te-def456')).toBe('session');
       expect(getPaneContentType('fe-ghi012')).toBe('session');
     });
+
+    // AI Chat ('ai-') and Web Browser ('wb-') were removed in v2.2 (ADR-029).
+    it('returns session for the retired ai-chat and web-browser prefixes', () => {
+      expect(getPaneContentType('ai-def456')).toBe('session');
+      expect(getPaneContentType('wb-jkl345')).toBe('session');
+    });
   });
 
   describe('isFeaturePane', () => {
     it('returns true for feature pane IDs', () => {
       expect(isFeaturePane('lv-abc')).toBe(true);
       expect(isFeaturePane('pm-abc')).toBe(true);
-      expect(isFeaturePane('ai-abc')).toBe(true);
       expect(isFeaturePane('fs-abc')).toBe(true);
-      expect(isFeaturePane('wb-abc')).toBe(true);
       expect(isFeaturePane('if-abc')).toBe(true);
     });
 
@@ -76,27 +73,11 @@ describe('paneTypes', () => {
       expect(isFeaturePane('s-abc-def')).toBe(false);
     });
 
-    it('returns false for the retired text-editor and file-explorer prefixes', () => {
+    it('returns false for the retired prefixes', () => {
       expect(isFeaturePane('te-abc')).toBe(false);
       expect(isFeaturePane('fe-abc')).toBe(false);
-    });
-  });
-
-  describe('AI worker session ids', () => {
-    it('mints ids with the h- prefix that are still plain sessions to the pane model', () => {
-      const id = makeWorkerSessionId();
-      expect(id.startsWith(WORKER_SESSION_PREFIX)).toBe(true);
-      expect(isWorkerSessionId(id)).toBe(true);
-      // A worker that is later materialized into a tab keeps its id, so the id
-      // must never resolve to a feature pane type.
-      expect(getPaneContentType(id)).toBe('session');
-      expect(isFeaturePane(id)).toBe(false);
-    });
-
-    it('does not mistake ordinary session or pane ids for workers', () => {
-      expect(isWorkerSessionId('s-m1abc-xyz')).toBe(false);
-      expect(isWorkerSessionId('ai-abc')).toBe(false);
-      expect(isWorkerSessionId('')).toBe(false);
+      expect(isFeaturePane('ai-abc')).toBe(false);
+      expect(isFeaturePane('wb-abc')).toBe(false);
     });
   });
 
@@ -104,9 +85,7 @@ describe('paneTypes', () => {
     it('names a chrome.tabBar key for each type', () => {
       expect(FEATURE_LABEL_KEYS['log-viewer']).toBe('chrome.tabBar.logViewer');
       expect(FEATURE_LABEL_KEYS['ping-monitor']).toBe('chrome.tabBar.pingMonitor');
-      expect(FEATURE_LABEL_KEYS['ai-chat']).toBe('chrome.tabBar.aiChat');
       expect(FEATURE_LABEL_KEYS['file-server']).toBe('chrome.tabBar.fileServer');
-      expect(FEATURE_LABEL_KEYS['web-browser']).toBe('chrome.tabBar.webBrowser');
       expect(FEATURE_LABEL_KEYS['interface-traffic']).toBe('chrome.tabBar.interfaceTraffic');
     });
 

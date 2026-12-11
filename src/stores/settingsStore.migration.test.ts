@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { STORAGE_KEYS } from '../constants/storage';
+import { RETIRED_STORAGE_KEYS } from '../utils/retiredStorage';
+import { RETIRED_SETTINGS } from './settingsStore';
 
 /**
  * The persist `migrate` function is defined inline inside `create(persist(...))`,
@@ -13,87 +15,6 @@ async function rehydrateFrom(persisted: Record<string, unknown>, version: number
   const { useSettingsStore } = await import('./settingsStore');
   return useSettingsStore.getState();
 }
-
-describe('settingsStore v29 migration (aiResponseLanguage)', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('adopts an explicit legacy localStorage choice', async () => {
-    // The pane only ever wrote this key on an explicit dropdown change, so a
-    // present value is a deliberate user choice and must survive the move.
-    localStorage.setItem(STORAGE_KEYS.GEMINI_LANGUAGE, 'Japanese');
-    const s = await rehydrateFrom({ language: 'en' }, 28);
-    expect(s.aiResponseLanguage).toBe('Japanese');
-  });
-
-  it("maps the legacy '日本語' value to the canonical option value", async () => {
-    localStorage.setItem(STORAGE_KEYS.GEMINI_LANGUAGE, '日本語');
-    const s = await rehydrateFrom({ language: 'ja' }, 28);
-    expect(s.aiResponseLanguage).toBe('Japanese');
-  });
-
-  it("defaults to 'Auto' when the legacy key was never written", async () => {
-    const s = await rehydrateFrom({ language: 'ja' }, 28);
-    expect(s.aiResponseLanguage).toBe('Auto');
-  });
-
-  it('leaves the legacy localStorage entry in place (rollback safety)', async () => {
-    localStorage.setItem(STORAGE_KEYS.GEMINI_LANGUAGE, 'French');
-    await rehydrateFrom({ language: 'en' }, 28);
-    expect(localStorage.getItem(STORAGE_KEYS.GEMINI_LANGUAGE)).toBe('French');
-  });
-
-  it('does not overwrite an already-migrated value', async () => {
-    localStorage.setItem(STORAGE_KEYS.GEMINI_LANGUAGE, 'French');
-    const s = await rehydrateFrom({ language: 'en', aiResponseLanguage: 'Korean' }, 29);
-    expect(s.aiResponseLanguage).toBe('Korean');
-  });
-});
-
-describe('settingsStore v30 migration (AI-initiated terminal sessions)', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('seeds the safe defaults for a pre-v30 install', async () => {
-    const s = await rehydrateFrom({ language: 'en', aiResponseLanguage: 'Auto' }, 29);
-    expect(s.aiConnectPolicy).toBe('ask');
-    expect(s.aiConnectReuseCredentials).toBe(false);
-    expect(s.aiMaxWorkerSessionsPerTab).toBe(5);
-    expect(s.aiWorkerIdleTimeoutMins).toBe(10);
-    expect(s.aiLocalShellType).toBe('powershell');
-  });
-
-  // Security: an upgrade must never silently grant the AI permission to open a
-  // shell on the user's PC. `aiConnectPolicy` is assigned unconditionally (not
-  // `??=`) so a stray pre-v30 value cannot carry auto-open across the upgrade.
-  it('forces aiConnectPolicy to ask on upgrade, even if a pre-v30 payload carried one', async () => {
-    const s = await rehydrateFrom({ language: 'en', aiConnectPolicy: 'local-auto' }, 29);
-    expect(s.aiConnectPolicy).toBe('ask');
-  });
-
-  it('leaves the other v30 keys alone when a pre-v30 payload already had them', async () => {
-    const s = await rehydrateFrom(
-      { language: 'en', aiConnectReuseCredentials: true, aiMaxWorkerSessionsPerTab: 2 },
-      29,
-    );
-    expect(s.aiConnectReuseCredentials).toBe(true);
-    expect(s.aiMaxWorkerSessionsPerTab).toBe(2);
-  });
-
-  it('keeps values that are already present', async () => {
-    const s = await rehydrateFrom(
-      { language: 'en', aiConnectPolicy: 'ask', aiConnectReuseCredentials: true, aiMaxWorkerSessionsPerTab: 2, aiWorkerIdleTimeoutMins: 0, aiLocalShellType: 'cmd' },
-      30,
-    );
-    expect(s.aiConnectPolicy).toBe('ask');
-    expect(s.aiConnectReuseCredentials).toBe(true);
-    expect(s.aiMaxWorkerSessionsPerTab).toBe(2);
-    expect(s.aiWorkerIdleTimeoutMins).toBe(0);
-    expect(s.aiLocalShellType).toBe('cmd');
-  });
-});
 
 describe('settingsStore v32 migration (NetBox)', () => {
   beforeEach(() => {
@@ -131,39 +52,6 @@ describe('settingsStore v32 migration (NetBox)', () => {
     expect(s.language).toBe('ja');
     expect(s.netbox.baseUrl).toBe('');
     expect(s.fileServerConfig).toBeDefined();
-  });
-});
-
-describe('settingsStore v33 migration (AI Chat window)', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('seeds the AI window preferences for a pre-v33 install', async () => {
-    const s = await rehydrateFrom({ language: 'en' }, 32);
-    // Off by default: an upgrade must not start pinning a window over
-    // everything else without the user asking.
-    expect(s.aiWindowAlwaysOnTop).toBe(false);
-    // No remembered geometry yet, so the backend places the window itself.
-    expect(s.aiWindowBounds).toBeNull();
-  });
-
-  it('keeps AI window preferences the user already set', async () => {
-    const bounds = { x: 2100, y: 140, width: 520, height: 900 };
-    const s = await rehydrateFrom(
-      { language: 'en', aiWindowAlwaysOnTop: true, aiWindowBounds: bounds },
-      32,
-    );
-    expect(s.aiWindowAlwaysOnTop).toBe(true);
-    expect(s.aiWindowBounds).toEqual(bounds);
-  });
-
-  it('does not disturb settings from earlier versions', async () => {
-    // The ladder is cumulative: a v18 install runs 19..33 in order.
-    const s = await rehydrateFrom({ language: 'ja', theme: 'dark' }, 18);
-    expect(s.language).toBe('ja');
-    expect(s.aiWindowAlwaysOnTop).toBe(false);
-    expect(s.netbox.baseUrl).toBe('');
   });
 });
 
@@ -259,21 +147,6 @@ describe('settingsStore v37 migration (Ping targets, SNMP devices)', () => {
   });
 });
 
-describe('settingsStore v38 migration (local AI server)', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('adds the local classifier choice as rules only, with no consented hosts', async () => {
-    const s = await rehydrateFrom({ language: 'en', classifierStrategy: 'hybrid' }, 37);
-    expect(s.classifierStrategyLocal).toBe('static');
-    expect(s.aiLocalConsentHosts).toEqual([]);
-    expect(s.localAiBaseUrl).toBe('');
-    // The cloud choice is untouched.
-    expect(s.classifierStrategy).toBe('hybrid');
-  });
-});
-
 describe('settingsStore v39 migration (MCP bridge)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -311,5 +184,106 @@ describe('settingsStore v40 migration (pane background off the asset protocol)',
     const url = 'http://hottybg.localhost/0123456789abcdef0123456789abcdef.png';
     const s = await rehydrateFrom({ language: 'en', paneBackgroundImage: url }, 39);
     expect(s.paneBackgroundImage).toBe(url);
+  });
+});
+
+describe('settingsStore v41 migration (built-in AI, Web Browser and prompt detection removed)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const netbox = {
+    baseUrl: 'https://netbox.example.com',
+    siteIdField: 'facility',
+    syncOnStartup: false,
+    prefixPlacement: true,
+    lastSyncAt: '2026-11-01T00:00:00.000Z',
+    lastSyncError: null,
+  };
+
+  /** A v40 payload as v2.1.x wrote it: every retired setting present, some with real shapes. */
+  const v40State = () => ({
+    ...Object.fromEntries(RETIRED_SETTINGS.map((key) => [key, `stale-${key}`])),
+    enablePromptHighlight: true,
+    promptHighlightColor: '',
+    promptPatterns: [{ id: 'cisco', name: 'Cisco', pattern: '^[A-Za-z0-9_-]+[>#] ?$' }],
+    webBrowserDefaultZoom: 1.25,
+    activeAiProvider: 'gemini',
+    aiPersonas: [{ id: 'general', label: 'General', systemPrompt: 'You are helpful.' }],
+    aiDataConsentAccepted: true,
+    aiLocalConsentHosts: ['192.0.2.50:8080'],
+    aiWindowBounds: { x: 100, y: 100, width: 520, height: 900 },
+    // Settings that stay.
+    language: 'ja',
+    theme: 'light',
+    whitelistCommands: ['show', 'display'],
+    blacklistCommands: ['reload'],
+    mcpEnabled: true,
+    netbox,
+    enabledFeatures: {
+      'ai-chat': true,
+      'log-viewer': false,
+      'ping-monitor': true,
+      'file-server': true,
+      'web-browser': true,
+      'interface-traffic': true,
+    },
+    dialogSizes: {
+      settings: { width: 640, height: 560 },
+      systemPrompt: { width: 700, height: 480 },
+    },
+  });
+
+  it('drops every retired setting, the two retired feature flags and the System Prompt dialog size', async () => {
+    const persisted = v40State();
+    const s = await rehydrateFrom(persisted, 40);
+    const state = s as unknown as Record<string, unknown>;
+
+    // Everything in the payload except the settings that still exist must be gone,
+    // so a key that falls off RETIRED_SETTINGS shows up here.
+    const kept = ['language', 'theme', 'whitelistCommands', 'blacklistCommands', 'mcpEnabled', 'netbox', 'enabledFeatures', 'dialogSizes'];
+    expect(Object.keys(persisted).filter((key) => !kept.includes(key) && key in state)).toEqual([]);
+    expect(RETIRED_SETTINGS.filter((key) => key in state)).toEqual([]);
+    expect(s.enabledFeatures).toEqual({
+      'log-viewer': false,
+      'ping-monitor': true,
+      'file-server': true,
+      'interface-traffic': true,
+    });
+    expect(s.dialogSizes).toEqual({ settings: { width: 640, height: 560 } });
+
+    // What was written back is clean too, so the keys do not return on the next save.
+    const saved = JSON.parse(localStorage.getItem('hotty-settings')!) as { state: Record<string, unknown>; version: number };
+    expect(saved.version).toBe(41);
+    expect(RETIRED_SETTINGS.filter((key) => key in saved.state)).toEqual([]);
+    expect(saved.state.enabledFeatures).not.toHaveProperty('ai-chat');
+    expect(saved.state.enabledFeatures).not.toHaveProperty('web-browser');
+  });
+
+  it('keeps the settings that still exist', async () => {
+    const s = await rehydrateFrom(v40State(), 40);
+    expect(s.language).toBe('ja');
+    expect(s.theme).toBe('light');
+    expect(s.whitelistCommands).toEqual(['show', 'display']);
+    expect(s.blacklistCommands).toEqual(['reload']);
+    expect(s.mcpEnabled).toBe(true);
+    expect(s.netbox).toEqual(netbox);
+  });
+
+  it('removes the localStorage keys the removed features kept, and leaves the rest', async () => {
+    for (const key of RETIRED_STORAGE_KEYS) localStorage.setItem(key, 'stale');
+    localStorage.setItem('hotty_gemini_client_secret', 'client-secret');
+    localStorage.setItem('hotty-bookmarks', JSON.stringify([{ id: 'b1', type: 'bookmark', name: 'Docs', url: 'https://example.com' }]));
+    const hostTree = JSON.stringify([
+      { id: 'h1', type: 'host', name: 'sw-01', entry: { protocol: 'ssh', host: '192.0.2.10', port: 22 } },
+    ]);
+    localStorage.setItem(STORAGE_KEYS.HOST_TREE, hostTree);
+
+    await rehydrateFrom({ language: 'en' }, 40);
+
+    expect(localStorage.getItem('hotty_gemini_client_secret')).toBeNull();
+    expect(localStorage.getItem('hotty-bookmarks')).toBeNull();
+    expect(RETIRED_STORAGE_KEYS.filter((key) => localStorage.getItem(key) !== null)).toEqual([]);
+    expect(localStorage.getItem('hotty_host_tree')).toBe(hostTree);
   });
 });

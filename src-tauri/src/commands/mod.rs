@@ -1,5 +1,3 @@
-pub mod ai;
-pub mod chat_log;
 pub mod dpapi;
 pub mod file_server;
 pub mod host_tree;
@@ -18,6 +16,4 @@ pub mod system;
 pub mod themes;
 pub mod updater;
 pub mod utilities;
-pub mod watch;
-pub mod web_browser;
 pub mod window;

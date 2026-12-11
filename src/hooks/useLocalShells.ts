@@ -39,6 +39,18 @@ export function useLocalShells(active: boolean): LocalShells {
     return shells;
 }
 
+/**
+ * Ask once, for a caller that needs the whole answer (MCP's list_hosts and
+ * connect). A failed check reads as "not installed", as in the menu.
+ */
+export async function detectLocalShells(): Promise<{ wslDistros: string[]; gitBashPath: string | null }> {
+    const [wslDistros, gitBashPath] = await Promise.all([
+        (async () => tauriService.listWslDistributions())().catch((): string[] => []),
+        (async () => (await tauriService.detectGitBash()) ?? null)().catch(() => null),
+    ]);
+    return { wslDistros, gitBashPath };
+}
+
 /** Forget the remembered answer. For tests. */
 export function resetLocalShellsCache(): void {
     lastKnown = { wslDistros: undefined, gitBashPath: undefined };

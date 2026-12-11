@@ -7,15 +7,13 @@ const { syncStoreAcrossWindows } = vi.hoisted(() => ({
 }));
 vi.mock('../utils/crossWindowSync', () => ({ syncStoreAcrossWindows }));
 
-// Mock the stores as opaque sentinels — sharedStoreSync only forwards them to
-// syncStoreAcrossWindows, so we just need stable references to assert against
-// (and this avoids importing the real stores / their tauri deps).
+// Mock the store as an opaque sentinel — sharedStoreSync only forwards it to
+// syncStoreAcrossWindows, so we just need a stable reference to assert against
+// (and this avoids importing the real store / its tauri deps).
 vi.mock('./settingsStore', () => ({ useSettingsStore: { __store: 'settings' } }));
-vi.mock('./bookmarkStore', () => ({ useBookmarkStore: { __store: 'bookmarks' } }));
 
 import { initSharedStoreSync } from './sharedStoreSync';
 import { useSettingsStore } from './settingsStore';
-import { useBookmarkStore } from './bookmarkStore';
 
 describe('initSharedStoreSync', () => {
   beforeEach(() => {
@@ -23,30 +21,24 @@ describe('initSharedStoreSync', () => {
     syncStoreAcrossWindows.mockReturnValue(() => {});
   });
 
-  it('wires up cross-window sync for the settings and bookmark stores with their storage keys', () => {
+  it('wires up cross-window sync for the settings store only (Web bookmarks left in v2.2)', () => {
     initSharedStoreSync();
 
-    expect(syncStoreAcrossWindows).toHaveBeenCalledTimes(2);
-    expect(syncStoreAcrossWindows).toHaveBeenNthCalledWith(1, useSettingsStore, 'hotty-settings');
-    expect(syncStoreAcrossWindows).toHaveBeenNthCalledWith(2, useBookmarkStore, 'hotty-bookmarks');
+    expect(syncStoreAcrossWindows).toHaveBeenCalledTimes(1);
+    expect(syncStoreAcrossWindows).toHaveBeenCalledWith(useSettingsStore, 'hotty-settings');
   });
 
-  it('returns a disposer that tears down both store subscriptions exactly once', () => {
+  it('returns a disposer that tears down the subscription exactly once', () => {
     const disposeSettings = vi.fn();
-    const disposeBookmarks = vi.fn();
-    syncStoreAcrossWindows
-      .mockReturnValueOnce(disposeSettings)
-      .mockReturnValueOnce(disposeBookmarks);
+    syncStoreAcrossWindows.mockReturnValueOnce(disposeSettings);
 
     const dispose = initSharedStoreSync();
 
-    // Disposers must not fire until the caller cleans up.
+    // The disposer must not fire until the caller cleans up.
     expect(disposeSettings).not.toHaveBeenCalled();
-    expect(disposeBookmarks).not.toHaveBeenCalled();
 
     dispose();
 
     expect(disposeSettings).toHaveBeenCalledTimes(1);
-    expect(disposeBookmarks).toHaveBeenCalledTimes(1);
   });
 });

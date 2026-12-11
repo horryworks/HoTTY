@@ -7,10 +7,11 @@
  * tested without a window.
  */
 import type { IMarker, Terminal } from '@xterm/xterm';
-import type { HostTreeNode, McpRequest, ProtocolId, SessionRecordStatus } from '../types/appTypes';
+import type { HostTreeNode, LocalShellChoice, McpRequest, ProtocolId, SessionRecordStatus } from '../types/appTypes';
 import type { AnyConfig } from '../hooks/useSessionManager';
 import { redactSecrets } from './redaction';
-import { classifyStatic } from './aiCommandClassifier';
+import { classifyCommandSafety } from './commandSafety';
+import { localShellName } from './localShellPayload';
 
 /**
  * Characters a command sent through MCP may not contain: controls (C0 and C1,
@@ -66,11 +67,12 @@ export interface McpTab {
 
 /** What the approval dialog shows. */
 export interface McpApproval {
-  kind: 'command' | 'key' | 'connect' | 'disconnect';
-  /** Tab or host name the action goes to. */
+  /** `shell` opens a local shell on this PC; `connect` opens a saved host. */
+  kind: 'command' | 'key' | 'connect' | 'shell' | 'disconnect';
+  /** Tab, host or shell name the action goes to. */
   target: string;
   pane: number | null;
-  /** The command, key, or `protocol host`. */
+  /** The command, key, `protocol host`, or the shell (with its WSL distribution or bash path). */
   detail: string;
   /** Classifier opinion on a command, for reference only. */
   verdict?: { safe: boolean; reason: string };
@@ -106,6 +108,10 @@ export interface McpApi {
   hostConfig(node: HostTreeNode): Promise<{ protocol: ProtocolId; config: AnyConfig } | null>;
   /** Open a visible tab; returns its session id. */
   openTab(req: { displayName: string; protocol: ProtocolId; config: AnyConfig; hostNodeId: string }): string;
+  /** The local shells installed on this PC (none on a failed check). */
+  localShells(): Promise<{ wslDistros: string[]; gitBashPath: string | null }>;
+  /** Open a local shell in a visible tab, as the New Session menu does; returns its session id. */
+  openLocalShell(choice: LocalShellChoice): string;
   /** Ask the user. Resolves false on refusal or timeout. */
   approve(a: McpApproval): Promise<boolean>;
 }
@@ -252,6 +258,49 @@ function hostsOf(nodes: HostTreeNode[]): HostTreeNode[] {
   return out;
 }
 
+/**
+ * Prefix of the `host_id` a local shell has in `list_hosts`. Saved hosts have
+ * UUIDs (an imported tree gets new ones), so the two never collide.
+ */
+export const LOCAL_SHELL_PREFIX = 'local:';
+
+interface LocalShell {
+  id: string;
+  name: string;
+  choice: LocalShellChoice;
+}
+
+/**
+ * The local shells MCP may open: the ones the New Session menu offers, no
+ * more. Ids are fixed strings and installed distribution names, so nothing an
+ * app sends reaches the command line; the Git Bash path is the detected one.
+ */
+function localShellsOf(found: { wslDistros: string[]; gitBashPath: string | null }): LocalShell[] {
+  const choices: LocalShellChoice[] = [
+    { protocol: 'powershell' },
+    { protocol: 'cmd' },
+    ...found.wslDistros.map((d): LocalShellChoice => ({ protocol: 'wsl', distribution: d })),
+    ...(found.gitBashPath ? [{ protocol: 'git-bash' as const, shellPath: found.gitBashPath }] : []),
+  ];
+  return choices.map((choice) => ({
+    id: `${LOCAL_SHELL_PREFIX}${choice.protocol}${choice.protocol === 'wsl' ? `:${choice.distribution}` : ''}`,
+    name: localShellName(choice),
+    choice,
+  }));
+}
+
+/** What the approval dialog shows under the shell's name. */
+function shellDetail(choice: LocalShellChoice): string {
+  switch (choice.protocol) {
+    case 'wsl':
+      return `wsl ${choice.distribution}`;
+    case 'git-bash':
+      return `git-bash ${choice.shellPath}`;
+    default:
+      return choice.protocol;
+  }
+}
+
 /** Answers MCP calls for one window. Holds the read position per tab. */
 export class McpToolRunner {
   private readonly marks = new Map<string, IMarker>();
@@ -312,7 +361,7 @@ export class McpToolRunner {
     const purpose = cleanPurpose(req.args.purpose);
     if (purpose) approval.purpose = purpose;
     if (!(await this.api.approve(approval))) {
-      throw new McpRefusal('the user refused this in HoTTY');
+      throw new McpRefusal('the user refused this in HoTTY; do not send it again unless the user asks');
     }
   }
 
@@ -350,6 +399,7 @@ export class McpToolRunner {
       case 'list_hosts': {
         const q = (typeof a.query === 'string' ? a.query : '').toLowerCase();
         const tree = this.api.hostTree();
+        const shells = localShellsOf(await this.api.localShells());
         return {
           hosts: hostsOf(tree)
             .filter((n) => !q || n.name.toLowerCase().includes(q) || n.entry!.host.toLowerCase().includes(q))
@@ -361,6 +411,9 @@ export class McpToolRunner {
               host: n.entry!.host,
               port: n.entry!.port,
             })),
+          local_shells: shells
+            .filter((s) => !q || s.name.toLowerCase().includes(q) || s.choice.protocol.includes(q))
+            .map((s) => ({ host_id: s.id, name: s.name, protocol: s.choice.protocol })),
         };
       }
 
@@ -407,17 +460,17 @@ export class McpToolRunner {
         // The backend already refused these; checked again because this is
         // the last stop before a device.
         if (!cmd.trim() || UNSAFE_COMMAND_CHARS.test(cmd)) {
-          throw new McpRefusal('command must be one line');
+          throw new McpRefusal('command must be one line; send each line with its own send_command');
         }
         const t = this.tab(id);
         const term = this.term(id);
-        const v = classifyStatic(cmd, this.api.classifierLists());
+        const v = classifyCommandSafety(cmd, this.api.classifierLists());
         await this.ask(req, {
           kind: 'command',
           target: t.name,
           pane: t.pane,
           detail: cmd,
-          verdict: { safe: v.autoExec, reason: v.reason },
+          verdict: { safe: v.safe, reason: v.reason },
           lastLine: redactSecrets(lastLine(term)),
         });
         const promptBefore = lastLine(term);
@@ -454,6 +507,13 @@ export class McpToolRunner {
 
       case 'connect': {
         const hostId = str(a, 'host_id');
+        if (hostId.startsWith(LOCAL_SHELL_PREFIX)) {
+          const shell = localShellsOf(await this.api.localShells()).find((s) => s.id === hostId);
+          if (!shell) throw new McpRefusal(`no local shell \`${hostId}\` on this PC; call list_hosts`);
+          await this.ask(req, { kind: 'shell', target: shell.name, pane: null, detail: shellDetail(shell.choice) });
+          const sessionId = this.api.openLocalShell(shell.choice);
+          return { session_id: sessionId, note: 'starting; call read_screen in a moment' };
+        }
         const node = hostsOf(this.api.hostTree()).find((n) => n.id === hostId);
         if (!node) throw new McpRefusal(`no host with host_id \`${hostId}\`; call list_hosts`);
         await this.ask(req, {
