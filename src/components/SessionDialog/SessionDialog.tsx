@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+    NO_SNMP_FORM,
+    decryptSnmpAuth,
+    setHasLogin,
+    snmpAuthOf,
+    snmpFormFrom,
+    snmpFromForm,
+    type SnmpForm,
+} from '../../utils/hostSnmp';
+import { HostSnmpFields } from '../HostSnmpFields/HostSnmpFields';
 import { useHostManager, decryptBatch, getCachedCredential, clearDecryptedCache, flattenHosts } from '../../hooks/useHostManager';
 import { useNetboxSync } from '../../hooks/useNetboxSync';
 import { type FixedSizeTri, triToBool, boolToTri } from '../../utils/fixedTerminalSize';
@@ -22,7 +32,7 @@ import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal'
 import { useResize } from '../../hooks/useResize';
 import { useSettingsStore } from '../../stores/settingsStore';
 import type { SessionRecord } from '../../hooks/useSessionManager';
-import type { HostTreeNode, HostEntry, ProtocolId, Encoding, SessionDialogKind, SessionDialogProtocolPick } from '../../types/appTypes';
+import type { HostTreeNode, HostEntry, HostSnmp, ProtocolId, Encoding, SessionDialogKind, SessionDialogProtocolPick } from '../../types/appTypes';
 import type {
     SshConnectionConfig,
     TelnetConnectionConfig,
@@ -251,6 +261,20 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         fixedTerminalSize: FixedSizeTri;
     } | null>(null);
 
+    // A saved host's SNMP settings (Interface Traffic, MCP). Plaintext while
+    // edited; `snmpOriginal` is the loaded form as JSON, for dirty detection.
+    const [snmpForm, setSnmpForm] = useState<SnmpForm>(NO_SNMP_FORM);
+    const [snmpOriginal, setSnmpOriginal] = useState(() => JSON.stringify(NO_SNMP_FORM));
+    // The host's own SNMP login could not be decrypted. Until the user changes
+    // the SNMP fields, saving keeps the stored one instead of blanking it.
+    const [snmpUnreadable, setSnmpUnreadable] = useState(false);
+    const loadSnmpForm = useCallback((form: SnmpForm, unreadable = false) => {
+        setSnmpForm(form);
+        setSnmpOriginal(JSON.stringify(form));
+        setSnmpUnreadable(unreadable);
+    }, []);
+    const snmpDirty = JSON.stringify(snmpForm) !== snmpOriginal;
+
     // Per-modal-session draft for unsaved New Connection input. When the user
     // navigates from New Connection to a saved host, the in-progress form is
     // stashed here so they can come back to it via the banner × or pseudo-row.
@@ -407,6 +431,14 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         }
     }, [hostManager.tree, selectedHostId]);
 
+    /** The SNMP settings to write for host `id`. Both writers below rebuild the
+     *  entry from scratch, so this must always be passed: the form's settings,
+     *  or — while an undecryptable login is untouched — the stored ones. */
+    const snmpToSave = (id: string): HostSnmp | undefined =>
+        snmpUnreadable && !snmpDirty
+            ? flattenHosts(hostManager.tree).find((n) => n.id === id)?.entry?.snmp
+            : snmpFromForm(snmpForm);
+
     // --- Reset form ---
     const resetForm = useCallback(() => {
         setSelectedHostId(null);
@@ -429,7 +461,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setPrivateKeyPath('');
         setPrivateKeyPassphrase('');
         setFixedTerminalSize('default');
-    }, []);
+        loadSnmpForm(NO_SNMP_FORM);
+    }, [loadSnmpForm]);
 
     // SSH or Telnet picked in the dock's New Session menu: a blank New
     // Connection form of that protocol. Keyed on the pick's NONCE (mirrored
@@ -565,6 +598,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             setPrivateKeyPath('');
             setPrivateKeyPassphrase('');
             setFixedTerminalSize('default');
+            loadSnmpForm(NO_SNMP_FORM);
             return;
         }
 
@@ -585,12 +619,18 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
 
         // The host's own fields, even when it uses a credential set: they stay
         // in the form (hidden) so switching back to "own" shows what was there.
-        const anyEncrypted = [e.username, e.password, e.privateKeyPassphrase, e.enablePassword]
+        const snmpOwn = snmpAuthOf(e.snmp);
+        const anyEncrypted = [e.username, e.password, e.privateKeyPassphrase, e.enablePassword,
+            snmpOwn?.community, snmpOwn?.authPassword, snmpOwn?.privPassword]
             .some((v) => !!v && isEncrypted(v));
         if (anyEncrypted) setIsDecrypting(true);
-        const own = await resolveHostCredentials(node.id, { ...e, credentialId: undefined });
+        const [own, snmpPlain] = await Promise.all([
+            resolveHostCredentials(node.id, { ...e, credentialId: undefined }),
+            snmpOwn ? decryptSnmpAuth(snmpOwn) : Promise.resolve(undefined),
+        ]);
         if (seq !== selectHostSeqRef.current) return;
         if (anyEncrypted) setIsDecrypting(false);
+        loadSnmpForm(snmpFormFrom(e.snmp, snmpPlain ?? undefined), snmpPlain === null);
         const { username: u, password: p, privateKeyPassphrase: kpp, enablePassword: ep } = own.kind === 'ok'
             ? own
             : { username: '', password: '', privateKeyPassphrase: '', enablePassword: '' };
@@ -721,7 +761,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         originalState.jumpboxId !== jumpboxId ||
         originalState.privateKeyPath !== privateKeyPath ||
         originalState.privateKeyPassphrase !== privateKeyPassphrase ||
-        originalState.fixedTerminalSize !== fixedTerminalSize
+        originalState.fixedTerminalSize !== fixedTerminalSize ||
+        snmpDirty
     );
 
     // When no host is selected, dirty means the user has typed something into
@@ -774,6 +815,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setPrivateKeyPassphrase(draft.privateKeyPassphrase);
         setEncoding(draft.encoding);
         setFixedTerminalSize(draft.fixedTerminalSize);
+        loadSnmpForm(NO_SNMP_FORM);
     };
 
     const applySwitch = (target: SwitchTarget) => {
@@ -902,6 +944,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             privateKeyPassphrase: finalKpp,
             fixedTerminalSize,
         });
+        const snmpSaved = snmpToSave(selectedHostId);
 
         const isSsh = protocol === 'ssh';
         // With a credential set chosen the host keeps no login of its own
@@ -920,9 +963,12 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             privateKeyPath: isSsh ? (privateKeyPath || undefined) : undefined,
             privateKeyPassphrase: isSsh ? (finalKpp || undefined) : undefined,
             fixedTerminalSize: triToBool(fixedTerminalSize),
+            snmp: snmpSaved,
         };
 
         hostManager.editNode(selectedHostId, { name: displayName, entry });
+        // What was saved is the new clean state.
+        setSnmpOriginal(JSON.stringify(snmpForm));
     };
 
     // --- Submit: connect ---
@@ -1044,6 +1090,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                 privateKeyPath: isSsh ? (privateKeyPath || undefined) : undefined,
                 privateKeyPassphrase: isSsh ? (finalKpp || undefined) : undefined,
                 fixedTerminalSize: triToBool(fixedTerminalSize),
+                snmp: snmpToSave(selectedHostId),
             };
             const patchTree = (nodes: HostTreeNode[], id: string): HostTreeNode[] =>
                 nodes.map(n => {
@@ -1273,7 +1320,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                 }}
                             >
                                 <option value="">{t('sessionDialog.credentialOwn')}</option>
-                                {credentialSets.map(s => (
+                                {credentialSets.filter(s => setHasLogin(s) || s.id === credentialId).map(s => (
                                     <option key={s.id} value={s.id}>{s.name}</option>
                                 ))}
                                 {credentialSetMissing && (
@@ -1516,6 +1563,11 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                             <option value="off">{t('sessionDialog.fixedTerminalSizeOff')}</option>
                         </select>
                     </div>
+                )}
+
+                {/* SNMP — only a saved host holds it (Interface Traffic and MCP start from it). */}
+                {selectedHostId !== null && originalState !== null && (protocol === 'ssh' || protocol === 'telnet') && (
+                    <HostSnmpFields value={snmpForm} onChange={setSnmpForm} unreadable={snmpUnreadable && !snmpDirty} />
                 )}
             </fieldset>
 

@@ -31,7 +31,7 @@ export function exportPasswordTooShort(password: string, includeSecrets: boolean
 export function buildHtreeExport(nodes: HostTreeNode[], sets: CredentialSet[]): HostTreeNode[] | HtreeV2 {
     const used = new Set(
         flattenHosts(nodes)
-            .map((n) => n.entry?.credentialId)
+            .flatMap((n) => [n.entry?.credentialId, n.entry?.snmp?.credentialId])
             .filter((id): id is string => !!id),
     );
     if (used.size === 0) return nodes;
@@ -61,8 +61,9 @@ export function parseHtreeImport(json: string): { nodes: HostTreeNode[]; credent
 
 /**
  * Give every credential set from an imported file a new id, and point the
- * imported hosts at those new ids. A host whose `credentialId` names a set
- * that is not in the file loses it.
+ * imported hosts at those new ids — for their login and for SNMP. A host
+ * whose `credentialId` (or `snmp.credentialId`) names a set that is not in
+ * the file loses it.
  *
  * Without this, an imported host could name the id of a set already on this
  * PC and be connected with its secrets. Set ids travel in every export, so a
@@ -87,6 +88,10 @@ export function rebindImportedSets(
             const out: HostTreeNode = { ...n };
             if (n.entry?.credentialId !== undefined) {
                 out.entry = { ...n.entry, credentialId: map.get(n.entry.credentialId) };
+            }
+            const snmpSet = n.entry?.snmp?.credentialId;
+            if (out.entry?.snmp && snmpSet !== undefined) {
+                out.entry = { ...out.entry, snmp: { ...out.entry.snmp, credentialId: map.get(snmpSet) } };
             }
             if (n.children) out.children = rebind(n.children);
             return out;

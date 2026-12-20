@@ -120,14 +120,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: '자격 증명 세트',
     add: '추가',
     empty: '아직 자격 증명 세트가 없습니다.',
     enableBadge: '특권',
     usedBy_one: '{{count}}대',
     usedBy_other: '{{count}}대',
-    addTitle: '자격 증명 세트 추가',
-    editTitle: '자격 증명 세트 편집',
+    addTitle: '자격 증명 세트 추가 ({{kind}})',
+    editTitle: '자격 증명 세트 편집 ({{kind}})',
     nameLabel: '이름',
     nameTaken: '같은 이름의 세트가 이미 있습니다.',
     decryptFailed: '이 세트를 복호화하지 못했습니다. 값을 다시 입력하세요.',

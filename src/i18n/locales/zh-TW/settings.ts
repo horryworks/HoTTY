@@ -120,14 +120,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: '認證資訊組',
     add: '新增',
     empty: '尚無認證資訊組。',
     enableBadge: '特權',
     usedBy_one: '{{count}} 台',
     usedBy_other: '{{count}} 台',
-    addTitle: '新增認證資訊組',
-    editTitle: '編輯認證資訊組',
+    addTitle: '新增認證資訊組（{{kind}}）',
+    editTitle: '編輯認證資訊組（{{kind}}）',
     nameLabel: '名稱',
     nameTaken: '已有同名的認證資訊組。',
     decryptFailed: '無法解密此認證資訊組。請重新輸入。',

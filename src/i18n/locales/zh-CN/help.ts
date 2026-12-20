@@ -167,7 +167,7 @@ export const help = {
     counters:
       '<0>64 位计数器：</0> 当设备提供 <1>ifXTable</1> 时使用。仅有 32 位计数器的设备同样可用，但面板会给出提示——在 1 Gbps 满负载链路上，32 位计数器约 34 秒即会回绕。',
     remember:
-      '<0>保存的设备：</0> 连接过的每台设备都会保存在“之前用过”列表中，所有面板共享；点击 × 可忘记某台设备。勾选<1>同时记住密码</1>可一并保存凭据——保存前会用 Windows DPAPI 加密。',
+      '<0>保存的设备：</0>手动输入的设备会保留在所有窗格共用的“之前使用过”列表中，但不保存密码；× 可将其删除。要保存 community 或 v3 密码，请在主机树的主机上设置（选中主机，在表单中勾选 <1>SNMP</1>），或放入多台主机共用的凭据集；然后在“主机树”中选择该主机。登录信息使用 Windows DPAPI 加密，并随主机树导出一起带走。',
     enable:
       '<0>启用 / 禁用：</0> 可在<1>设置 → 功能</1>中关闭该面板。',
   },
@@ -175,7 +175,7 @@ export const help = {
   mcp: {
     summary: "AI 应用（MCP）",
     body:
-      "打开“设置 → MCP → 允许 AI 应用控制”，选择你的应用（Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex），点击“复制配置”，粘贴到该应用的 MCP 设置中（Claude Desktop 为 Settings → Developer → Edit Config），然后重启该应用。之后它可以列出你的标签页、读取屏幕和日志，并查询已保存的主机。它还可以在新标签页中打开已保存的主机，或此电脑上的 Shell（PowerShell、命令提示符、WSL、Git Bash）。每条命令、按键（Ctrl+C 除外）、连接和关闭都会先在 HoTTY 中弹出标有应用名称的确认；拒绝或两分钟内未回答则不会执行任何操作。密码和密钥永远不会提供给它。应用读取的内容会发送到该应用所用的 AI 服务。有应用连接期间，停靠栏会显示插头图标。如果应用给出理由，对话框会在应用名称下显示（这是应用自己的说法）。命令会在提示符回来后返回输出。",
+      "打开“设置 → MCP → 允许 AI 应用控制”，选择你的应用（Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex），点击“复制配置”，粘贴到该应用的 MCP 设置中（Claude Desktop 为 Settings → Developer → Edit Config），然后重启该应用。之后它可以列出你的标签页、读取屏幕和日志，并查询已保存的主机。它还可以在新标签页中打开已保存的主机，或此电脑上的 Shell（PowerShell、命令提示符、WSL、Git Bash）。每条命令、按键（Ctrl+C 除外）、连接和关闭都会先在 HoTTY 中弹出标有应用名称的确认；拒绝或两分钟内未回答则不会执行任何操作。密码和密钥永远不会提供给它。应用读取的内容会发送到该应用所用的 AI 服务。有应用连接期间，停靠栏会显示插头图标。如果应用给出理由，对话框会在应用名称下显示（这是应用自己的说法）。命令会在提示符回来后返回输出。它还可以启动和停止 Ping Monitor 与 Interface Traffic 并读取结果；启动前会先请求批准，SNMP community 不会离开 HoTTY。",
   },
 
   themes: {

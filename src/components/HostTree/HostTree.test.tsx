@@ -1177,3 +1177,37 @@ describe('HostTree export and import across PCs', () => {
     expect(onImportData).toHaveBeenCalled();
   });
 });
+
+describe('HostTree — Add Host with SNMP', () => {
+  function openAddHost() {
+    const onAddHost = vi.fn();
+    render(<HostTree {...defaultProps} onAddHost={onAddHost} />);
+    fireEvent.click(screen.getByTitle('Add Host'));
+    fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'sw-01' } });
+    fireEvent.change(screen.getByPlaceholderText('192.168.1.1'), { target: { value: '192.0.2.10' } });
+    return onAddHost;
+  }
+
+  it('saves no SNMP settings while the box is left unticked', () => {
+    const onAddHost = openAddHost();
+    fireEvent.click(screen.getByText('Save'));
+    expect(onAddHost.mock.calls[0][2].snmp).toBeUndefined();
+  });
+
+  it('saves the SNMP login typed in the new host form', () => {
+    const onAddHost = openAddHost();
+    fireEvent.click(screen.getByLabelText('SNMP'));
+    fireEvent.change(screen.getByLabelText('Community string'), { target: { value: 'example-ro' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(onAddHost.mock.calls[0][2].snmp).toMatchObject({ port: 161, version: 'v2c', community: 'example-ro' });
+  });
+
+  it('will not save while the SNMP port is out of range', () => {
+    const onAddHost = openAddHost();
+    fireEvent.click(screen.getByLabelText('SNMP'));
+    fireEvent.change(screen.getByLabelText('Port', { selector: 'input[min="1"]' }), { target: { value: '70000' } });
+    expect((screen.getByText('Save') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('Save'));
+    expect(onAddHost).not.toHaveBeenCalled();
+  });
+});

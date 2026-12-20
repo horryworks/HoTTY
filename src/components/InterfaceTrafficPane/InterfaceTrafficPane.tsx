@@ -1,11 +1,17 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { tauriService, isEncrypted } from '../../services/tauriService';
-import { useInterfaceTrafficEvents, TRAFFIC_HISTORY, type TrafficHistory } from '../../hooks/useInterfaceTrafficEvents';
+import { useHostManager, flattenHosts } from '../../hooks/useHostManager';
+import { resolveHostSnmp, snmpConfigFor } from '../../utils/hostSnmp';
+import {
+  TRAFFIC_HISTORY,
+  freshTrafficMonitor,
+  isTrafficRunning,
+  useInterfaceTrafficStore,
+  type TrafficHistory,
+} from '../../stores/interfaceTrafficStore';
+import { setInterfaceTrafficInterval, startInterfaceTraffic, stopInterfaceTraffic } from '../../utils/interfaceTrafficControl';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { recallPaneMemory, useRememberPane } from '../../hooks/usePaneMemory';
-import { logError } from '../../utils/logger';
-import i18n from '../../i18n';
 import { DEFAULT_SNMP_DEVICE, deviceKey, removeDevice, upsertDevice } from '../../utils/snmpDevices';
 import {
   NO_VALUE,
@@ -53,15 +59,6 @@ const VERSION_OPTIONS = [
 /** Utilization at or above this is drawn in the warning colour. */
 const UTIL_WARN_PCT = 80;
 
-/** The device fields without its secrets — what the form edits. */
-function withoutSecrets(d: SnmpSavedDevice): SnmpSavedDevice {
-  const rest = { ...d };
-  delete rest.community;
-  delete rest.authPassword;
-  delete rest.privPassword;
-  return rest;
-}
-
 function deviceLabel(d: SnmpSavedDevice): string {
   return d.sysName ? `${d.sysName} · ${d.host}` : d.host;
 }
@@ -76,24 +73,29 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
   const [community, setCommunity] = useState(() => recallPaneMemory(paneId, 'community', ''));
   const [authPassword, setAuthPassword] = useState(() => recallPaneMemory(paneId, 'authPassword', ''));
   const [privPassword, setPrivPassword] = useState(() => recallPaneMemory(paneId, 'privPassword', ''));
+  const hostManager = useHostManager();
+  const snmpHosts = useMemo(() => flattenHosts(hostManager.tree).filter((n) => n.entry?.snmp), [hostManager.tree]);
 
-  const [editing, setEditing] = useState(() => recallPaneMemory(paneId, 'editing', true));
-  const [started, setStarted] = useState(() => recallPaneMemory(paneId, 'started', false));
+  // Run state lives in the window's store: the watcher keeps polling while the
+  // tab is hidden, and an MCP client may start or stop it.
+  const [fresh] = useState(freshTrafficMonitor);
+  const stored = useInterfaceTrafficStore((s) => s.monitors.get(paneId));
+  const patchStore = useInterfaceTrafficStore((s) => s.patch);
+  const { editing, hostId, snapshot, receivedAt, history, watcherState, watcherMessage } = stored ?? fresh;
+  const running = isTrafficRunning(stored);
+  /** The host-tree host whose SNMP settings this pane uses; '' = typed by hand. */
+  const setHostId = useCallback((id: string) => patchStore(paneId, { hostId: id }), [paneId, patchStore]);
+  const setEditing = useCallback((v: boolean) => patchStore(paneId, { editing: v }), [paneId, patchStore]);
+
   const [error, setError] = useState<string | null>(null);
 
   const [filterQuery, setFilterQuery] = useState(() => recallPaneMemory(paneId, 'filter', ''));
   const [upOnly, setUpOnly] = useState(() => recallPaneMemory(paneId, 'upOnly', true));
-  useRememberPane(paneId, { 'form': form, 'community': community, 'authPassword': authPassword, 'privPassword': privPassword, 'editing': editing, 'started': started, 'filter': filterQuery, 'upOnly': upOnly });
+  useRememberPane(paneId, { 'form': form, 'community': community, 'authPassword': authPassword, 'privPassword': privPassword, 'filter': filterQuery, 'upOnly': upOnly });
   const [sortKey, setSortKey] = useState<SortKey>('ifIndex');
   const [sortAsc, setSortAsc] = useState(true);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const [now, setNow] = useState(() => Date.now());
-
-  const { snapshot, receivedAt, history, watcherState, watcherMessage } = useInterfaceTrafficEvents(paneId);
-
-  // The watcher ends on its own when it cannot connect, so "running" is what we
-  // started minus what the backend says has ended.
-  const running = started && watcherState !== 'error' && watcherState !== 'stopped';
 
   const updateForm = useCallback((patch: Partial<SnmpSavedDevice>) => {
     setForm((prev) => {
@@ -106,113 +108,109 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
     });
   }, [setForm]);
 
-  /** Fill the form from a saved device, decrypting its passwords if it kept them. */
-  // Only the newest pick may fill the secrets: a slow decrypt for device A
-  // landing after a click on device B put A's community / v3 passwords on B.
-  const pickSeqRef = useRef(0);
-  const pickDevice = useCallback(async (d: SnmpSavedDevice) => {
-    const seq = ++pickSeqRef.current;
-    setForm(withoutSecrets(d));
+  /** Fill the form from a device typed in before. Its secrets were never kept. */
+  const pickDevice = useCallback((d: SnmpSavedDevice) => {
+    setHostId('');
+    setForm({ ...DEFAULT_SNMP_DEVICE, ...d });
+    setCommunity('');
+    setAuthPassword('');
+    setPrivPassword('');
     setError(null);
-    const decrypt = async (value?: string) => {
-      if (!value) return '';
-      return isEncrypted(value) ? await tauriService.dpapiDecrypt(value) : value;
-    };
-    try {
-      const [c, a, p] = await Promise.all([decrypt(d.community), decrypt(d.authPassword), decrypt(d.privPassword)]);
-      if (seq !== pickSeqRef.current) return;
-      setCommunity(c);
-      setAuthPassword(a);
-      setPrivPassword(p);
-    } catch (e) {
-      logError('InterfaceTraffic', i18n.t('notifications.errors.trafficSettingsRestore'), e);
-    }
-  }, []);
+  }, [setHostId]);
 
-  const buildConfig = useCallback((): SnmpConfig => {
-    const base: SnmpConfig = { host: form.host.trim(), port: form.port, version: form.version };
-    if (form.version === 'v2c') return { ...base, community };
-    const v3: SnmpConfig = {
-      ...base,
-      username: form.username.trim(),
+  /** Use a host-tree host's SNMP settings ('' = back to typing them in). */
+  const pickHost = useCallback((id: string) => {
+    setHostId(id);
+    setError(null);
+  }, [setHostId]);
+
+  const buildManualConfig = useCallback((): SnmpConfig => snmpConfigFor(
+    form.host.trim(),
+    form.port,
+    {
+      version: form.version,
+      community,
+      username: form.username,
       securityLevel: form.securityLevel,
-      contextName: form.contextName.trim() || undefined,
-    };
-    if (form.securityLevel === 'noAuthNoPriv') return v3;
-    v3.authProtocol = form.authProtocol;
-    v3.authPassword = authPassword;
-    if (form.securityLevel === 'authNoPriv') return v3;
-    v3.privProtocol = form.privProtocol;
-    v3.privPassword = privPassword;
-    return v3;
-  }, [form, community, authPassword, privPassword]);
+      authProtocol: form.authProtocol,
+      authPassword,
+      privProtocol: form.privProtocol,
+      privPassword,
+    },
+    form.contextName,
+  ), [form, community, authPassword, privPassword]);
 
-  /** Keep this device at the front of the "used before" row. */
-  const saveDevice = useCallback(async (d: SnmpSavedDevice) => {
-    const entry: SnmpSavedDevice = { ...withoutSecrets(d), host: d.host.trim() };
-    if (d.remember) {
-      const encrypt = async (value: string) => (value ? await tauriService.dpapiEncrypt(value) : undefined);
-      entry.community = await encrypt(community);
-      entry.authPassword = await encrypt(authPassword);
-      entry.privPassword = await encrypt(privPassword);
-    }
+  /** Keep a hand-typed device at the front of the "used before" row — never its secrets. */
+  const saveDevice = useCallback((d: SnmpSavedDevice) => {
+    const entry: SnmpSavedDevice = { ...d, host: d.host.trim() };
     const current = useSettingsStore.getState().snmpDevices;
     const old = current.find((x) => deviceKey(x) === deviceKey(entry));
     updateSettings('snmpDevices', upsertDevice(current, { ...entry, sysName: entry.sysName ?? old?.sysName }));
-  }, [community, authPassword, privPassword, updateSettings]);
+  }, [updateSettings]);
+
+  /** The config to start with: the chosen host's, or the typed one. Null after showing why not. */
+  const resolveConfig = useCallback(async (): Promise<SnmpConfig | null> => {
+    if (!hostId) {
+      if (!form.host.trim()) {
+        setError(t('panes.interfaceTraffic.errorNoHost'));
+        return null;
+      }
+      return buildManualConfig();
+    }
+    const node = flattenHosts(hostManager.tree).find((n) => n.id === hostId);
+    const r = await resolveHostSnmp(node?.entry);
+    if (r.kind === 'ok') return r.config;
+    setError(t(r.kind === 'none'
+      ? 'panes.interfaceTraffic.errorHostNoSnmp'
+      : r.kind === 'missingSet'
+        ? 'panes.interfaceTraffic.errorSetMissing'
+        : 'panes.interfaceTraffic.errorDecrypt'));
+    return null;
+  }, [hostId, form.host, buildManualConfig, hostManager.tree, t]);
+
+  // The interval this tab runs at: what it last ran with, else the form's choice.
+  const intervalChoice = stored?.intervalMs ?? form.intervalMs;
 
   const handleConnect = useCallback(async () => {
-    if (!form.host.trim()) {
-      setError(t('panes.interfaceTraffic.errorNoHost'));
+    setError(null);
+    const config = await resolveConfig();
+    if (!config) return;
+    setExpanded(new Set());
+    const failed = await startInterfaceTraffic(paneId, config, intervalChoice, hostId);
+    if (failed) {
+      setError(failed);
       return;
     }
-    setError(null);
-    setExpanded(new Set());
-    try {
-      await tauriService.snmpWatcherStart(paneId, buildConfig(), form.intervalMs);
-      setStarted(true);
-      setEditing(false);
-      await saveDevice(form);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, [paneId, form, buildConfig, saveDevice, t]);
+    if (!hostId) saveDevice(form);
+  }, [paneId, form, hostId, intervalChoice, resolveConfig, saveDevice]);
 
   const handleStop = useCallback(async () => {
-    try {
-      await tauriService.snmpWatcherStop(paneId);
-      setStarted(false);
-    } catch (e) {
-      setError(String(e));
-    }
+    const failed = await stopInterfaceTraffic(paneId);
+    if (failed) setError(failed);
   }, [paneId]);
 
   const handleChange = useCallback(async () => {
     if (running) await handleStop();
     setEditing(true);
-  }, [running, handleStop]);
+  }, [running, handleStop, setEditing]);
 
   const handleInterval = useCallback(async (ms: number) => {
     updateForm({ intervalMs: ms });
-    if (!running) return;
-    try {
-      await tauriService.snmpWatcherUpdateInterval(paneId, ms);
-    } catch (e) {
-      setError(String(e));
-    }
+    const failed = await setInterfaceTrafficInterval(paneId, ms, running);
+    if (failed) setError(failed);
   }, [paneId, running, updateForm]);
 
   // Put the device's own name on its "used before" button once it is known.
   const sysName = snapshot?.sysName;
   useEffect(() => {
-    if (!sysName || !form.host.trim()) return;
+    if (!sysName || !form.host.trim() || hostId) return;
     const current = useSettingsStore.getState().snmpDevices;
     const i = current.findIndex((d) => deviceKey(d) === deviceKey(form));
     if (i < 0 || current[i].sysName === sysName) return;
     const next = [...current];
     next[i] = { ...next[i], sysName };
     updateSettings('snmpDevices', next);
-  }, [sysName, form, updateSettings]);
+  }, [sysName, form, hostId, updateSettings]);
 
   const rows = useMemo(() => snapshot?.interfaces ?? [], [snapshot]);
   const visibleRows = useMemo(
@@ -227,7 +225,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [measuring]);
-  const intervalMs = snapshot?.intervalMs ?? form.intervalMs;
+  const intervalMs = snapshot?.intervalMs ?? intervalChoice;
   const nextInSecs = receivedAt === null ? Math.round(intervalMs / 1000) : Math.max(0, Math.ceil((receivedAt + intervalMs - now) / 1000));
 
   const staleMs = snapshot?.staleForMs;
@@ -297,7 +295,9 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
 
   const showAuthFields = form.version === 'v3' && form.securityLevel !== 'noAuthNoPriv';
   const showPrivFields = form.version === 'v3' && form.securityLevel === 'authPriv';
-  const hostShown = form.host.trim();
+  // What is being watched: set at each start, whoever started it (pane or MCP).
+  const device = stored?.device ?? { host: form.host.trim(), port: form.port, version: form.version };
+  const hostShown = device.host;
 
   const connectForm = (
     <div className="itw-connect-wrap">
@@ -305,13 +305,28 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
         className="itw-connect"
         onSubmit={(e) => { e.preventDefault(); void handleConnect(); }}
       >
+        {(snmpHosts.length > 0 || hostId) && (
+          <label className="itw-field">
+            <span className="itw-field-label">{t('panes.interfaceTraffic.fromHostTree')}</span>
+            <select className="itw-input" value={hostId} onChange={(e) => pickHost(e.target.value)}>
+              <option value="">{t('panes.interfaceTraffic.typeIn')}</option>
+              {snmpHosts.map((n) => (
+                <option key={n.id} value={n.id}>{`${n.name} · ${n.entry?.host ?? ''}`}</option>
+              ))}
+              {hostId && !snmpHosts.some((n) => n.id === hostId) && (
+                <option value={hostId}>{t('panes.interfaceTraffic.hostGone')}</option>
+              )}
+            </select>
+          </label>
+        )}
+
         {devices.length > 0 && (
           <div className="itw-field">
             <span className="itw-field-label">{t('panes.interfaceTraffic.recent')}</span>
             <div className="itw-recent">
               {devices.map((d) => (
-                <span key={deviceKey(d)} className={`itw-recent-chip${deviceKey(d) === deviceKey(form) ? ' active' : ''}`}>
-                  <button type="button" className="itw-recent-pick" onClick={() => void pickDevice(d)}>
+                <span key={deviceKey(d)} className={`itw-recent-chip${!hostId && deviceKey(d) === deviceKey(form) ? ' active' : ''}`}>
+                  <button type="button" className="itw-recent-pick" onClick={() => pickDevice(d)}>
                     {deviceLabel(d)}
                   </button>
                   <button
@@ -329,6 +344,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
           </div>
         )}
 
+        {!hostId && (<>
         <div className="itw-field-row">
           <label className="itw-field itw-field-grow">
             <span className="itw-field-label">{t('panes.interfaceTraffic.host')}</span>
@@ -464,14 +480,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
           </>
         )}
 
-        <label className="itw-checkbox">
-          <input
-            type="checkbox"
-            checked={form.remember}
-            onChange={(e) => updateForm({ remember: e.target.checked })}
-          />
-          {t('panes.interfaceTraffic.rememberSecrets')}
-        </label>
+        </>)}
 
         <StartButton submit className="itw-connect-btn" label={t('panes.interfaceTraffic.connect')} />
       </form>
@@ -499,7 +508,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
         <span className="itw-toolbar-title">{t('panes.interfaceTraffic.title')}</span>
         <span className="itw-device-name">{snapshot?.sysName ?? hostShown}</span>
         <span className="itw-device-meta">
-          {hostShown}:{form.port} · {form.version}
+          {hostShown}:{device.port} · {device.version}
           {snapshot?.sysUptimeSecs !== undefined && ` · ${t('panes.interfaceTraffic.uptime', { uptime: formatUptime(snapshot.sysUptimeSecs) })}`}
         </span>
         <button type="button" className="itw-link-btn" onClick={() => void handleChange()}>
@@ -514,7 +523,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
         <span className="pt-label">{t('panes.interfaceTraffic.interval')}</span>
         <Segmented
           options={INTERVAL_OPTIONS}
-          value={form.intervalMs}
+          value={intervalChoice}
           onChange={handleInterval}
           ariaLabel={t('panes.interfaceTraffic.interval')}
         />

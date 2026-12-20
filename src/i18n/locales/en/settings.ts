@@ -120,14 +120,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: 'Credential sets',
     add: 'Add',
     empty: 'No credential sets yet.',
     enableBadge: 'enable',
     usedBy_one: '{{count}} host',
     usedBy_other: '{{count}} hosts',
-    addTitle: 'Add credential set',
-    editTitle: 'Edit credential set',
+    addTitle: 'Add credential set ({{kind}})',
+    editTitle: 'Edit credential set ({{kind}})',
     nameLabel: 'Name',
     nameTaken: 'A set with this name already exists.',
     decryptFailed: 'This set could not be decrypted. Re-enter its values.',

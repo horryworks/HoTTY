@@ -121,14 +121,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: '認証情報セット',
     add: '追加',
     empty: '認証情報セットはまだありません。',
     enableBadge: '特権',
     usedBy_one: '{{count}} 台',
     usedBy_other: '{{count}} 台',
-    addTitle: '認証情報セットを追加',
-    editTitle: '認証情報セットを編集',
+    addTitle: '認証情報セットを追加（{{kind}}）',
+    editTitle: '認証情報セットを編集（{{kind}}）',
     nameLabel: '名前',
     nameTaken: '同じ名前のセットがすでにあります。',
     decryptFailed: 'このセットを復号できませんでした。値を入れ直してください。',

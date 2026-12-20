@@ -24,6 +24,8 @@ import type { PlacementMove } from '../../hooks/useHostManager';
 import { tauriService } from '../../services/tauriService';
 import { useSshKeys } from '../../hooks/useSshKeys';
 import { useCredentialSets, importCredentialSets } from '../../hooks/useCredentialSets';
+import { setHasLogin, NO_SNMP_FORM, snmpFromForm, snmpPortInvalid, type SnmpForm } from '../../utils/hostSnmp';
+import { HostSnmpFields } from '../HostSnmpFields/HostSnmpFields';
 import { buildHtreeExport, parseHtreeImport, rebindImportedSets, exportPasswordTooShort, EXPORT_SECRETS_MIN_PASSWORD } from '../../utils/htreeFormat';
 import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal';
 import { suggestSshKeyName, uniqueSshKeyName } from '../../utils/sshKeyName';
@@ -143,6 +145,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
     const credentialSets = useCredentialSets();
     const [formIsJumpbox, setFormIsJumpbox] = useState(false);
     const [formFixedTerminalSize, setFormFixedTerminalSize] = useState<FixedSizeTri>('default');
+    const [formSnmp, setFormSnmp] = useState<SnmpForm>(NO_SNMP_FORM);
     const [importFilePath, setImportFilePath] = useState<string | null>(null);
     const [formPrivateKeyPath, setFormPrivateKeyPath] = useState('');
     const [formPrivateKeyPassphrase, setFormPrivateKeyPassphrase] = useState('');
@@ -440,6 +443,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
         setFormCredentialId('');
         setFormIsJumpbox(false);
         setFormFixedTerminalSize('default');
+        setFormSnmp(NO_SNMP_FORM);
         setFormPrivateKeyPath('');
         setFormPrivateKeyPassphrase('');
         setFormJumpboxId('');
@@ -487,7 +491,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
     // nameless row or a host that cannot connect is never written.
     const formIncomplete =
         (editModal?.mode === 'folder' && !formName.trim()) ||
-        (editModal?.mode === 'host' && (!formName.trim() || !formHost.trim())) ||
+        (editModal?.mode === 'host' && (!formName.trim() || !formHost.trim() || snmpPortInvalid(formSnmp))) ||
         (editModal?.mode === 'export' && (!formPassword || exportPasswordTooShort(formPassword, formIncludeSecrets)));
 
     const handleModalSubmit = async () => {
@@ -613,6 +617,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                     privateKeyPath: formProtocol === 'ssh' ? (formPrivateKeyPath || undefined) : undefined,
                     privateKeyPassphrase: formProtocol === 'ssh' ? (formPrivateKeyPassphrase || undefined) : undefined,
                     fixedTerminalSize: triToBool(formFixedTerminalSize),
+                    snmp: snmpFromForm(formSnmp),
                 };
                 // The NetBox folder only wins when it is both offered and
                 // selected; otherwise this is exactly where the host would
@@ -1446,7 +1451,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                                     aria-label={t('sessionDialog.credentialLabel')}
                                                 >
                                                     <option value="">{t('sessionDialog.credentialOwn')}</option>
-                                                    {credentialSets.map(cs => (
+                                                    {credentialSets.filter(cs => setHasLogin(cs) || cs.id === formCredentialId).map(cs => (
                                                         <option key={cs.id} value={cs.id}>{cs.name}</option>
                                                     ))}
                                                 </select>
@@ -1571,6 +1576,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                                 <option value="off">{t('hostTree.modal.fixedTerminalSizeOff')}</option>
                                             </select>
                                         </div>
+                                        <HostSnmpFields value={formSnmp} onChange={setFormSnmp} />
                                     </>
                                 )}
                             </>

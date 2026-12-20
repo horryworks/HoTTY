@@ -236,27 +236,107 @@ pub async fn run_tool(app: &AppHandle, call: ToolCall) -> Result<String, String>
                 .map(|v| protocol::result_text(&v))
         }
         Route::AllWindows => {
-            let labels: Vec<String> = app
-                .webview_windows()
-                .into_keys()
-                .filter(|l| is_terminal_window(l))
+            let answers: Vec<_> = ask_every_window(app, &call)
+                .await?
+                .into_iter()
+                .map(|(_, r)| r)
                 .collect();
-            if labels.is_empty() {
-                return Err("HoTTY has no window open".into());
-            }
-            // Ask every window at once, so one slow window costs one timeout.
-            let mut set = tokio::task::JoinSet::new();
-            for label in labels {
-                let (app, call) = (app.clone(), call.clone());
-                set.spawn(async move { ask_window(&app, &label, &call).await });
-            }
-            let mut answers = Vec::new();
-            while let Some(r) = set.join_next().await {
-                answers.push(r.unwrap_or_else(|e| Err(e.to_string())));
-            }
             Ok(protocol::result_text(&merge_window_answers(answers)))
         }
+        Route::PingMonitor(id) => {
+            let owner = window_with_monitor(
+                app,
+                &call,
+                "list_ping_monitors",
+                "ping_monitors",
+                id,
+                "Ping Monitor",
+            )
+            .await?;
+            ask_window(app, &owner, &call)
+                .await
+                .map(|v| protocol::result_text(&v))
+        }
+        Route::TrafficMonitor(id) => {
+            let owner = window_with_monitor(
+                app,
+                &call,
+                "list_interface_traffic",
+                "interface_traffic",
+                id,
+                "Interface Traffic tab",
+            )
+            .await?;
+            ask_window(app, &owner, &call)
+                .await
+                .map(|v| protocol::result_text(&v))
+        }
     }
+}
+
+/// The window that has tool tab `id`. Tool tabs (Ping Monitor, Interface
+/// Traffic) live only in their window's state, so ask every window for its
+/// list (`list_tool`, whose answer holds an array under `key`) and pick the
+/// one that names this tab.
+async fn window_with_monitor(
+    app: &AppHandle,
+    call: &ToolCall,
+    list_tool: &str,
+    key: &str,
+    id: &str,
+    what: &str,
+) -> Result<String, String> {
+    let list = ToolCall {
+        tool: list_tool.into(),
+        args: serde_json::json!({ "in_use_only": true }),
+        route: Route::AllWindows,
+        needs_approval: false,
+        client: call.client.clone(),
+    };
+    ask_every_window(app, &list)
+        .await?
+        .into_iter()
+        .find(|(_, r)| matches!(r, Ok(v) if lists_monitor(v, key, id)))
+        .map(|(label, _)| label)
+        .ok_or_else(|| format!("no {what} with monitor_id `{id}`; call {list_tool}"))
+}
+
+/// Ask every terminal window at once, so one slow window costs one timeout.
+/// Each answer comes back with the window's label.
+async fn ask_every_window(
+    app: &AppHandle,
+    call: &ToolCall,
+) -> Result<Vec<(String, Result<Value, String>)>, String> {
+    let labels: Vec<String> = app
+        .webview_windows()
+        .into_keys()
+        .filter(|l| is_terminal_window(l))
+        .collect();
+    if labels.is_empty() {
+        return Err("HoTTY has no window open".into());
+    }
+    let mut set = tokio::task::JoinSet::new();
+    for label in labels {
+        let (app, call) = (app.clone(), call.clone());
+        set.spawn(async move {
+            let r = ask_window(&app, &label, &call).await;
+            (label, r)
+        });
+    }
+    let mut answers = Vec::new();
+    while let Some(r) = set.join_next().await {
+        if let Ok(pair) = r {
+            answers.push(pair);
+        }
+    }
+    Ok(answers)
+}
+
+/// Whether a window's list answer has tool tab `id` in its `key` array.
+fn lists_monitor(answer: &Value, key: &str, id: &str) -> bool {
+    answer[key]
+        .as_array()
+        .is_some_and(|ms| ms.iter().any(|m| m["monitor_id"] == id))
 }
 
 /// Combine per-window answers to a fan-out call. Each window returns
@@ -479,6 +559,17 @@ mod tests {
         ]);
         assert_eq!(m["sessions"], json!([1, 2, 3]));
         assert_eq!(m["loggingEnabled"], json!(true));
+    }
+
+    #[test]
+    fn finds_the_window_with_a_ping_monitor() {
+        let a = json!({"ping_monitors":[{"monitor_id":"pm-1"},{"monitor_id":"pm-2"}]});
+        assert!(lists_monitor(&a, "ping_monitors", "pm-2"));
+        assert!(!lists_monitor(&a, "ping_monitors", "pm-3"));
+        assert!(!lists_monitor(&json!({}), "ping_monitors", "pm-1"));
+        let b = json!({"interface_traffic":[{"monitor_id":"if-1"}]});
+        assert!(lists_monitor(&b, "interface_traffic", "if-1"));
+        assert!(!lists_monitor(&b, "ping_monitors", "if-1"));
     }
 
     #[test]

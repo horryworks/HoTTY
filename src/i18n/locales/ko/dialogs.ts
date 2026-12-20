@@ -1,6 +1,10 @@
 // Modal dialogs — confirmation, paste, SSH host key, system prompt,
 // Ask AI, IAP VM start, and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
+  hostSnmp: {
+    login: 'SNMP 로그인',
+    decryptFailed: '저장된 SNMP 로그인을 복호화할 수 없습니다. 다시 입력하세요.',
+  },
   confirm: {
     title: '확인',
     // Default confirm-button label when a caller does not pass one.
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · 이 호스트에 연결할까요?",
       shell: "{{client}} · 이 PC에서 셸을 열까요?",
       disconnect: "{{client}} · 이 탭을 닫을까요?",
+      ping: "{{client}} · 이 호스트들에 ping을 보낼까요?",
+      traffic: "{{client}} · 이 장비의 인터페이스를 SNMP로 감시할까요?",
     },
     allow: {
       command: "실행",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "연결",
       shell: "열기",
       disconnect: "닫기",
+      ping: "시작",
+      traffic: "시작",
     },
     refuse: "거부",
     verdictSafe: "안전으로 표시됨 (읽기 전용)",
     verdictUnsure: "안전으로 표시되지 않음",
     screen: "화면:",
     purpose: "{{client}}의 설명:",
+    pingEvery: "{{seconds}}초마다",
   },
   paste: {
     header: '붙여넣기 확인',

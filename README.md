@@ -26,7 +26,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 ### Integrated Utility Tools
 - **Log Viewer** — browse session logs and Ping Monitor CSV logs, listed by day under the device they came from; open another folder from the pane, and follow a log that is still being written. In-pane search (`Ctrl+F`) supporting regular expressions, case matching, and a matching-lines-only view; `.csv` logs open as searchable tables, with a one-click switch back to the raw file
 - **Ping Monitor** — add targets straight into the table (paste several at once), see the last 60 replies as a bar graph with loss and average, change the interval or start CSV recording while it runs
-- **Interface Traffic** — live SNMP interface traffic for switches and routers over SNMP v2c or v3: a utilisation bar and a graph of recent polls per port, errors and discards flagged only when they grow, a larger graph per port, devices used before one click away, 64-bit `ifXTable` counters where available, and DPAPI-encrypted credential storage
+- **Interface Traffic** — live SNMP interface traffic for switches and routers over SNMP v2c or v3: a utilisation bar and a graph of recent polls per port, errors and discards flagged only when they grow, a larger graph per port, pick a host from the host tree that has SNMP set up (or type a device in), and 64-bit `ifXTable` counters where available
 - **File Server** — built-in TFTP & SFTP servers for uploading firmware/config to network devices (e.g. Cisco): shows the PC address the device should use and the command to type, checks Windows Firewall before a server starts, and serves only inside the chosen folder
 
 ### Theming & Appearance
@@ -42,7 +42,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 ### Security & Credentials
 - Windows DPAPI encryption for stored credentials
 - Saved enable password — keep a host's privileged-mode password (Cisco `enable`, Huawei `super`) with its host-tree entry, and type it into that host's terminal with `Ctrl+Shift+E` or the key button in the pane header. It is decrypted only at that moment and never sent at connect time
-- Credential sets — keep a username, password and enable password once (Settings → Credentials) and pick the set on any number of hosts; change it once and every host uses the new login. Exported host trees carry the sets they use, encrypted with the export password
+- Credential sets — keep a username, password and enable password once (Settings → Credentials) and pick the set on any number of hosts; SNMP communities and v3 logins get sets of their own, picked separately on a host; change it once and every host uses the new login. Exported host trees carry the sets they use, encrypted with the export password
 - SSH host key verification with fingerprint display
 - SSH key management — generate Ed25519 / ECDSA (P-256/384/521) / RSA (2048/3072/4096) key pairs into your `.ssh` folder as ordinary OpenSSH files, with the file permissions tightened to your account alone; copy the public key, export it, or show the `authorized_keys` line, and pick a key straight from the connection form
 - Paste confirmation modal for clipboard content review
@@ -59,7 +59,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 
 ### Control from AI Apps (MCP)
 - Off by default — turn on **Settings → MCP → Allow control from AI apps**, pick your app and copy the snippet for its MCP settings: Claude Desktop / LM Studio / Cline (`mcpServers` format), Claude Code, VS Code, Cursor, Gemini CLI or Codex
-- The app can list your tabs, read screens, new output and logs, look up saved hosts, and open a session to a saved host or a shell on this PC (PowerShell / Command Prompt / WSL / Git Bash)
+- The app can list your tabs, read screens, new output and logs, look up saved hosts, open a session to a saved host or a shell on this PC (PowerShell / Command Prompt / WSL / Git Bash), and start, read and stop the Ping Monitor and Interface Traffic — the SNMP community never leaves HoTTY
 - Every command, key (except Ctrl+C), connect and close waits for your approval in HoTTY. The dialog marks a command as safe or with a warning from lists you edit in Settings → MCP — a hint only; it still asks every time
 - Passwords and keys are never given to the app, and everything it reads has known secret patterns masked
 - The connection is a local named pipe that only your own Windows account can open — no network port

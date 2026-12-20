@@ -7,10 +7,13 @@ import {
   cleanPurpose,
   MAX_TEXT_CHARS,
   SETTLE_MAX_MS,
+  MAX_TRAFFIC_ROWS,
   type McpApi,
   type McpTab,
 } from './mcpTools';
-import type { HostTreeNode, McpRequest } from '../types/appTypes';
+import type { HostTreeNode, McpRequest, PingResult, SnmpIfRow } from '../types/appTypes';
+import type { PingMonitorEntry } from '../stores/pingMonitorStore';
+import { freshTrafficMonitor, type TrafficMonitorEntry } from '../stores/interfaceTrafficStore';
 import type { AnyConfig } from '../hooks/useSessionManager';
 
 /** A buffer stand-in: rows of text, a cursor on the last row, markers by row. */
@@ -54,7 +57,10 @@ const HOSTS: HostTreeNode[] = [
         id: 'h1',
         type: 'host',
         name: 'sw-01',
-        entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, username: 'alice', password: 'hunter2' },
+        entry: {
+          protocol: 'ssh', host: '192.0.2.1', port: 22, username: 'alice', password: 'hunter2',
+          snmp: { port: 161, version: 'v2c', community: '[SAFE]ro-secret' },
+        },
       },
       { id: 'h2', type: 'host', name: 'vm-01', entry: { protocol: 'gcloud-iap', host: 'vm-01', port: 22 } },
     ],
@@ -85,6 +91,14 @@ function setup(rows: string[] = ['$ show run', 'hostname sw-01', 'password 0 hun
     openTab: vi.fn(() => 'new-id'),
     localShells: vi.fn(async () => ({ wslDistros: ['Ubuntu'], gitBashPath: 'C:/Program Files/Git/bin/bash.exe' })),
     openLocalShell: vi.fn(() => 'shell-id'),
+    pingMonitors: vi.fn(() => []),
+    openPingMonitor: vi.fn(() => 'pm-new'),
+    startPingMonitor: vi.fn(async () => null),
+    stopPingMonitor: vi.fn(async () => null),
+    trafficMonitors: vi.fn(() => []),
+    openInterfaceTraffic: vi.fn(() => 'if-new'),
+    startInterfaceTraffic: vi.fn(async () => null),
+    stopInterfaceTraffic: vi.fn(async () => null),
     approve: vi.fn(async () => true),
   };
   return { api, runner: new McpToolRunner(api), push: t.push };
@@ -135,7 +149,7 @@ describe('McpToolRunner — reading', () => {
     const { runner } = setup();
     const r = await runner.run(call('list_hosts', { query: 'sw' }));
     expect(r).toEqual({
-      hosts: [{ host_id: 'h1', name: 'sw-01', folder: 'site-a', protocol: 'ssh', host: '192.0.2.1', port: 22 }],
+      hosts: [{ host_id: 'h1', name: 'sw-01', folder: 'site-a', protocol: 'ssh', host: '192.0.2.1', port: 22, snmp: true }],
       local_shells: [],
     });
     expect(JSON.stringify(r)).not.toContain('hunter2');
@@ -446,5 +460,224 @@ describe('cleanPurpose', () => {
     expect(cleanPurpose(' \u200B ')).toBeUndefined();
     expect(cleanPurpose('a\u0007b\u2066c')).toBe('a bc');
     expect([...cleanPurpose('x'.repeat(1000))!]).toHaveLength(300);
+  });
+});
+
+describe('McpToolRunner — Ping Monitor', () => {
+  const at = '2026-10-09 14:03:21.000';
+  const res = (target: string, status: string, rtt: number | null): PingResult => ({ target, status, rtt, ttl: rtt === null ? null : 64, timestamp: at });
+  const entry = (over: Partial<PingMonitorEntry> = {}): PingMonitorEntry => ({
+    targets: ['192.0.2.1', 'sw-01.example.com'],
+    intervalMs: 5000,
+    running: true,
+    logging: false,
+    latest: new Map([
+      ['192.0.2.1', res('192.0.2.1', 'fail', null)],
+      ['sw-01.example.com', res('sw-01.example.com', 'dns', null)],
+    ]),
+    history: new Map([
+      ['192.0.2.1', [res('192.0.2.1', 'ok', 10), res('192.0.2.1', 'fail', null)]],
+      ['sw-01.example.com', [res('sw-01.example.com', 'dns', null)]],
+    ]),
+    logFileName: null,
+    ...over,
+  });
+
+  it('lists each monitor with loss and average over the history', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.pingMonitors).mockReturnValue([{ monitorId: 'pm-1', pane: 2, state: entry() }]);
+    const r = (await runner.run(call('list_ping_monitors'))) as { ping_monitors: Array<Record<string, unknown> & { targets: Array<Record<string, unknown>> }> };
+    const m = r.ping_monitors[0];
+    expect(m).toMatchObject({ monitor_id: 'pm-1', pane: 2, running: true, interval_s: 5, recording_csv: false });
+    expect(m.targets[0]).toEqual({ target: '192.0.2.1', status: 'fail', rtt_ms: null, ttl: null, last_check: '14:03:21', pings: 2, loss_pct: 50, avg_rtt_ms: 10 });
+    // A name that does not resolve was never pinged: no loss reported.
+    expect(m.targets[1]).toMatchObject({ status: 'dns', pings: 0, loss_pct: null });
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+
+  it('opens a new tab and starts it only after approval', async () => {
+    const { api, runner } = setup();
+    const r = await runner.run(call('start_ping_monitor', { targets: ['192.0.2.1', '198.51.100.20'], interval_s: 10, purpose: 'check the uplink' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'ping',
+      pane: null,
+      detail: 'Every 10 s\n192.0.2.1\n198.51.100.20',
+      purpose: 'check the uplink',
+    }));
+    expect(api.openPingMonitor).toHaveBeenCalledTimes(1);
+    expect(api.startPingMonitor).toHaveBeenCalledWith('pm-new', ['192.0.2.1', '198.51.100.20'], 10000);
+    expect(r).toMatchObject({ monitor_id: 'pm-new' });
+  });
+
+  it('restarts an existing tab with the new targets', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.pingMonitors).mockReturnValue([{ monitorId: 'pm-1', pane: 3, state: entry() }]);
+    await runner.run(call('start_ping_monitor', { targets: ['192.0.2.9'], interval_s: 5, monitor_id: 'pm-1' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ping', pane: 3 }));
+    expect(api.openPingMonitor).not.toHaveBeenCalled();
+    expect(api.startPingMonitor).toHaveBeenCalledWith('pm-1', ['192.0.2.9'], 5000);
+  });
+
+  it('starts nothing when the user refuses', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.approve).mockResolvedValue(false);
+    await expect(runner.run(call('start_ping_monitor', { targets: ['192.0.2.1'], interval_s: 5 }))).rejects.toThrow(McpRefusal);
+    expect(api.openPingMonitor).not.toHaveBeenCalled();
+    expect(api.startPingMonitor).not.toHaveBeenCalled();
+  });
+
+  it('refuses targets that are not host names even if they got past the backend', async () => {
+    const { api, runner } = setup();
+    for (const targets of [[], ['a;calc'], ['-t'], ['192.0.2.1 x'], [5]]) {
+      await expect(runner.run(call('start_ping_monitor', { targets, interval_s: 5 }))).rejects.toThrow(McpRefusal);
+    }
+    await expect(runner.run(call('start_ping_monitor', { targets: ['192.0.2.1'], interval_s: 3 }))).rejects.toThrow(/interval_s/);
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+
+  it('says so when the Ping Monitor feature is turned off', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.openPingMonitor).mockReturnValue(null);
+    await expect(runner.run(call('start_ping_monitor', { targets: ['192.0.2.1'], interval_s: 5 }))).rejects.toThrow(/turned off/);
+  });
+
+  it('stops without approval, and refuses an unknown monitor', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.pingMonitors).mockReturnValue([{ monitorId: 'pm-1', pane: null, state: entry() }]);
+    expect(await runner.run(call('stop_ping_monitor', { monitor_id: 'pm-1' }))).toBe('stopped');
+    expect(api.stopPingMonitor).toHaveBeenCalledWith('pm-1');
+    expect(api.approve).not.toHaveBeenCalled();
+    await expect(runner.run(call('stop_ping_monitor', { monitor_id: 'pm-9' }))).rejects.toThrow(/list_ping_monitors/);
+  });
+});
+
+describe('McpToolRunner — Interface Traffic', () => {
+  const row = (ifIndex: number, name: string, over: Partial<SnmpIfRow> = {}): SnmpIfRow => ({
+    ifIndex, name, operStatus: 1, adminStatus: 1, speedMbps: 1000, discontinuity: false, ...over,
+  });
+  const state = (over: Partial<TrafficMonitorEntry> = {}): TrafficMonitorEntry => ({
+    ...freshTrafficMonitor(),
+    started: true,
+    editing: false,
+    hostId: 'h1',
+    device: { host: '192.0.2.1', port: 161, version: 'v2c' },
+    intervalMs: 10000,
+    watcherState: 'running',
+    snapshot: {
+      paneId: 'if-1', timestamp: '2026-10-09 14:03:21.000', status: 'ok', sysName: 'sw-01', sysUptimeSecs: 3600,
+      counterWidth: 'hc', pollMs: 120, intervalMs: 10000,
+      interfaces: [
+        row(1, 'Gi0/1', { alias: 'uplink', bpsIn: 1e6, bpsOut: 2e6, utilInPct: 0.1, inErrorsDelta: 3 }),
+        row(2, 'Gi0/2', { operStatus: 2 }),
+      ],
+    },
+    ...over,
+  });
+
+  it('lists each tab with its in-use interfaces and the device, never a login', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.trafficMonitors).mockReturnValue([{ monitorId: 'if-1', pane: 2, state: state(), hostName: 'sw-01' }]);
+    const r = (await runner.run(call('list_interface_traffic', { in_use_only: true }))) as { interface_traffic: Array<Record<string, unknown> & { interfaces: Array<Record<string, unknown>> }> };
+    const m = r.interface_traffic[0];
+    expect(m).toMatchObject({
+      monitor_id: 'if-1', pane: 2, host_id: 'h1', host_name: 'sw-01', device: '192.0.2.1:161', snmp_version: 'v2c',
+      status: 'polling', interval_s: 10, sys_name: 'sw-01', last_poll: '14:03:21', rates_ready: true, interfaces_total: 2,
+    });
+    expect(m.interfaces).toEqual([expect.objectContaining({ name: 'Gi0/1', description: 'uplink', status: 'up', in_bps: 1e6, out_bps: 2e6, in_errors: 3 })]);
+    expect(JSON.stringify(r)).not.toContain('ro-secret');
+    expect(api.approve).not.toHaveBeenCalled();
+    const all = (await runner.run(call('list_interface_traffic', { in_use_only: false }))) as { interface_traffic: Array<{ interfaces: unknown[] }> };
+    expect(all.interface_traffic[0].interfaces).toHaveLength(2);
+  });
+
+  it('says when the device does not answer, and when a tab was never started', async () => {
+    const { api, runner } = setup();
+    const stale = state();
+    stale.snapshot = { ...stale.snapshot!, staleForMs: 30000, status: 'error', error: 'timeout' };
+    vi.mocked(api.trafficMonitors).mockReturnValue([
+      { monitorId: 'if-1', pane: null, state: stale, hostName: 'sw-01' },
+      { monitorId: 'if-2', pane: 1, state: undefined, hostName: null },
+    ]);
+    const r = (await runner.run(call('list_interface_traffic', {}))) as { interface_traffic: Array<Record<string, unknown>> };
+    expect(r.interface_traffic[0]).toMatchObject({ status: 'no_reply', error: 'timeout' });
+    expect(r.interface_traffic[1]).toMatchObject({ status: 'not_started', device: null, interfaces: [] });
+  });
+
+  it('calls a tab stopped after a stop, not never started', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.trafficMonitors).mockReturnValue([
+      { monitorId: 'if-1', pane: 1, state: state({ started: false, watcherState: 'stopped' }), hostName: null },
+    ]);
+    const r = (await runner.run(call('list_interface_traffic', {}))) as { interface_traffic: Array<Record<string, unknown>> };
+    expect(r.interface_traffic[0]).toMatchObject({ status: 'stopped' });
+  });
+
+  it('caps the interfaces of a big chassis', async () => {
+    const { api, runner } = setup();
+    const big = state();
+    big.snapshot = { ...big.snapshot!, interfaces: Array.from({ length: MAX_TRAFFIC_ROWS + 5 }, (_, i) => row(i + 1, `Te1/${i}`)) };
+    vi.mocked(api.trafficMonitors).mockReturnValue([{ monitorId: 'if-1', pane: 1, state: big, hostName: null }]);
+    const r = (await runner.run(call('list_interface_traffic', {}))) as { interface_traffic: Array<{ interfaces: unknown[]; interfaces_omitted: number }> };
+    expect(r.interface_traffic[0].interfaces).toHaveLength(MAX_TRAFFIC_ROWS);
+    expect(r.interface_traffic[0].interfaces_omitted).toBe(5);
+  });
+
+  it('opens a tab and starts it on the host only after approval', async () => {
+    const { api, runner } = setup();
+    const r = await runner.run(call('start_interface_traffic', { host_id: 'h1', interval_s: 30, purpose: 'check the uplink' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'traffic', target: 'sw-01', pane: null, detail: 'SNMP 192.0.2.1:161\nEvery 30 s', purpose: 'check the uplink',
+    }));
+    expect(JSON.stringify(vi.mocked(api.approve).mock.calls)).not.toContain('ro-secret');
+    expect(api.openInterfaceTraffic).toHaveBeenCalledTimes(1);
+    expect(api.startInterfaceTraffic).toHaveBeenCalledWith('if-new', 'h1', 30000);
+    expect(r).toMatchObject({ monitor_id: 'if-new' });
+  });
+
+  it('restarts an existing tab on another host', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.trafficMonitors).mockReturnValue([{ monitorId: 'if-1', pane: 3, state: state(), hostName: null }]);
+    await runner.run(call('start_interface_traffic', { host_id: 'h1', monitor_id: 'if-1' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'traffic', pane: 3 }));
+    expect(api.openInterfaceTraffic).not.toHaveBeenCalled();
+    expect(api.startInterfaceTraffic).toHaveBeenCalledWith('if-1', 'h1', 10000);
+  });
+
+  it('refuses a host without SNMP settings, an unknown host or tab, before asking', async () => {
+    const { api, runner } = setup();
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'h2' }))).rejects.toThrow(/no SNMP settings/);
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'nope' }))).rejects.toThrow(/list_hosts/);
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'h1', monitor_id: 'if-9' }))).rejects.toThrow(/list_interface_traffic/);
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'h1', interval_s: 1 }))).rejects.toThrow(/5, 10, 30, 60/);
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing when the user refuses', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.approve).mockResolvedValue(false);
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'h1' }))).rejects.toThrow(McpRefusal);
+    expect(api.openInterfaceTraffic).not.toHaveBeenCalled();
+    expect(api.startInterfaceTraffic).not.toHaveBeenCalled();
+  });
+
+  it('reports a start that failed, and a feature turned off', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.startInterfaceTraffic).mockResolvedValueOnce('the saved SNMP login could not be decrypted');
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'h1' }))).rejects.toThrow(/could not be decrypted/);
+    vi.mocked(api.openInterfaceTraffic).mockReturnValueOnce(null);
+    await expect(runner.run(call('start_interface_traffic', { host_id: 'h1' }))).rejects.toThrow(/turned off/);
+  });
+
+  it('stops without asking, and says when it was not running', async () => {
+    const { api, runner } = setup();
+    vi.mocked(api.trafficMonitors).mockReturnValue([
+      { monitorId: 'if-1', pane: 1, state: state(), hostName: null },
+      { monitorId: 'if-2', pane: 2, state: state({ started: false }), hostName: null },
+    ]);
+    expect(await runner.run(call('stop_interface_traffic', { monitor_id: 'if-1' }))).toBe('stopped');
+    expect(await runner.run(call('stop_interface_traffic', { monitor_id: 'if-2' }))).toBe('already stopped');
+    expect(api.stopInterfaceTraffic).toHaveBeenCalledTimes(1);
+    expect(api.approve).not.toHaveBeenCalled();
+    await expect(runner.run(call('stop_interface_traffic', { monitor_id: 'if-9' }))).rejects.toThrow(/list_interface_traffic/);
   });
 });

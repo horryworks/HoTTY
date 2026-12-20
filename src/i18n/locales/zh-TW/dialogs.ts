@@ -1,6 +1,10 @@
 // 強制回應對話方塊 — 確認、貼上、SSH 主機金鑰、系統提示詞、
 // 詢問 AI、IAP VM 啟動，以及儲存至主機樹狀清單。每個對話方塊對應一個鍵區塊。
 export const dialogs = {
+  hostSnmp: {
+    login: 'SNMP 登入',
+    decryptFailed: '無法解密已儲存的 SNMP 登入。請重新輸入。',
+  },
   confirm: {
     title: '確認',
     // 呼叫端未傳入時的預設確認按鈕標籤。
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · 連線到此主機？",
       shell: "{{client}} · 在此電腦上開啟 Shell？",
       disconnect: "{{client}} · 關閉此分頁？",
+      ping: "{{client}} · 對這些主機執行 ping？",
+      traffic: "{{client}} · 透過 SNMP 監視此設備的介面？",
     },
     allow: {
       command: "執行",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "連線",
       shell: "開啟",
       disconnect: "關閉",
+      ping: "開始",
+      traffic: "開始",
     },
     refuse: "拒絕",
     verdictSafe: "標示為安全（唯讀）",
     verdictUnsure: "未標示為安全",
     screen: "畫面：",
     purpose: "{{client}} 的說明：",
+    pingEvery: "每 {{seconds}} 秒",
   },
   paste: {
     header: '貼上確認',

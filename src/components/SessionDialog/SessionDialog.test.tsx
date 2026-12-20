@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { SessionDialog } from './SessionDialog';
 import type { SessionRecord } from '../../hooks/useSessionManager';
 import type { SessionRecordStatus } from '../../types/appTypes';
@@ -585,6 +585,104 @@ describe('SessionDialog', () => {
       // Connecting rebuilds the host entry; the enable password must survive it.
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
       expect(saved[0].entry.enablePassword).toBe('[SAFE]en-pass');
+    });
+
+    it('keeps a host\'s SNMP settings when connecting rebuilds its entry', async () => {
+      const snmp = { port: 161, version: 'v2c', community: '[SAFE]ro-test', credentialId: undefined };
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-snmp-1', type: 'host', name: 'Core Switch', entry: { protocol: 'ssh', host: '192.0.2.31', port: 22, username: 'alice', snmp } },
+      ]));
+      const onConnect = vi.fn().mockReturnValue('sess-snmp');
+      render(<SessionDialog {...defaultProps} onConnect={onConnect} sessions={makeSessions([['sess-snmp', 'connecting']])} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Core Switch'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByText('Connect'));
+      });
+      expect(onConnect).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(onConnect.mock.calls[0][0])).not.toContain('ro-test');
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+      expect(saved[0].entry.snmp).toEqual({ port: 161, version: 'v2c', community: '[SAFE]ro-test' });
+    });
+
+    it('shows a saved host\'s SNMP settings in its form, decrypted, and saves a change', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-snmp-2', type: 'host', name: 'Edge Switch', entry: { protocol: 'ssh', host: '192.0.2.32', port: 22, snmp: { port: 161, version: 'v2c', community: '[SAFE]ro-old' } } },
+      ]));
+      render(<SessionDialog {...defaultProps} />);
+      // A New Connection has no saved host to hold SNMP settings.
+      expect(screen.queryByRole('checkbox', { name: 'SNMP' })).toBeNull();
+      await act(async () => {
+        fireEvent.click(screen.getByText('Edge Switch'));
+      });
+      expect((screen.getByRole('checkbox', { name: 'SNMP' }) as HTMLInputElement).checked).toBe(true);
+      const community = screen.getByLabelText('Community string') as HTMLInputElement;
+      expect(community.value).toBe('ro-old');
+      const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+      fireEvent.change(community, { target: { value: 'ro-new' } });
+      expect(save.disabled).toBe(false);
+      await act(async () => {
+        fireEvent.click(save);
+      });
+      await waitFor(() => {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+        expect(saved[0].entry.snmp).toEqual({ port: 161, version: 'v2c', community: '[SAFE]ro-new' });
+      });
+      expect(save.disabled).toBe(true);
+    });
+
+    it('keeps an SNMP login it could not decrypt when other fields are saved', async () => {
+      vi.mocked(tauriService.dpapiDecryptBatch).mockImplementation(async (values: string[]) =>
+        values.map((v) => (v === '[SAFE]unreadable' ? '' : v.replace(/^\[SAFE\]/, ''))));
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-snmp-4', type: 'host', name: 'Old Switch', entry: { protocol: 'ssh', host: '192.0.2.34', port: 22, snmp: { port: 161, version: 'v2c', community: '[SAFE]unreadable' } } },
+      ]));
+      render(<SessionDialog {...defaultProps} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Old Switch'));
+      });
+      expect(screen.getByText(/could not be decrypted/)).toBeTruthy();
+      fireEvent.change(screen.getByText('Name').parentElement!.querySelector('input')!, { target: { value: 'Old Switch 2' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      });
+      await waitFor(() => {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+        expect(saved[0].name).toBe('Old Switch 2');
+        expect(saved[0].entry.snmp).toEqual({ port: 161, version: 'v2c', community: '[SAFE]unreadable' });
+      });
+    });
+
+    it('turns SNMP on for a host that had none, and off again', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-snmp-3', type: 'host', name: 'Core Router', entry: { protocol: 'ssh', host: '192.0.2.33', port: 22 } },
+      ]));
+      render(<SessionDialog {...defaultProps} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Core Router'));
+      });
+      const toggle = screen.getByRole('checkbox', { name: 'SNMP' }) as HTMLInputElement;
+      expect(toggle.checked).toBe(false);
+      expect(screen.queryByLabelText('Community string')).toBeNull();
+      fireEvent.click(toggle);
+      fireEvent.change(screen.getByLabelText('Community string'), { target: { value: 'ro-test' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      });
+      await waitFor(() => {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+        expect(saved[0].entry.snmp).toEqual({ port: 161, version: 'v2c', community: '[SAFE]ro-test' });
+      });
+      fireEvent.click(toggle);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      });
+      await waitFor(() => {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+        expect(saved[0].entry.snmp).toBeUndefined();
+      });
     });
 
     it('a slow decrypt for an earlier host never fills the form of the host picked after it', async () => {

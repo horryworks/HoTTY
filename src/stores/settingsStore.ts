@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { Encoding, FeatureId, FileServerConfig, NetboxConfig, PingMonitorConfig, SnmpSavedDevice, ThemeId, LanguageId, DockPosition } from '../types/appTypes';
 import { DEFAULT_THEMES } from '../themes/defaults';
 import { DEFAULT_WHITELIST, DEFAULT_BLACKLIST } from '../utils/commandLists';
-import { importLegacySnmpTargets } from '../utils/snmpDevices';
+import { importLegacySnmpTargets, stripDeviceSecrets } from '../utils/snmpDevices';
 import type { FixedSizeMode } from '../utils/fixedTerminalSize';
 import { removeRetiredStorage } from '../utils/retiredStorage';
 
@@ -234,7 +234,7 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
     }),
     {
       name: 'hotty-settings',
-      version: 41,
+      version: 42,
       migrate: (persistedState, version) => {
         const state = (persistedState ?? {}) as Partial<SettingsState>;
         // Older steps also seeded settings that v41 removes; they write through
@@ -388,6 +388,12 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
           }
           if (state.dialogSizes) delete (state.dialogSizes as Record<string, unknown>).systemPrompt;
           removeRetiredStorage();
+        }
+        if (version < 42) {
+          // SNMP communities and v3 passwords are kept in the host tree now
+          // (on a host, or in a credential set). The pane's "used before" list
+          // keeps only how to reach a device, never how to log in.
+          state.snmpDevices = stripDeviceSecrets(state.snmpDevices);
         }
         return state as SettingsState;
       },

@@ -42,7 +42,7 @@ describe('CredentialSetsTab', () => {
 
   it('adds a set', async () => {
     render(<CredentialSetsTab />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'SSH / Telnet' })).getByRole('button', { name: 'Add' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'site-b' } });
     fireEvent.change(within(dialog).getByLabelText('Username'), { target: { value: 'alice' } });
@@ -53,7 +53,7 @@ describe('CredentialSetsTab', () => {
   it('will not save a duplicate name', async () => {
     seed([{ id: 's1', name: 'site-a' }]);
     render(<CredentialSetsTab />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'SSH / Telnet' })).getByRole('button', { name: 'Add' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'SITE-A' } });
     expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
@@ -119,5 +119,45 @@ describe('CredentialSetsTab', () => {
       gates.two();
     });
     expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('adds an SNMP set from the SNMP list, with no SSH / Telnet fields', async () => {
+    render(<CredentialSetsTab />);
+    fireEvent.click(within(screen.getByRole('region', { name: 'SNMP' })).getByRole('button', { name: 'Add' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Username')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'snmp-ro' } });
+    fireEvent.change(within(dialog).getByLabelText('Community string'), { target: { value: 'ro-test' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      const saved: CredentialSet[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.CREDENTIAL_SETS) ?? '[]');
+      expect(saved[0]?.snmp).toEqual({ version: 'v2c', community: '[SAFE]ro-test' });
+      expect(saved[0]?.username).toBeUndefined();
+    });
+    expect(within(screen.getByRole('region', { name: 'SNMP' })).getByText('snmp-ro')).toBeTruthy();
+  });
+
+  it('an SSH / Telnet set has no SNMP fields and lists apart from SNMP sets', async () => {
+    seed([
+      { id: 's1', name: 'site-a', username: '[SAFE]netops' },
+      { id: 's2', name: 'snmp-ro', snmp: { version: 'v2c', community: '[SAFE]ro' } },
+    ]);
+    render(<CredentialSetsTab />);
+    const login = screen.getByRole('region', { name: 'SSH / Telnet' });
+    const snmp = screen.getByRole('region', { name: 'SNMP' });
+    expect(within(login).getByText('site-a')).toBeTruthy();
+    expect(within(login).queryByText('snmp-ro')).toBeNull();
+    expect(within(snmp).getByText('snmp-ro')).toBeTruthy();
+    fireEvent.click(within(login).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Community string')).toBeNull();
+  });
+
+  it('opens an SNMP set decrypted for editing', async () => {
+    seed([{ id: 's1', name: 'snmp-ro', snmp: { version: 'v2c', community: '[SAFE]ro-saved' } }]);
+    render(<CredentialSetsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect((within(dialog).getByLabelText('Community string') as HTMLInputElement).value).toBe('ro-saved'));
   });
 });

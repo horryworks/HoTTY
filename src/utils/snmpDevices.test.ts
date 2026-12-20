@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { DEFAULT_SNMP_DEVICE, MAX_SAVED_DEVICES, importLegacySnmpTargets, removeDevice, upsertDevice } from './snmpDevices';
+import { DEFAULT_SNMP_DEVICE, MAX_SAVED_DEVICES, importLegacySnmpTargets, removeDevice, stripDeviceSecrets, upsertDevice } from './snmpDevices';
 
 const dev = (host: string, port = 161) => ({ ...DEFAULT_SNMP_DEVICE, host, port });
 
@@ -33,9 +33,25 @@ describe('snmpDevices', () => {
     localStorage.setItem('hotty_other', 'kept');
     const list = importLegacySnmpTargets();
     expect(list.map((d) => d.host).sort()).toEqual(['192.0.2.1', '192.0.2.2']);
-    // A secret kept while "remember" was off is not carried over.
-    expect(list.find((d) => d.host === '192.0.2.2')?.community).toBeUndefined();
+    // No secret is carried over, remembered or not.
+    expect(JSON.stringify(list)).not.toContain('[SAFE]');
+    expect(JSON.stringify(list)).not.toContain('remember');
     expect(Object.keys(localStorage).filter((k) => k.startsWith('hotty_snmp_target_'))).toEqual([]);
     expect(localStorage.getItem('hotty_other')).toBe('kept');
+  });
+
+  it('strips the secrets and the remember switch from saved devices (settings v42)', () => {
+    const list = stripDeviceSecrets([
+      { host: '192.0.2.1', port: 161, version: 'v2c', remember: true, community: '[SAFE]x', sysName: 'sw-01' },
+      { host: '192.0.2.2', version: 'v3', authPassword: '[SAFE]a', privPassword: '[SAFE]p' },
+      null,
+      { port: 161 },
+    ]);
+    expect(list.map((d) => d.host)).toEqual(['192.0.2.1', '192.0.2.2']);
+    expect(list[0].sysName).toBe('sw-01');
+    for (const d of list) {
+      for (const k of ['community', 'authPassword', 'privPassword', 'remember']) expect(d).not.toHaveProperty(k);
+    }
+    expect(stripDeviceSecrets(undefined)).toEqual([]);
   });
 });

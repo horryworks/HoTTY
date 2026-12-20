@@ -16,8 +16,26 @@ export const DEFAULT_SNMP_DEVICE: SnmpSavedDevice = {
   privProtocol: 'aes128',
   contextName: '',
   intervalMs: DEFAULT_SNMP_INTERVAL_MS,
-  remember: false,
 };
+
+/**
+ * The saved devices without the fields they no longer keep: the secrets and
+ * the `remember` switch that kept them (settings v42). A device whose
+ * community should be kept now lives in the host tree.
+ */
+export function stripDeviceSecrets(list: unknown): SnmpSavedDevice[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((d): d is Record<string, unknown> => !!d && typeof d === 'object' && typeof (d as { host?: unknown }).host === 'string')
+    .map((d) => {
+      const rest = { ...d };
+      delete rest.community;
+      delete rest.authPassword;
+      delete rest.privPassword;
+      delete rest.remember;
+      return { ...DEFAULT_SNMP_DEVICE, ...rest } as SnmpSavedDevice;
+    });
+}
 
 /** One device per host and port. */
 export function deviceKey(d: Pick<SnmpSavedDevice, 'host' | 'port'>): string {
@@ -54,12 +72,7 @@ export function importLegacySnmpTargets(storage: Storage = localStorage): SnmpSa
         const raw = storage.getItem(k);
         const parsed = raw ? (JSON.parse(raw) as Partial<SnmpSavedDevice>) : null;
         if (parsed && typeof parsed.host === 'string' && parsed.host.trim()) {
-          const device: SnmpSavedDevice = { ...DEFAULT_SNMP_DEVICE, ...parsed, host: parsed.host.trim() };
-          if (!device.remember) {
-            delete device.community;
-            delete device.authPassword;
-            delete device.privPassword;
-          }
+          const [device] = stripDeviceSecrets([{ ...parsed, host: parsed.host.trim() }]);
           if (!devices.some((d) => deviceKey(d) === deviceKey(device))) {
             devices = [...devices, device].slice(0, MAX_SAVED_DEVICES);
           }

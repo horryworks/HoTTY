@@ -188,3 +188,38 @@ describe('useCredentialSets', () => {
     expect(result.current.map((s) => s.name)).toEqual(['a']);
   });
 });
+
+describe('SNMP logins in sets', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    __reloadCredentialSetsForTests();
+  });
+
+  it('encrypts a set\'s SNMP secrets and leaves the rest readable', async () => {
+    addCredentialSet({ name: 'snmp-ro', snmp: { version: 'v3', username: 'mon', securityLevel: 'authPriv', authProtocol: 'sha256', authPassword: 'a-pass', privProtocol: 'aes128', privPassword: 'p-pass' } });
+    await waitFor(() => expect(stored()).toHaveLength(1));
+    const snmp = stored()[0].snmp!;
+    expect(snmp.authPassword).toBe('[SAFE]a-pass');
+    expect(snmp.privPassword).toBe('[SAFE]p-pass');
+    expect(snmp.username).toBe('mon');
+    expect(JSON.stringify(stored())).not.toContain('"a-pass"');
+  });
+
+  const tree: HostTreeNode[] = [
+    { id: 'h1', type: 'host', name: 'sw-01', entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, credentialId: 'login', snmp: { port: 161, credentialId: 'ro' } } },
+    { id: 'h2', type: 'host', name: 'sw-02', entry: { protocol: 'ssh', host: '192.0.2.2', port: 22, credentialId: 'ro' } },
+  ];
+
+  it('counts a host that uses the set only for SNMP', () => {
+    expect(countCredentialSetUsers(tree, 'ro')).toBe(2);
+    expect(countCredentialSetUsers(tree, 'login')).toBe(1);
+  });
+
+  it('detaching a set clears each link that names it and keeps the other', () => {
+    const next = detachCredentialSet(tree, 'ro');
+    expect(next[0].entry?.credentialId).toBe('login');
+    expect(next[0].entry?.snmp).toEqual({ port: 161, credentialId: undefined });
+    expect(next[1].entry?.credentialId).toBeUndefined();
+  });
+});
+

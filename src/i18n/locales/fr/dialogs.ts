@@ -1,6 +1,10 @@
 // Modal dialogs — confirmation, paste, SSH host key, system prompt,
 // Ask AI, IAP VM start, and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
+  hostSnmp: {
+    login: 'Connexion SNMP',
+    decryptFailed: 'Impossible de déchiffrer la connexion SNMP enregistrée. Saisissez-la à nouveau.',
+  },
   confirm: {
     title: 'Confirmer',
     // Default confirm-button label when a caller does not pass one.
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · Se connecter à cet hôte ?",
       shell: "{{client}} · Ouvrir un shell sur ce PC ?",
       disconnect: "{{client}} · Fermer cet onglet ?",
+      ping: "{{client}} · Envoyer un ping à ces hôtes ?",
+      traffic: "{{client}} · Surveiller les interfaces de cet équipement via SNMP ?",
     },
     allow: {
       command: "Exécuter",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "Connecter",
       shell: "Ouvrir",
       disconnect: "Fermer",
+      ping: "Démarrer",
+      traffic: "Démarrer",
     },
     refuse: "Refuser",
     verdictSafe: "Marquée comme sûre (lecture seule)",
     verdictUnsure: "Non marquée comme sûre",
     screen: "Écran :",
     purpose: "Raison, selon {{client}} :",
+    pingEvery: "Toutes les {{seconds}} s",
   },
   paste: {
     header: 'Confirmation de collage',

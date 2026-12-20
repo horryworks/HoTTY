@@ -1,0 +1,55 @@
+/* The SNMP login fields, shared by the host SNMP dialog and the credential
+   set dialog. Styled here, not by the container, so both look the same. */
+.snmp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.snmp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.snmp-field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.snmp-field-row > .snmp-field {
+  flex: 1;
+}
+
+.snmp-field > label {
+  font-family: var(--ui-font-family);
+  font-size: calc(var(--font-size-base) - 1px);
+  color: var(--text-secondary);
+}
+
+.snmp-field input,
+.snmp-field select {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: calc(var(--font-size-base) - 1px);
+  outline: none;
+  user-select: text;
+}
+
+.snmp-field input:focus,
+.snmp-field select:focus {
+  border-color: var(--accent-color);
+}
+
+.snmp-field-warning {
+  margin: 0;
+  font-family: var(--ui-font-family);
+  font-size: calc(var(--font-size-base) - 2px);
+  color: var(--color-warning);
+}

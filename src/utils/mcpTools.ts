@@ -7,11 +7,17 @@
  * tested without a window.
  */
 import type { IMarker, Terminal } from '@xterm/xterm';
-import type { HostTreeNode, LocalShellChoice, McpRequest, ProtocolId, SessionRecordStatus } from '../types/appTypes';
+import type { HostTreeNode, LocalShellChoice, McpRequest, ProtocolId, SessionRecordStatus, SnmpDataPayload } from '../types/appTypes';
 import type { AnyConfig } from '../hooks/useSessionManager';
 import { redactSecrets } from './redaction';
+import { DEFAULT_SNMP_PORT } from './hostSnmp';
 import { classifyCommandSafety } from './commandSafety';
 import { localShellName } from './localShellPayload';
+import { summarize, timeOfDay } from '../components/PingMonitorPane/pingStats';
+import type { PingMonitorEntry } from '../stores/pingMonitorStore';
+import { isTrafficRunning, type TrafficMonitorEntry } from '../stores/interfaceTrafficStore';
+import { adminStatusKey, operStatusKey } from './trafficFormat';
+import i18n from '../i18n';
 
 /**
  * Characters a command sent through MCP may not contain: controls (C0 and C1,
@@ -67,8 +73,11 @@ export interface McpTab {
 
 /** What the approval dialog shows. */
 export interface McpApproval {
-  /** `shell` opens a local shell on this PC; `connect` opens a saved host. */
-  kind: 'command' | 'key' | 'connect' | 'shell' | 'disconnect';
+  /**
+   * `shell` opens a local shell on this PC; `connect` opens a saved host;
+   * `ping` starts a Ping Monitor; `traffic` starts SNMP polling of a host.
+   */
+  kind: 'command' | 'key' | 'connect' | 'shell' | 'disconnect' | 'ping' | 'traffic';
   /** Tab, host or shell name the action goes to. */
   target: string;
   pane: number | null;
@@ -93,6 +102,25 @@ export interface McpLogFile {
   size: number;
 }
 
+/** One Ping Monitor tab of this window. */
+export interface McpPingMonitor {
+  monitorId: string;
+  /** Pane number shown in the corner badge; null when the tab is hidden. */
+  pane: number | null;
+  state: PingMonitorEntry;
+}
+
+/** One Interface Traffic tab of this window. */
+export interface McpTrafficMonitor {
+  monitorId: string;
+  /** Pane number shown in the corner badge; null when the tab is hidden. */
+  pane: number | null;
+  /** Undefined until the tab was first started. */
+  state: TrafficMonitorEntry | undefined;
+  /** The host-tree name of the host it watches, when it watches one. */
+  hostName: string | null;
+}
+
 export interface McpApi {
   listTabs(): McpTab[];
   terminal(sessionId: string): Terminal | undefined;
@@ -112,8 +140,126 @@ export interface McpApi {
   localShells(): Promise<{ wslDistros: string[]; gitBashPath: string | null }>;
   /** Open a local shell in a visible tab, as the New Session menu does; returns its session id. */
   openLocalShell(choice: LocalShellChoice): string;
+  /** This window's Ping Monitor tabs. */
+  pingMonitors(): McpPingMonitor[];
+  /** Open a new Ping Monitor tab; null when the feature is turned off. */
+  openPingMonitor(): string | null;
+  /** Start (or restart) a Ping Monitor; returns an error text or null. */
+  startPingMonitor(monitorId: string, targets: string[], intervalMs: number): Promise<string | null>;
+  /** Stop a Ping Monitor; returns an error text or null. */
+  stopPingMonitor(monitorId: string): Promise<string | null>;
+  /** This window's Interface Traffic tabs. */
+  trafficMonitors(): McpTrafficMonitor[];
+  /** Open a new Interface Traffic tab; null when the feature is turned off. */
+  openInterfaceTraffic(): string | null;
+  /**
+   * Start (or restart) an Interface Traffic tab on a saved host's SNMP
+   * settings, decrypted here and never returned; an error text or null.
+   */
+  startInterfaceTraffic(monitorId: string, hostId: string, intervalMs: number): Promise<string | null>;
+  /** Stop an Interface Traffic tab's polling; an error text or null. */
+  stopInterfaceTraffic(monitorId: string): Promise<string | null>;
   /** Ask the user. Resolves false on refusal or timeout. */
   approve(a: McpApproval): Promise<boolean>;
+}
+
+/** Seconds `start_ping_monitor` accepts. Mirrors `PING_INTERVALS_S` in the backend. */
+const PING_INTERVALS_S = [1, 2, 5, 10, 30, 60];
+/** Mirrors `MAX_PING_TARGETS` in the backend. */
+const MAX_PING_TARGETS = 50;
+/** Host name / IP characters only. Mirrors `is_valid_host_target` in the backend. */
+const PING_TARGET = /^[a-zA-Z0-9:][a-zA-Z0-9.:-]{0,251}[a-zA-Z0-9.:]?$/;
+
+/** One Ping Monitor as `list_ping_monitors` returns it. */
+function describePingMonitor(m: McpPingMonitor) {
+  const { targets, intervalMs, running, logging, latest, history } = m.state;
+  return {
+    monitor_id: m.monitorId,
+    pane: m.pane,
+    running,
+    interval_s: intervalMs / 1000,
+    recording_csv: logging && running,
+    targets: targets.map((target) => {
+      const r = latest.get(target);
+      // A name that does not resolve was never pinged: no loss to report.
+      const sum = r?.status === 'dns' ? summarize(undefined) : summarize(history.get(target));
+      return {
+        target,
+        status: r ? (r.status === 'ok' || r.status === 'dns' ? r.status : 'fail') : running ? 'waiting' : 'not_running',
+        rtt_ms: r?.rtt ?? null,
+        ttl: r?.ttl ?? null,
+        last_check: r ? timeOfDay(r.timestamp) : null,
+        pings: sum.bars.length,
+        loss_pct: sum.lossPct,
+        avg_rtt_ms: sum.avgRtt,
+      };
+    }),
+  };
+}
+
+/** Seconds `start_interface_traffic` accepts. Mirrors `TRAFFIC_INTERVALS_S` in the backend. */
+const TRAFFIC_INTERVALS_S = [5, 10, 30, 60];
+/** Most interfaces one `list_interface_traffic` answer carries per tab: a big chassis has hundreds. */
+export const MAX_TRAFFIC_ROWS = 200;
+
+/** A tab's state in one word for `list_interface_traffic`. */
+function trafficStatus(e: TrafficMonitorEntry | undefined, running: boolean, snap: SnmpDataPayload | null, noReply: boolean): string {
+  // `started` is cleared by a stop, so "never started" is a tab with no device yet.
+  if (!e?.device) return 'not_started';
+  if (!e.started) return 'stopped';
+  if (!running) return e.watcherState === 'error' ? 'error' : 'stopped';
+  if (e.watcherState === 'connecting' && !snap) return 'connecting';
+  return noReply ? 'no_reply' : 'polling';
+}
+
+/** Device-supplied text (ifAlias, sysName, errors) still goes through the redactor: an AI reads it. */
+function redactOrNull(text: string | null | undefined): string | null {
+  return text ? redactSecrets(text) : null;
+}
+
+/** One Interface Traffic tab as `list_interface_traffic` returns it. */
+function describeTrafficMonitor(m: McpTrafficMonitor, inUseOnly: boolean) {
+  const e = m.state;
+  const running = isTrafficRunning(e);
+  const snap = e?.snapshot ?? null;
+  const noReply = running && (snap?.staleForMs !== undefined || snap?.status === 'error');
+  const status = trafficStatus(e, running, snap, noReply);
+  const rows = (snap?.interfaces ?? []).filter((r) => !inUseOnly || r.operStatus === 1);
+  return {
+    monitor_id: m.monitorId,
+    pane: m.pane,
+    host_id: e?.hostId || null,
+    host_name: m.hostName,
+    device: e?.device ? `${e.device.host}:${e.device.port}` : null,
+    snmp_version: e?.device?.version ?? null,
+    status,
+    error: redactOrNull(snap?.error ?? (e?.watcherState === 'error' ? e.watcherMessage : null)),
+    interval_s: (snap?.intervalMs ?? e?.intervalMs ?? 0) / 1000,
+    sys_name: redactOrNull(snap?.sysName),
+    uptime_s: snap?.sysUptimeSecs ?? null,
+    last_poll: snap ? timeOfDay(snap.timestamp) : null,
+    counters: snap ? (snap.counterWidth === 'hc' ? '64-bit' : '32-bit (wrap fast on busy links)') : null,
+    // Rates need two polls; until then they are null.
+    rates_ready: rows.some((r) => r.bpsIn !== undefined || r.bpsOut !== undefined),
+    interfaces_total: snap?.interfaces.length ?? 0,
+    interfaces_omitted: Math.max(0, rows.length - MAX_TRAFFIC_ROWS),
+    interfaces: rows.slice(0, MAX_TRAFFIC_ROWS).map((r) => ({
+      name: redactSecrets(r.name ?? r.descr ?? `ifIndex ${r.ifIndex}`),
+      description: redactOrNull(r.alias),
+      status: operStatusKey(r.operStatus),
+      admin: adminStatusKey(r.adminStatus),
+      speed_mbps: r.speedMbps ?? null,
+      in_bps: r.bpsIn ?? null,
+      out_bps: r.bpsOut ?? null,
+      in_util_pct: r.utilInPct ?? null,
+      out_util_pct: r.utilOutPct ?? null,
+      in_errors: r.inErrorsDelta ?? null,
+      out_errors: r.outErrorsDelta ?? null,
+      in_discards: r.inDiscardsDelta ?? null,
+      out_discards: r.outDiscardsDelta ?? null,
+      counters_reset: r.discontinuity || undefined,
+    })),
+  };
 }
 
 /** Bytes each `send_key` name sends. */
@@ -410,6 +556,8 @@ export class McpToolRunner {
               protocol: n.entry!.protocol,
               host: n.entry!.host,
               port: n.entry!.port,
+              // Only whether it has SNMP settings: never the login itself.
+              snmp: !!n.entry!.snmp,
             })),
           local_shells: shells
             .filter((s) => !q || s.name.toLowerCase().includes(q) || s.choice.protocol.includes(q))
@@ -542,6 +690,101 @@ export class McpToolRunner {
         await this.api.closeTab(id);
         this.dropSession(id);
         return 'closed';
+      }
+
+      case 'list_ping_monitors':
+        return { ping_monitors: this.api.pingMonitors().map(describePingMonitor) };
+
+      case 'start_ping_monitor': {
+        // The backend already checked these; checked again because the
+        // targets reach the OS ping command.
+        const targets = Array.isArray(a.targets) ? a.targets : [];
+        if (
+          targets.length === 0 ||
+          targets.length > MAX_PING_TARGETS ||
+          !targets.every((x): x is string => typeof x === 'string' && x.length <= 253 && PING_TARGET.test(x))
+        ) {
+          throw new McpRefusal('`targets` must be host names or IP addresses');
+        }
+        const seconds = num(a, 'interval_s', 5);
+        if (!PING_INTERVALS_S.includes(seconds)) {
+          throw new McpRefusal(`\`interval_s\` must be one of: ${PING_INTERVALS_S.join(', ')}`);
+        }
+        const id = typeof a.monitor_id === 'string' ? a.monitor_id : null;
+        const existing = id ? this.api.pingMonitors().find((m) => m.monitorId === id) : undefined;
+        if (id && !existing) throw new McpRefusal(`no Ping Monitor with monitor_id \`${id}\`; call list_ping_monitors`);
+        await this.ask(req, {
+          kind: 'ping',
+          target: i18n.t('chrome.tabBar.pingMonitor'),
+          pane: existing?.pane ?? null,
+          detail: `${i18n.t('dialogs.mcp.pingEvery', { seconds })}\n${targets.join('\n')}`,
+        });
+        const monitorId = id ?? this.api.openPingMonitor();
+        if (!monitorId) throw new McpRefusal('the Ping Monitor is turned off in HoTTY (Settings → Features)');
+        const err = await this.api.startPingMonitor(monitorId, targets, seconds * 1000);
+        if (err) throw new McpRefusal(`could not start the Ping Monitor: ${err}`);
+        return { monitor_id: monitorId, note: 'started; call list_ping_monitors after a few intervals for results' };
+      }
+
+      case 'stop_ping_monitor': {
+        const id = str(a, 'monitor_id');
+        const m = this.api.pingMonitors().find((x) => x.monitorId === id);
+        if (!m) throw new McpRefusal(`no Ping Monitor with monitor_id \`${id}\`; call list_ping_monitors`);
+        if (!m.state.running) return 'already stopped';
+        const err = await this.api.stopPingMonitor(id);
+        if (err) throw new McpRefusal(`could not stop the Ping Monitor: ${err}`);
+        return 'stopped';
+      }
+
+      case 'list_interface_traffic': {
+        const only = typeof a.monitor_id === 'string' ? a.monitor_id : null;
+        const inUseOnly = a.in_use_only !== false;
+        return {
+          interface_traffic: this.api
+            .trafficMonitors()
+            .filter((m) => !only || m.monitorId === only)
+            .map((m) => describeTrafficMonitor(m, inUseOnly)),
+        };
+      }
+
+      case 'start_interface_traffic': {
+        const hostId = str(a, 'host_id');
+        const seconds = num(a, 'interval_s', 10);
+        if (!TRAFFIC_INTERVALS_S.includes(seconds)) {
+          throw new McpRefusal(`\`interval_s\` must be one of: ${TRAFFIC_INTERVALS_S.join(', ')}`);
+        }
+        const node = hostsOf(this.api.hostTree()).find((n) => n.id === hostId);
+        if (!node) throw new McpRefusal(`no host with host_id \`${hostId}\`; call list_hosts`);
+        if (!node.entry!.snmp) {
+          throw new McpRefusal('that host has no SNMP settings (list_hosts shows snmp: false); the user sets them in HoTTY, in the host form (SNMP)');
+        }
+        const id = typeof a.monitor_id === 'string' ? a.monitor_id : null;
+        const existing = id ? this.api.trafficMonitors().find((m) => m.monitorId === id) : undefined;
+        if (id && !existing) throw new McpRefusal(`no Interface Traffic tab with monitor_id \`${id}\`; call list_interface_traffic`);
+        await this.ask(req, {
+          kind: 'traffic',
+          target: node.name,
+          pane: existing?.pane ?? null,
+          detail: `SNMP ${node.entry!.host.trim()}:${node.entry!.snmp.port || DEFAULT_SNMP_PORT}\n${i18n.t('dialogs.mcp.pingEvery', { seconds })}`,
+        });
+        const monitorId = id ?? this.api.openInterfaceTraffic();
+        if (!monitorId) throw new McpRefusal('Interface Traffic is turned off in HoTTY (Settings → Features)');
+        const err = await this.api.startInterfaceTraffic(monitorId, hostId, seconds * 1000);
+        if (err) throw new McpRefusal(`could not start Interface Traffic: ${err}`);
+        return {
+          monitor_id: monitorId,
+          note: `started; rates need two polls, so call list_interface_traffic after about ${seconds * 2} s`,
+        };
+      }
+
+      case 'stop_interface_traffic': {
+        const id = str(a, 'monitor_id');
+        const m = this.api.trafficMonitors().find((x) => x.monitorId === id);
+        if (!m) throw new McpRefusal(`no Interface Traffic tab with monitor_id \`${id}\`; call list_interface_traffic`);
+        if (!isTrafficRunning(m.state)) return 'already stopped';
+        const err = await this.api.stopInterfaceTraffic(id);
+        if (err) throw new McpRefusal(`could not stop Interface Traffic: ${err}`);
+        return 'stopped';
       }
 
       default:

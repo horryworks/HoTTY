@@ -68,6 +68,13 @@ import { buildConfigFromHostNode, resolveEnablePassword, sendableEnablePassword 
 import { useCredentialSets } from './hooks/useCredentialSets';
 import { useErrorNotificationStore } from './stores/errorNotificationStore';
 import { forgetPaneMemory } from './hooks/usePaneMemory';
+import { usePingMonitorFeed } from './hooks/usePingMonitorFeed';
+import { usePingMonitorStore, freshPingMonitor } from './stores/pingMonitorStore';
+import { startPingMonitor, stopPingMonitor } from './utils/pingMonitorControl';
+import { useInterfaceTrafficFeed } from './hooks/useInterfaceTrafficFeed';
+import { useInterfaceTrafficStore } from './stores/interfaceTrafficStore';
+import { startInterfaceTraffic, stopInterfaceTraffic } from './utils/interfaceTrafficControl';
+import { resolveHostSnmp } from './utils/hostSnmp';
 import {
   makeFeaturePaneId,
   getPaneContentType,
@@ -147,6 +154,9 @@ function App() {
     return mcpApiRef.current;
   }, []);
   const mcp = useMcpBridge(getMcpApi);
+  // Results of this window's Ping Monitor tabs, hidden ones included.
+  usePingMonitorFeed();
+  useInterfaceTrafficFeed();
 
   // Host tree — used to persist a live fixed-size toggle back onto the host entry
   // a session was opened from. This instance shares state with the SessionDialog's
@@ -446,11 +456,13 @@ function App() {
       forgetPaneMemory(id);
       if (type === 'ping-monitor') {
         tauriService.pingMonitorStop(id).catch(() => {});
+        usePingMonitorStore.getState().remove(id);
       }
       if (type === 'interface-traffic') {
         // The SNMP poll loop lives in the backend, so closing the tab has to
         // tell it to stop or it keeps querying the device.
         tauriService.snmpWatcherStop(id).catch(() => {});
+        useInterfaceTrafficStore.getState().remove(id);
       }
       if (type === 'file-server') {
         // Policy: the File Server runs only while its tab is open. Closing the
@@ -470,8 +482,8 @@ function App() {
     }
   };
 
-  const handleNewFeaturePane = useCallback((type: FeaturePaneType) => {
-    if (!useSettingsStore.getState().enabledFeatures[type]) return;
+  const handleNewFeaturePane = useCallback((type: FeaturePaneType): string | null => {
+    if (!useSettingsStore.getState().enabledFeatures[type]) return null;
     const id = makeFeaturePaneId(type);
     setFeaturePanes((prev) => {
       const next = new Map(prev);
@@ -479,6 +491,7 @@ function App() {
       return next;
     });
     addSessionToStore(id);
+    return id;
   }, [addSessionToStore]);
 
   const handleDropSession = (sessionId: string, targetPaneId: string) => {
@@ -649,6 +662,55 @@ function App() {
       openTab: (req) => handleConnectSubmit(req),
       localShells: () => detectLocalShells(),
       openLocalShell: (choice) => handleOpenLocalShell(choice),
+      pingMonitors: () =>
+        Array.from(featurePanes.values())
+          .filter((f) => f.type === 'ping-monitor')
+          .map((f) => {
+            const pid = visiblePaneIds.find((p) => paneAllocations[p] === f.id);
+            return {
+              monitorId: f.id,
+              pane: pid ? paneNumber(visiblePaneIds, pid) : null,
+              state: usePingMonitorStore.getState().monitors.get(f.id) ?? freshPingMonitor(),
+            };
+          }),
+      openPingMonitor: () => {
+        const id = handleNewFeaturePane('ping-monitor');
+        // Created now, so the start that follows needs no rendered pane.
+        if (id) usePingMonitorStore.getState().patch(id, {});
+        return id;
+      },
+      startPingMonitor: async (id, targets, intervalMs) =>
+        (await startPingMonitor(id, targets, intervalMs, useSettingsStore.getState().loggingPath)).error,
+      stopPingMonitor: (id) => stopPingMonitor(id),
+      trafficMonitors: () => {
+        const hosts = flattenHosts(hostManager.tree);
+        return Array.from(featurePanes.values())
+          .filter((f) => f.type === 'interface-traffic')
+          .map((f) => {
+            const pid = visiblePaneIds.find((p) => paneAllocations[p] === f.id);
+            const state = useInterfaceTrafficStore.getState().monitors.get(f.id);
+            return {
+              monitorId: f.id,
+              pane: pid ? paneNumber(visiblePaneIds, pid) : null,
+              state,
+              hostName: state?.hostId ? (hosts.find((n) => n.id === state.hostId)?.name ?? null) : null,
+            };
+          });
+      },
+      openInterfaceTraffic: () => {
+        const id = handleNewFeaturePane('interface-traffic');
+        if (id) useInterfaceTrafficStore.getState().patch(id, {});
+        return id;
+      },
+      startInterfaceTraffic: async (id, hostId, intervalMs) => {
+        const node = flattenHosts(hostManager.tree).find((n) => n.id === hostId);
+        const r = await resolveHostSnmp(node?.entry);
+        if (r.kind === 'none') return 'the host has no SNMP settings';
+        if (r.kind === 'missingSet') return 'the credential set the host uses for SNMP was deleted';
+        if (r.kind === 'failed') return 'the saved SNMP login could not be decrypted';
+        return startInterfaceTraffic(id, r.config, intervalMs, hostId);
+      },
+      stopInterfaceTraffic: (id) => stopInterfaceTraffic(id),
     };
   });
 

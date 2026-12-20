@@ -1,6 +1,10 @@
 // モーダルダイアログ — 確認・貼り付け・SSHホスト鍵・システムプロンプト・
 // AIへの質問・IAP VM起動・ホストツリーへの保存。ダイアログごとにキーをまとめています。
 export const dialogs = {
+  hostSnmp: {
+    login: 'SNMP のログイン',
+    decryptFailed: '保存した SNMP のログインを復号できませんでした。入れ直してください。',
+  },
   confirm: {
     title: '確認',
     // 呼び出し元がラベルを渡さない場合の既定の確認ボタンラベル。
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · このホストに接続しますか？",
       shell: "{{client}} · この PC のシェルを開きますか？",
       disconnect: "{{client}} · このタブを閉じますか？",
+      ping: "{{client}} · これらのホストに ping しますか？",
+      traffic: "{{client}} · この機器のインターフェースを SNMP で監視しますか？",
     },
     allow: {
       command: "実行",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "接続",
       shell: "開く",
       disconnect: "閉じる",
+      ping: "開始",
+      traffic: "開始",
     },
     refuse: "拒否",
     verdictSafe: "安全として表示（読み取りだけ）",
     verdictUnsure: "安全とは表示されていません",
     screen: "画面：",
     purpose: "{{client}} による説明：",
+    pingEvery: "{{seconds}} 秒ごと",
   },
   paste: {
     header: '貼り付けの確認',

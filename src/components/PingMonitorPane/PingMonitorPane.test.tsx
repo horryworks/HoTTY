@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { PingMonitorPane } from './PingMonitorPane';
 import { tauriService } from '../../services/tauriService';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { usePingMonitorStore } from '../../stores/pingMonitorStore';
+import { usePingMonitorFeed } from '../../hooks/usePingMonitorFeed';
 import type { PingResult } from '../../types/appTypes';
 
 vi.mock('../../services/tauriService', () => ({
@@ -48,6 +50,7 @@ beforeEach(() => {
     useSettingsStore.getState().reset();
   });
   localStorage.clear();
+  usePingMonitorStore.setState({ monitors: new Map() });
 });
 
 describe('PingMonitorPane', () => {
@@ -211,6 +214,8 @@ describe('PingMonitorPane', () => {
       emit = cb as typeof emit;
       return () => {};
     });
+    // The window feeds the results (App mounts it once).
+    renderHook(() => usePingMonitorFeed());
     render(<PingMonitorPane paneId="pm-1" active={true} />);
     addTarget('192.0.2.1 sw-01.example.com');
     await waitFor(() => expect(emit).not.toBeNull());
@@ -230,5 +235,16 @@ describe('PingMonitorPane', () => {
     expect(rows[0].textContent).toContain('50%');
     expect(rows[0].textContent).toContain('10 ms');
     expect(rows[1].textContent).toContain('Name not found');
+  });
+
+  it('follows a start made from outside the pane (an MCP client)', async () => {
+    render(<PingMonitorPane paneId="pm-1" active={true} />);
+    act(() => {
+      usePingMonitorStore.getState().patch('pm-1', { targets: ['198.51.100.7'], intervalMs: 30000, running: true });
+    });
+    expect(screen.getByRole('status').textContent).toBe('Monitoring');
+    expect(screen.getByText('198.51.100.7')).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'Interval' });
+    expect(group.querySelector('[aria-pressed="true"]')!.textContent).toBe('30s');
   });
 });

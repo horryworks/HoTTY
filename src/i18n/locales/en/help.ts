@@ -167,7 +167,7 @@ export const help = {
     counters:
       '<0>64-bit counters:</0> Used when the device offers <1>ifXTable</1>. Devices with only 32-bit counters still work, but the pane flags it — those wrap in about 34 seconds on a saturated 1 Gbps link.',
     remember:
-      '<0>Saved devices:</0> Every device you connect to is kept in the Used before list, shared by all panes; × forgets one. Tick <1>Remember the passwords too</1> to store the credentials as well — they are encrypted with Windows DPAPI before being saved.',
+      '<0>Saved devices:</0> A device you type in is kept in the Used before list, shared by all panes, without its passwords; × forgets one. To keep a community string or v3 password, set it on the host in the host tree (select it and tick <1>SNMP</1> in its form), or in a credential set that several hosts share; then pick the host under Host tree. The login is encrypted with Windows DPAPI and travels with host tree exports.',
     enable:
       '<0>Enable / disable:</0> The pane can be turned off in <1>Settings → Features</1>.',
   },
@@ -175,7 +175,7 @@ export const help = {
   mcp: {
     summary: "AI apps (MCP)",
     body:
-      "Turn on Settings → MCP → Allow control from AI apps, pick your app (Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex), press Copy setting and paste it into that app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config), then restart the app. It can then list your tabs, read their screens and logs, and look up saved hosts. It can also open a saved host, or a shell on this PC (PowerShell, Command Prompt, WSL, Git Bash), in a new tab. Every command, key (except Ctrl+C), connect and close shows an approval dialog in HoTTY first, titled with the app's name; nothing runs if you refuse or do not answer within two minutes. Passwords and keys are never available to it. What the app reads goes to whichever AI service that app uses. A plug icon in the dock shows while an app is connected. If the app gives a reason, the dialog shows it under the app's name; it is the app's own claim. A command returns its output once the prompt is back.",
+      "Turn on Settings → MCP → Allow control from AI apps, pick your app (Claude Desktop, Claude Code, VS Code, Cursor, Gemini CLI, Codex), press Copy setting and paste it into that app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config), then restart the app. It can then list your tabs, read their screens and logs, and look up saved hosts. It can also open a saved host, or a shell on this PC (PowerShell, Command Prompt, WSL, Git Bash), in a new tab. Every command, key (except Ctrl+C), connect and close shows an approval dialog in HoTTY first, titled with the app's name; nothing runs if you refuse or do not answer within two minutes. Passwords and keys are never available to it. What the app reads goes to whichever AI service that app uses. A plug icon in the dock shows while an app is connected. If the app gives a reason, the dialog shows it under the app's name; it is the app's own claim. A command returns its output once the prompt is back. It can also start and stop the Ping Monitor and Interface Traffic and read their results; starting asks you first, and the SNMP community never leaves HoTTY.",
   },
 
   themes: {

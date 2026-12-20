@@ -1,6 +1,10 @@
 // Modal dialogs — confirmation, paste, SSH host key, system prompt,
 // Ask AI, IAP VM start, and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
+  hostSnmp: {
+    login: 'SNMP 登录',
+    decryptFailed: '无法解密已保存的 SNMP 登录。请重新输入。',
+  },
   confirm: {
     title: '确认',
     // Default confirm-button label when a caller does not pass one.
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · 连接到此主机？",
       shell: "{{client}} · 在此电脑上打开 Shell？",
       disconnect: "{{client}} · 关闭此标签页？",
+      ping: "{{client}} · 对这些主机执行 ping？",
+      traffic: "{{client}} · 通过 SNMP 监视此设备的接口？",
     },
     allow: {
       command: "运行",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "连接",
       shell: "打开",
       disconnect: "关闭",
+      ping: "开始",
+      traffic: "开始",
     },
     refuse: "拒绝",
     verdictSafe: "标记为安全（只读）",
     verdictUnsure: "未标记为安全",
     screen: "屏幕：",
     purpose: "{{client}} 的说明：",
+    pingEvery: "每 {{seconds}} 秒",
   },
   paste: {
     header: '粘贴确认',

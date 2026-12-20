@@ -545,6 +545,16 @@ fn for_each_host_entry(
     Ok(())
 }
 
+/// Secret fields of the SNMP settings a host entry or a credential set may
+/// carry, in their `snmp` object. Must match `SNMP_SECRET_FIELDS` in
+/// `utils/hostSnmp.ts`.
+const SNMP_SECRET_FIELDS: [&str; 3] = ["community", "authPassword", "privPassword"];
+
+/// The `snmp` object of a host entry or a credential set, if it has one.
+fn snmp_obj(obj: &mut JsonObject) -> Option<&mut JsonObject> {
+    obj.get_mut("snmp").and_then(|v| v.as_object_mut())
+}
+
 /// The credential sets of a version-2 body (empty for a bare array).
 fn htree_sets_mut(doc: &mut serde_json::Value) -> Option<&mut Vec<serde_json::Value>> {
     doc.as_object_mut()?
@@ -596,6 +606,12 @@ fn prepare_secrets_for_export(doc: &mut serde_json::Value, include: bool) -> Res
         if !include {
             entry.remove("credentialId");
         }
+        if let Some(snmp) = snmp_obj(entry) {
+            open_fields(snmp, &SNMP_SECRET_FIELDS, include);
+            if !include {
+                snmp.remove("credentialId");
+            }
+        }
         Ok(())
     })?;
     if let Some(sets) = htree_sets_mut(doc) {
@@ -603,6 +619,9 @@ fn prepare_secrets_for_export(doc: &mut serde_json::Value, include: bool) -> Res
             for set in sets.iter_mut() {
                 if let Some(obj) = set.as_object_mut() {
                     open_fields(obj, &SET_SECRET_FIELDS, true);
+                    if let Some(snmp) = snmp_obj(obj) {
+                        open_fields(snmp, &SNMP_SECRET_FIELDS, true);
+                    }
                 }
             }
         } else {
@@ -651,12 +670,19 @@ fn seal_fields(
 fn seal_imported_secrets(doc: &mut serde_json::Value) -> Result<usize, String> {
     let mut unreadable = 0usize;
     for_each_host_entry(htree_nodes_mut(doc)?, &mut |entry| {
-        seal_fields(entry, &CREDENTIAL_FIELDS, &mut unreadable)
+        seal_fields(entry, &CREDENTIAL_FIELDS, &mut unreadable)?;
+        if let Some(snmp) = snmp_obj(entry) {
+            seal_fields(snmp, &SNMP_SECRET_FIELDS, &mut unreadable)?;
+        }
+        Ok(())
     })?;
     if let Some(sets) = htree_sets_mut(doc) {
         for set in sets.iter_mut() {
             if let Some(obj) = set.as_object_mut() {
                 seal_fields(obj, &SET_SECRET_FIELDS, &mut unreadable)?;
+                if let Some(snmp) = snmp_obj(obj) {
+                    seal_fields(snmp, &SNMP_SECRET_FIELDS, &mut unreadable)?;
+                }
             }
         }
     }
@@ -1486,6 +1512,55 @@ mod tests {
             "alice"
         );
         assert_eq!(e["password"], ""); // empty stays empty
+    }
+
+    fn snmp_doc(community: &str, set_community: &str) -> serde_json::Value {
+        serde_json::json!({
+            "format": "hotty-htree",
+            "version": 2,
+            "nodes": [{
+                "id": "h", "type": "host", "name": "sw-01",
+                "entry": {
+                    "host": "192.0.2.10", "port": 22,
+                    "snmp": { "version": "v2c", "port": 161, "community": community, "credentialId": "set-2" },
+                }
+            }],
+            "credentialSets": [{ "id": "set-2", "name": "ro", "snmp": { "version": "v2c", "community": set_community } }]
+        })
+    }
+
+    #[test]
+    fn export_opens_snmp_secrets_of_hosts_and_sets() {
+        let mut doc = snmp_doc(
+            &encrypt_string("pub-ro").unwrap(),
+            &encrypt_string("set-ro").unwrap(),
+        );
+        prepare_secrets_for_export(&mut doc, true).unwrap();
+        assert_eq!(doc["nodes"][0]["entry"]["snmp"]["community"], "pub-ro");
+        assert_eq!(doc["nodes"][0]["entry"]["snmp"]["credentialId"], "set-2");
+        assert_eq!(doc["credentialSets"][0]["snmp"]["community"], "set-ro");
+    }
+
+    #[test]
+    fn export_without_secrets_drops_snmp_secrets_and_set_link() {
+        let mut doc = snmp_doc(&encrypt_string("pub-ro").unwrap(), "set-ro");
+        prepare_secrets_for_export(&mut doc, false).unwrap();
+        let snmp = doc["nodes"][0]["entry"]["snmp"].as_object().unwrap();
+        assert!(snmp.get("community").is_none());
+        assert!(snmp.get("credentialId").is_none());
+        assert_eq!(snmp["port"], 161); // the non-secret settings stay
+        assert!(doc["credentialSets"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn import_seals_snmp_secrets_and_drops_their_blobs() {
+        let mut doc = snmp_doc("pub-ro", FOREIGN_BLOB);
+        assert_eq!(seal_imported_secrets(&mut doc).unwrap(), 1); // the set's community
+        let c = doc["nodes"][0]["entry"]["snmp"]["community"]
+            .as_str()
+            .unwrap();
+        assert_eq!(decrypt_string(c).unwrap(), "pub-ro");
+        assert!(doc["credentialSets"][0]["snmp"].get("community").is_none());
     }
 
     #[test]

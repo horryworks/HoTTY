@@ -120,14 +120,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: '凭据集',
     add: '添加',
     empty: '还没有凭据集。',
     enableBadge: '特权',
     usedBy_one: '{{count}} 台',
     usedBy_other: '{{count}} 台',
-    addTitle: '添加凭据集',
-    editTitle: '编辑凭据集',
+    addTitle: '添加凭据集（{{kind}}）',
+    editTitle: '编辑凭据集（{{kind}}）',
     nameLabel: '名称',
     nameTaken: '已存在同名的凭据集。',
     decryptFailed: '无法解密此凭据集。请重新输入。',

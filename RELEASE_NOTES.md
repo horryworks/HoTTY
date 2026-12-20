@@ -1,5 +1,34 @@
 # Release Notes
 
+## v2.2.0-beta2
+
+**SNMP logins now live on hosts in the host tree, and AI apps can start, read and stop the Ping Monitor and Interface Traffic over MCP.**
+
+**After updating, set your SNMP community or v3 login again on the host in the host tree.** The Interface Traffic pane's **Used before** list keeps the devices but no longer stores their passwords, so the ones saved there are deleted on first start.
+
+### New Features
+
+- **SNMP settings on hosts.** A saved host's form in the connection dialog, and **Add Host** in the host tree, have an **SNMP** section: version, port and the community or v3 login. Interface Traffic can then watch that host by picking it from the host tree.
+- **SNMP credential sets.** **Settings → Credentials** has two lists, **SSH / Telnet** and **SNMP**, each with its own **Add**. A host picks its login set and its SNMP set separately.
+- **Ping Monitor over MCP.** `list_ping_monitors` shows each monitor's targets with loss and reply times, `start_ping_monitor` starts one after you approve it in HoTTY, and `stop_ping_monitor` stops one. A monitor keeps collecting results while its tab is hidden.
+- **Interface Traffic over MCP.** `list_interface_traffic` shows each port's rates, utilisation, errors and discards; `start_interface_traffic` starts watching a host that has SNMP set up, after you approve it; `stop_interface_traffic` stops it. The app passes only the host; the community never leaves HoTTY, and `list_hosts` says only whether a host has SNMP.
+
+### Improvements
+
+- **Host tree exports carry SNMP logins** the same way as other logins: included with **Include usernames and passwords**, encrypted with the export password, and left out when it is off.
+- **The credential set dialog title says which kind of set it is** (SSH / Telnet or SNMP), in every language.
+
+### Bug Fixes
+
+- **A change to the host tree or the credential sets in one window reaches the other windows.** The other windows kept the old tree, and saving there silently overwrote the change.
+
+### Security
+
+- **SNMP communities and v3 passwords are stored only DPAPI-encrypted on hosts and credential sets,** and the old per-device copies are deleted.
+- **Text that comes from a device (interface descriptions, system name, SNMP errors) is masked like terminal output** before an AI app reads it.
+- **The approval dialog for Interface Traffic shows the port that will be used** (161 when the host leaves it empty).
+- **Development tools updated:** `vite` 8.1.7 (GHSA-p4f5-76q4-ffq7) and `semver` 7.8.6 / 6.3.2 (GHSA-rfgr-cjwv-66j6). Both are build-time only and not part of the installed app.
+
 ## v2.2.0-beta1
 
 **The built-in AI Chat is gone: AI apps such as Claude Desktop and LM Studio drive HoTTY over MCP instead, and can now open a shell on this PC. The Web Browser pane, prompt markers and Markdown rendering are removed too.**

@@ -87,6 +87,38 @@ describe('rebindImportedSets', () => {
   });
 });
 
+describe('SNMP credential sets', () => {
+  const snmpSets: CredentialSet[] = [
+    { id: 'login', name: 'ops', username: '[SAFE]u' },
+    { id: 'ro', name: 'snmp-ro', snmp: { version: 'v2c', community: '[SAFE]c' } },
+    { id: 'unused', name: 'other', snmp: { version: 'v2c' } },
+  ];
+  const tree: HostTreeNode[] = [
+    { id: 'h1', type: 'host', name: 'sw-01', entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, credentialId: 'login', snmp: { port: 161, credentialId: 'ro' } } },
+    { id: 'h2', type: 'host', name: 'sw-02', entry: { protocol: 'ssh', host: '192.0.2.2', port: 22, snmp: { port: 161, credentialId: 'ro' } } },
+  ];
+
+  it('exports the set a host uses for SNMP alongside its login set', () => {
+    const out = buildHtreeExport(tree.slice(1), snmpSets);
+    expect(out).toMatchObject({ version: 2, credentialSets: [snmpSets[1]] });
+    expect((buildHtreeExport(tree, snmpSets) as { credentialSets: CredentialSet[] }).credentialSets.map((s) => s.id)).toEqual(['login', 'ro']);
+  });
+
+  it('rebinds the SNMP set link on import, apart from the login link', () => {
+    let n = 0;
+    const out = rebindImportedSets(tree, snmpSets.slice(0, 2), () => `new-${++n}`);
+    expect(out.nodes[0].entry?.credentialId).toBe('new-1');
+    expect(out.nodes[0].entry?.snmp?.credentialId).toBe('new-2');
+    expect(out.nodes[1].entry?.snmp).toEqual({ port: 161, credentialId: 'new-2' });
+  });
+
+  it('drops an SNMP set link that names a set not in the file', () => {
+    const out = rebindImportedSets(tree.slice(1), [], () => 'x');
+    expect(out.nodes[0].entry?.snmp?.credentialId).toBeUndefined();
+    expect(out.nodes[0].entry?.snmp?.port).toBe(161);
+  });
+});
+
 describe('exportPasswordTooShort', () => {
   it('asks for the minimum only when logins are included', () => {
     expect(EXPORT_SECRETS_MIN_PASSWORD).toBe(8);

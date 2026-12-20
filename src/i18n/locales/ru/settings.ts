@@ -120,7 +120,6 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: 'Наборы учётных данных',
     add: 'Добавить',
     empty: 'Наборов учётных данных пока нет.',
     enableBadge: 'enable',
@@ -128,8 +127,8 @@ export const settings = {
     usedBy_few: '{{count}} хоста',
     usedBy_many: '{{count}} хостов',
     usedBy_other: '{{count}} хоста',
-    addTitle: 'Добавить набор учётных данных',
-    editTitle: 'Изменить набор учётных данных',
+    addTitle: 'Добавить набор учётных данных ({{kind}})',
+    editTitle: 'Изменить набор учётных данных ({{kind}})',
     nameLabel: 'Имя',
     nameTaken: 'Набор с таким именем уже есть.',
     decryptFailed: 'Не удалось расшифровать этот набор. Введите значения заново.',

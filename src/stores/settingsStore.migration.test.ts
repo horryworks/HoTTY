@@ -143,7 +143,10 @@ describe('settingsStore v37 migration (Ping targets, SNMP devices)', () => {
   it('keeps a device list that already exists', async () => {
     const devices = [{ host: '192.0.2.20', port: 161, version: 'v2c', username: '', securityLevel: 'authPriv', authProtocol: 'sha256', privProtocol: 'aes128', contextName: '', intervalMs: 10000, remember: false }];
     const s = await rehydrateFrom({ language: 'en', snmpDevices: devices }, 36);
-    expect(s.snmpDevices).toEqual(devices);
+    // Kept as it was, less the `remember` switch v42 retired.
+    const { remember, ...kept } = devices[0];
+    void remember;
+    expect(s.snmpDevices).toEqual([kept]);
   });
 });
 
@@ -254,7 +257,7 @@ describe('settingsStore v41 migration (built-in AI, Web Browser and prompt detec
 
     // What was written back is clean too, so the keys do not return on the next save.
     const saved = JSON.parse(localStorage.getItem('hotty-settings')!) as { state: Record<string, unknown>; version: number };
-    expect(saved.version).toBe(41);
+    expect(saved.version).toBe(42);
     expect(RETIRED_SETTINGS.filter((key) => key in saved.state)).toEqual([]);
     expect(saved.state.enabledFeatures).not.toHaveProperty('ai-chat');
     expect(saved.state.enabledFeatures).not.toHaveProperty('web-browser');
@@ -285,5 +288,24 @@ describe('settingsStore v41 migration (built-in AI, Web Browser and prompt detec
     expect(localStorage.getItem('hotty-bookmarks')).toBeNull();
     expect(RETIRED_STORAGE_KEYS.filter((key) => localStorage.getItem(key) !== null)).toEqual([]);
     expect(localStorage.getItem('hotty_host_tree')).toBe(hostTree);
+  });
+});
+
+describe('settingsStore v42 migration (SNMP secrets move to the host tree)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('drops the secrets and the remember switch from the saved SNMP devices', async () => {
+    const s = await rehydrateFrom({
+      snmpDevices: [
+        { host: '192.0.2.10', port: 161, version: 'v2c', remember: true, community: '[SAFE]x', sysName: 'sw-01' },
+      ],
+    }, 41);
+    expect(s.snmpDevices).toHaveLength(1);
+    expect(s.snmpDevices[0].host).toBe('192.0.2.10');
+    expect(s.snmpDevices[0].sysName).toBe('sw-01');
+    expect(JSON.stringify(s.snmpDevices)).not.toContain('[SAFE]');
+    expect(s.snmpDevices[0]).not.toHaveProperty('remember');
   });
 });

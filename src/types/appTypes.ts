@@ -283,8 +283,41 @@ export interface PingMonitorConfig {
 }
 
 /**
- * A device the Interface Traffic pane has connected to, newest first. Secrets
- * are only present when `remember` is on, and are always DPAPI-encrypted.
+ * How to log in to a device over SNMP: what a credential set can hold, and what
+ * a host holds when it uses no set. `community`, `authPassword` and
+ * `privPassword` are DPAPI-encrypted at rest (plaintext right after an edit in
+ * this window), like the login fields beside them. Only the fields of the
+ * chosen version and security level are kept.
+ */
+export interface SnmpAuth {
+  version: SnmpVersion;
+  community?: string;
+  /** SNMPv3 user name. Plaintext: the device shows it to anyone who polls. */
+  username?: string;
+  securityLevel?: SnmpSecurityLevel;
+  authProtocol?: SnmpAuthProtocol;
+  authPassword?: string;
+  privProtocol?: SnmpPrivProtocol;
+  privPassword?: string;
+}
+
+/**
+ * A host's SNMP settings. Present only on hosts that answer SNMP. With
+ * `credentialId` set, every `SnmpAuth` field comes from that credential set and
+ * none is stored here — the same rule as the host's login (ADR-027), but chosen
+ * apart from it, because the SNMP community is rarely the login's set.
+ */
+export interface HostSnmp extends Partial<SnmpAuth> {
+  port: number;
+  /** SNMPv3 context; empty = the default context. */
+  contextName?: string;
+  credentialId?: string;
+}
+
+/**
+ * A device the Interface Traffic pane connected to by hand, newest first.
+ * Holds no secrets: a device whose community should be kept is saved in the
+ * host tree instead.
  */
 export interface SnmpSavedDevice {
   host: string;
@@ -296,12 +329,8 @@ export interface SnmpSavedDevice {
   privProtocol: SnmpPrivProtocol;
   contextName: string;
   intervalMs: number;
-  remember: boolean;
   /** The device's sysName from the last poll, shown on its button. */
   sysName?: string;
-  community?: string;
-  authPassword?: string;
-  privPassword?: string;
 }
 
 /** One interface row in the live table. */
@@ -570,6 +599,8 @@ export interface HostEntry {
   /** Per-host "fixed terminal size" preference; `undefined` = follow the global
    *  default. Persisted so it survives across sessions and syncs across windows. */
   fixedTerminalSize?: boolean;
+  /** SNMP settings for the Interface Traffic pane; absent = not an SNMP device. */
+  snmp?: HostSnmp;
 }
 
 /**
@@ -585,6 +616,8 @@ export interface CredentialSet {
   username?: string;
   password?: string;
   enablePassword?: string;
+  /** SNMP login; a host chooses it apart from the login above. */
+  snmp?: SnmpAuth;
 }
 
 /** What a NetBox-managed folder mirrors. `root` is the single container folder
@@ -933,7 +966,13 @@ export type McpToolName =
   | 'send_command'
   | 'send_key'
   | 'connect'
-  | 'disconnect';
+  | 'disconnect'
+  | 'list_ping_monitors'
+  | 'start_ping_monitor'
+  | 'stop_ping_monitor'
+  | 'list_interface_traffic'
+  | 'start_interface_traffic'
+  | 'stop_interface_traffic';
 
 /** One call the backend asks this window to answer (event `mcp-request`). */
 export interface McpRequest {

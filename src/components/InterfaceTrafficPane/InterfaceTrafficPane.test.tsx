@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { InterfaceTrafficPane } from './InterfaceTrafficPane';
 import { tauriService } from '../../services/tauriService';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useInterfaceTrafficStore } from '../../stores/interfaceTrafficStore';
+import { useInterfaceTrafficFeed } from '../../hooks/useInterfaceTrafficFeed';
+import { startInterfaceTraffic } from '../../utils/interfaceTrafficControl';
+import { STORAGE_KEYS } from '../../constants/storage';
 import type { SnmpDataPayload, SnmpIfRow } from '../../types/appTypes';
 
 vi.mock('../../services/tauriService', () => ({
@@ -15,6 +19,12 @@ vi.mock('../../services/tauriService', () => ({
     onSnmpWatcherStatus: vi.fn(),
     dpapiEncrypt: vi.fn(),
     dpapiDecrypt: vi.fn(),
+    // What the host tree needs on load (the pane offers its SNMP hosts).
+    migrateHostTreeCredentials: vi.fn(async (json: string) => json),
+    dpapiEncryptBatch: vi.fn(async (values: string[]) => values.map((v) => `[SAFE]${v}`)),
+    dpapiDecryptBatch: vi.fn(async (values: string[]) => values.map((v) => v.replace(/^\[SAFE\]/, ''))),
+    broadcastSharedChange: vi.fn(async () => {}),
+    logDebug: vi.fn(async () => {}),
   },
 }));
 
@@ -22,7 +32,6 @@ const mockStart = vi.mocked(tauriService.snmpWatcherStart);
 const mockStop = vi.mocked(tauriService.snmpWatcherStop);
 const mockUpdateInterval = vi.mocked(tauriService.snmpWatcherUpdateInterval);
 const mockEncrypt = vi.mocked(tauriService.dpapiEncrypt);
-const mockDecrypt = vi.mocked(tauriService.dpapiDecrypt);
 
 let emitData: ((p: SnmpDataPayload) => void) | null = null;
 
@@ -51,9 +60,16 @@ const connect = async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: /Stop/ })).toBeTruthy());
 };
 
+/** The pane, plus the window's event feed that App mounts beside it. */
+const renderPane = (ui: React.ReactElement) => {
+  renderHook(() => useInterfaceTrafficFeed());
+  return render(ui);
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  useInterfaceTrafficStore.setState({ monitors: new Map() });
   act(() => useSettingsStore.getState().reset());
   emitData = null;
   vi.mocked(tauriService.onSnmpWatcherData).mockImplementation(async (cb) => {
@@ -65,25 +81,24 @@ beforeEach(() => {
   mockStop.mockResolvedValue();
   mockUpdateInterval.mockResolvedValue();
   mockEncrypt.mockImplementation(async (v: string) => `[SAFE]${v}`);
-  mockDecrypt.mockImplementation(async (v: string) => v.replace('[SAFE]', ''));
 });
 
 describe('InterfaceTrafficPane', () => {
   it('shows only the connection form before connecting', () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     expect(screen.getByRole('button', { name: /Connect and monitor/ })).toBeTruthy();
     expect(document.querySelector('.itw-table')).toBeNull();
   });
 
   it('refuses to connect without a host', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fireEvent.click(screen.getByRole('button', { name: /Connect and monitor/ }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Enter the device host'));
     expect(mockStart).not.toHaveBeenCalled();
   });
 
   it('starts a v2c watcher with the community at a 10s interval', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.20');
     fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: 'public' } });
     await connect();
@@ -95,7 +110,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('sends the v3 fields once v3 is picked', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('sw-01');
     fireEvent.click(screen.getByRole('button', { name: 'v3' }));
     const passwords = document.querySelectorAll('input[type="password"]');
@@ -115,14 +130,14 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('hides the privacy fields at authNoPriv', () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fireEvent.click(screen.getByRole('button', { name: 'v3' }));
     fireEvent.click(screen.getByRole('button', { name: 'authNoPriv' }));
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(1);
   });
 
   it('offers the v3 choices as buttons and marks the chosen one', () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fireEvent.click(screen.getByRole('button', { name: 'v3' }));
     expect(document.querySelector('select')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'SHA512' }));
@@ -133,7 +148,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('folds the form into one line naming the device while monitoring', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     expect(screen.queryByRole('button', { name: /Connect and monitor/ })).toBeNull();
@@ -142,7 +157,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('stops and keeps the device view; Change goes back to the form', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
@@ -153,7 +168,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('changes the interval of the running watcher with one press', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     fireEvent.click(screen.getByRole('button', { name: '30s' }));
@@ -161,7 +176,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('offers only intervals at or above the 5s SNMP floor', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     const labels = Array.from(screen.getByRole('group', { name: 'Interval' }).querySelectorAll('button')).map((b) => b.textContent);
@@ -169,7 +184,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('counts down to the second poll before rates exist', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     act(() => emitData!(snapshot([port(1, 'Gi0/1')])));
@@ -177,7 +192,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('shows rates, an errors badge only when errors grew, and hides down ports by default', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     act(() => emitData!(snapshot([
@@ -196,7 +211,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('opens a port graph from its row', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     act(() => emitData!(snapshot([port(1, 'Gi0/1', { bpsIn: 1e6, bpsOut: 2e6 })])));
@@ -205,7 +220,7 @@ describe('InterfaceTrafficPane', () => {
   });
 
   it('turns the status amber and fades the table while the device does not answer', async () => {
-    render(<InterfaceTrafficPane paneId="if-1" active />);
+    renderPane(<InterfaceTrafficPane paneId="if-1" active />);
     fillHost('192.0.2.10');
     await connect();
     act(() => emitData!(snapshot([port(1, 'Gi0/1', { bpsIn: 1e6, bpsOut: 1e6 })], { staleForMs: 30000, status: 'error', error: 'timeout' })));
@@ -215,7 +230,7 @@ describe('InterfaceTrafficPane', () => {
 
   describe('devices used before', () => {
     it('keeps the device without its secrets unless asked to', async () => {
-      render(<InterfaceTrafficPane paneId="if-1" active />);
+      renderPane(<InterfaceTrafficPane paneId="if-1" active />);
       fillHost('192.0.2.10');
       fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: 'super-secret' } });
       await connect();
@@ -226,61 +241,83 @@ describe('InterfaceTrafficPane', () => {
       expect(mockEncrypt).not.toHaveBeenCalled();
     });
 
-    it('DPAPI-encrypts the secrets when asked to remember them', async () => {
-      render(<InterfaceTrafficPane paneId="if-1" active />);
-      fillHost('192.0.2.10');
-      fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: 'super-secret' } });
-      fireEvent.click(screen.getByRole('checkbox', { name: /Remember the passwords/ }));
-      await connect();
-      await waitFor(() => expect(useSettingsStore.getState().snmpDevices[0]?.community).toBe('[SAFE]super-secret'));
-    });
-
-    it('fills the form from a device button in a new pane', async () => {
+    it('fills the form from a device button, without any secret', () => {
       act(() => useSettingsStore.getState().update('snmpDevices', [{
         host: '192.0.2.10', port: 161, version: 'v2c', username: '', securityLevel: 'authPriv',
-        authProtocol: 'sha256', privProtocol: 'aes128', contextName: '', intervalMs: 10000,
-        remember: true, sysName: 'sw-01', community: '[SAFE]public',
+        authProtocol: 'sha256', privProtocol: 'aes128', contextName: '', intervalMs: 10000, sysName: 'sw-01',
       }]));
-      render(<InterfaceTrafficPane paneId="if-2" active />);
+      renderPane(<InterfaceTrafficPane paneId="if-2" active />);
+      fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: 'typed-before' } });
       fireEvent.click(screen.getByRole('button', { name: 'sw-01 · 192.0.2.10' }));
-      await waitFor(() => expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('public'));
       expect((screen.getByPlaceholderText('192.0.2.10') as HTMLInputElement).value).toBe('192.0.2.10');
+      // The community typed for another device does not follow the pick.
+      expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('');
     });
 
-    it('a slow decrypt for one device never fills the secrets of the device picked after it', async () => {
-      const dev = (host: string, sysName: string, community: string) => ({
-        host, port: 161, version: 'v2c' as const, username: '', securityLevel: 'authPriv' as const,
-        authProtocol: 'sha256' as const, privProtocol: 'aes128' as const, contextName: '', intervalMs: 10000,
-        remember: true, sysName, community,
-      });
-      act(() => useSettingsStore.getState().update('snmpDevices', [
-        dev('192.0.2.10', 'sw-01', '[SAFE]a-comm'),
-        dev('192.0.2.11', 'sw-02', 'b-comm'),
-      ]));
-      let release: () => void = () => {};
-      const gate = new Promise<void>((r) => { release = r; });
-      mockDecrypt.mockImplementation(async (v: string) => {
-        await gate;
-        return v.replace(/^\[SAFE\]/, '');
-      });
-      render(<InterfaceTrafficPane paneId="if-3" active />);
-      fireEvent.click(screen.getByRole('button', { name: 'sw-01 · 192.0.2.10' }));
-      fireEvent.click(screen.getByRole('button', { name: 'sw-02 · 192.0.2.11' }));
-      await waitFor(() => expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('b-comm'));
-      await act(async () => {
-        release();
-      });
-      expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('b-comm');
+    it('offers no "remember the passwords" switch', () => {
+      renderPane(<InterfaceTrafficPane paneId="if-1" active />);
+      expect(screen.queryByRole('checkbox', { name: /Remember/ })).toBeNull();
     });
 
     it('forgets a device with its × button', () => {
       act(() => useSettingsStore.getState().update('snmpDevices', [{
         host: '192.0.2.10', port: 161, version: 'v2c', username: '', securityLevel: 'authPriv',
-        authProtocol: 'sha256', privProtocol: 'aes128', contextName: '', intervalMs: 10000, remember: false,
+        authProtocol: 'sha256', privProtocol: 'aes128', contextName: '', intervalMs: 10000,
       }]));
-      render(<InterfaceTrafficPane paneId="if-1" active />);
+      renderPane(<InterfaceTrafficPane paneId="if-1" active />);
       fireEvent.click(screen.getByRole('button', { name: 'Forget 192.0.2.10' }));
       expect(useSettingsStore.getState().snmpDevices).toEqual([]);
     });
   });
+
+  describe('hosts from the host tree', () => {
+    const tree = (snmp: object) => JSON.stringify([
+      { id: 'h1', type: 'host', name: 'core-sw', entry: { protocol: 'ssh', host: '192.0.2.20', port: 22, snmp } },
+    ]);
+
+    it('starts with the chosen host\'s SNMP settings and keeps it off the "used before" list', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, tree({ port: 1161, version: 'v2c', community: 'ro-test' }));
+      renderPane(<InterfaceTrafficPane paneId="if-5" active />);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Host tree' }), { target: { value: 'h1' } });
+      // The hand-typed fields give way to the host's settings.
+      expect(screen.queryByPlaceholderText('192.0.2.10')).toBeNull();
+      await connect();
+      expect(mockStart).toHaveBeenCalledWith('if-5', { host: '192.0.2.20', port: 1161, version: 'v2c', community: 'ro-test' }, 10000);
+      expect(useSettingsStore.getState().snmpDevices).toEqual([]);
+    });
+
+    it('says so when the host\'s SNMP credential set is gone', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, tree({ port: 161, credentialId: 'no-such-set' }));
+      renderPane(<InterfaceTrafficPane paneId="if-6" active />);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Host tree' }), { target: { value: 'h1' } });
+      fireEvent.click(screen.getByRole('button', { name: /Connect and monitor/ }));
+      await waitFor(() => expect(screen.getByText(/credential set this host uses for SNMP was deleted/)).toBeTruthy());
+      expect(mockStart).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('state outside the pane', () => {
+    it('follows a start made from outside the pane (an MCP client)', async () => {
+      renderPane(<InterfaceTrafficPane paneId="if-7" active />);
+      await act(async () => {
+        await startInterfaceTraffic('if-7', { host: '192.0.2.40', port: 161, version: 'v2c', community: 'x' }, 30000, 'h1');
+      });
+      expect(mockStart).toHaveBeenCalledWith('if-7', expect.objectContaining({ host: '192.0.2.40' }), 30000);
+      expect(screen.getByRole('button', { name: /Stop/ })).toBeTruthy();
+      expect(document.querySelector('.itw-device-meta')?.textContent).toContain('192.0.2.40:161 · v2c');
+      // The secret is not kept anywhere the pane or MCP can read.
+      expect(JSON.stringify([...useInterfaceTrafficStore.getState().monitors.values()])).not.toContain('"x"');
+    });
+
+    it('keeps the polls that arrive while the tab is hidden', async () => {
+      const { unmount } = renderPane(<InterfaceTrafficPane paneId="if-1" active />);
+      fillHost('192.0.2.10');
+      await connect();
+      unmount();
+      act(() => emitData!(snapshot([port(1, 'Gi0/9', { bpsIn: 1e6, bpsOut: 1e6 })])));
+      render(<InterfaceTrafficPane paneId="if-1" active />);
+      expect(screen.getByText('Gi0/9')).toBeTruthy();
+    });
+  });
 });
+

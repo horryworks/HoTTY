@@ -109,6 +109,14 @@ export async function decryptBatch(values: (string | undefined)[]): Promise<(str
     return mapped.map((val, i) => (val === '' && values[i] !== '' ? undefined : val));
 }
 
+/**
+ * The secret fields of a host's or a credential set's `snmp` settings —
+ * encrypted at rest like the login fields. Must match `SNMP_SECRET_FIELDS` in
+ * `src-tauri/src/commands/host_tree.rs`. Defined here, not in
+ * `utils/hostSnmp.ts`, because that module imports this one.
+ */
+export const SNMP_SECRET_FIELDS = ['community', 'authPassword', 'privPassword'] as const;
+
 // ── Serialization / Deserialization ──
 
 /**
@@ -142,6 +150,19 @@ async function encryptTree(nodes: HostTreeNode[]): Promise<HostTreeNode[]> {
                 if (entry.enablePassword && !isEncrypted(entry.enablePassword)) {
                     secrets.push(entry.enablePassword);
                     setters.push((val) => entry.enablePassword = val);
+                }
+
+                // SNMP secrets (community, v3 passwords) live one level down.
+                if (entry.snmp) {
+                    const snmp = { ...entry.snmp };
+                    entry.snmp = snmp;
+                    for (const f of SNMP_SECRET_FIELDS) {
+                        const v = snmp[f];
+                        if (v && !isEncrypted(v)) {
+                            secrets.push(v);
+                            setters.push((val) => snmp[f] = val);
+                        }
+                    }
                 }
 
                 return { ...n, entry, children };
@@ -257,8 +278,13 @@ if (IS_TAURI) {
     void tauriService
         .onSharedStoreChanged(({ channel, payload, origin }) => {
             if (origin === WINDOW_LABEL || channel !== STORAGE_KEY) return;
-            if (localStorage.getItem(STORAGE_KEY) === payload) return;
-            localStorage.setItem(STORAGE_KEY, payload);
+            // Every window of this one process shares localStorage, so it
+            // usually holds `payload` already by the time this event lands.
+            // That says nothing about this window's in-memory tree, which is
+            // what has to change: returning early here left the other windows
+            // on the old tree — not showing the change, and writing the old
+            // tree back over it on their next save.
+            if (localStorage.getItem(STORAGE_KEY) !== payload) localStorage.setItem(STORAGE_KEY, payload);
             // Invalidate any in-flight local encrypt so its delayed saveRawTree
             // can't overwrite this remote edit (lost update).
             treeWriteSeq++;

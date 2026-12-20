@@ -1,6 +1,10 @@
 // Modal dialogs — confirmation, paste, SSH host key, IAP VM start, MCP
 // approval and Save-to-Host-Tree. Grouped one key block per dialog.
 export const dialogs = {
+  hostSnmp: {
+    login: 'SNMP login',
+    decryptFailed: 'The saved SNMP login could not be decrypted. Enter it again.',
+  },
   confirm: {
     title: 'Confirm',
     // Default confirm-button label when a caller does not pass one.
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · Connect to this host?",
       shell: "{{client}} · Open a shell on this PC?",
       disconnect: "{{client}} · Close this tab?",
+      ping: "{{client}} · Ping these hosts?",
+      traffic: "{{client}} · Watch this device's interfaces over SNMP?",
     },
     allow: {
       command: "Run",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "Connect",
       shell: "Open",
       disconnect: "Close",
+      ping: "Start",
+      traffic: "Start",
     },
     refuse: "Refuse",
     verdictSafe: "Marked safe (read-only)",
     verdictUnsure: "Not marked safe",
     screen: "Screen:",
     purpose: "Why, according to {{client}}:",
+    pingEvery: "Every {{seconds}} s",
   },
   paste: {
     header: 'Paste Confirmation',

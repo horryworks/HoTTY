@@ -4,8 +4,8 @@ import { tauriService, isEncrypted } from '../services/tauriService';
 import { logError } from '../utils/logger';
 import i18n from '../i18n';
 import { WINDOW_LABEL, IS_TAURI } from '../utils/windowLabel';
-import { decryptBatch, encryptBatch, flattenHosts } from './useHostManager';
-import type { CredentialSet, HostTreeNode } from '../types/appTypes';
+import { decryptBatch, encryptBatch, flattenHosts, SNMP_SECRET_FIELDS } from './useHostManager';
+import type { CredentialSet, HostTreeNode, SnmpAuth } from '../types/appTypes';
 
 /**
  * Saved credential sets (ADR-027): named logins that many hosts point at by id.
@@ -82,6 +82,17 @@ async function encryptSets(sets: CredentialSet[]): Promise<CredentialSet[]> {
                 setters.push((enc) => { s[f] = enc; });
             }
         }
+        if (s.snmp) {
+            const snmp = { ...s.snmp };
+            s.snmp = snmp;
+            for (const f of SNMP_SECRET_FIELDS) {
+                const v = snmp[f];
+                if (v && !isEncrypted(v)) {
+                    secrets.push(v);
+                    setters.push((enc) => { snmp[f] = enc; });
+                }
+            }
+        }
     }
     const encrypted = await encryptBatch(secrets);
     encrypted.forEach((val, i) => {
@@ -117,8 +128,10 @@ if (IS_TAURI) {
     void tauriService
         .onSharedStoreChanged(({ channel, payload, origin }) => {
             if (origin === WINDOW_LABEL || channel !== STORAGE_KEY) return;
-            if (localStorage.getItem(STORAGE_KEY) === payload) return;
-            localStorage.setItem(STORAGE_KEY, payload);
+            // localStorage is shared by every window of the process and usually
+            // holds `payload` already; the in-memory list still has to follow
+            // (same fix as the host tree's listener).
+            if (localStorage.getItem(STORAGE_KEY) !== payload) localStorage.setItem(STORAGE_KEY, payload);
             writeSeq++;
             publish(loadRaw());
         })
@@ -133,6 +146,8 @@ export interface CredentialSetInput {
     username?: string;
     password?: string;
     enablePassword?: string;
+    /** Already cleaned to the chosen version's fields; undefined = no SNMP login. */
+    snmp?: SnmpAuth;
 }
 
 function normalise(input: CredentialSetInput): Omit<CredentialSet, 'id'> {
@@ -141,6 +156,7 @@ function normalise(input: CredentialSetInput): Omit<CredentialSet, 'id'> {
         username: input.username || undefined,
         password: input.password || undefined,
         enablePassword: input.enablePassword || undefined,
+        snmp: input.snmp,
     };
 }
 
@@ -225,9 +241,9 @@ export async function resolveCredentialSetUsernames(sets: CredentialSet[]): Prom
     return out;
 }
 
-/** How many hosts in `tree` log in with set `id`. */
+/** How many hosts in `tree` use set `id`, for their login or for SNMP. */
 export function countCredentialSetUsers(tree: HostTreeNode[], id: string): number {
-    return flattenHosts(tree).filter((n) => n.entry?.credentialId === id).length;
+    return flattenHosts(tree).filter((n) => n.entry?.credentialId === id || n.entry?.snmp?.credentialId === id).length;
 }
 
 /**
@@ -240,9 +256,15 @@ export function detachCredentialSet(tree: HostTreeNode[], id: string): HostTreeN
     const walk = (nodes: HostTreeNode[]): HostTreeNode[] =>
         nodes.map((n) => {
             const children = n.children ? walk(n.children) : undefined;
-            if (n.type === 'host' && n.entry?.credentialId === id) {
+            const login = n.entry?.credentialId === id;
+            const snmp = n.entry?.snmp?.credentialId === id;
+            if (n.type === 'host' && n.entry && (login || snmp)) {
                 changed = true;
-                return { ...n, entry: { ...n.entry, credentialId: undefined }, ...(children ? { children } : {}) };
+                const entry = { ...n.entry };
+                if (login) entry.credentialId = undefined;
+                // The host keeps its SNMP port, but has no SNMP login until one is chosen.
+                if (snmp && entry.snmp) entry.snmp = { ...entry.snmp, credentialId: undefined };
+                return { ...n, entry, ...(children ? { children } : {}) };
             }
             return children ? { ...n, children } : n;
         });

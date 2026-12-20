@@ -21,6 +21,24 @@ pub const MAX_COMMAND_CHARS: usize = 1024;
 /// Longest `purpose` kept, in characters. Longer text is cut, not refused.
 pub const MAX_PURPOSE_CHARS: usize = 300;
 
+/// Ping intervals `start_ping_monitor` accepts, in seconds: the Ping Monitor
+/// pane's own choices.
+pub const PING_INTERVALS_S: &[u64] = &[1, 2, 5, 10, 30, 60];
+
+/// Most targets one `start_ping_monitor` call may set.
+pub const MAX_PING_TARGETS: usize = 50;
+
+/// Prefix of a Ping Monitor tab's id (`paneTypes.ts`).
+pub const PING_MONITOR_PREFIX: &str = "pm-";
+
+/// Poll intervals `start_interface_traffic` accepts, in seconds: the Interface
+/// Traffic pane's own choices. SNMP walks load the device's control-plane CPU,
+/// so the floor is 5 s, not the Ping Monitor's 1 s.
+pub const TRAFFIC_INTERVALS_S: &[u64] = &[5, 10, 30, 60];
+
+/// Prefix of an Interface Traffic tab's id (`paneTypes.ts`).
+pub const TRAFFIC_MONITOR_PREFIX: &str = "if-";
+
 /// Protocol revisions this server speaks. The newest is answered when the
 /// client asks for one we do not know.
 const SUPPORTED_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -132,7 +150,12 @@ approval dialog next to the command. read_screen shows what the user sees; read_
 what arrived since your last read of that tab; send_command returns its own output. \
 send_command, send_key (except ctrl_c), \
 connect and disconnect each show an approval dialog in HoTTY and wait for the user; a \
-refusal comes back as an error. Passwords and keys are never available through these tools.";
+refusal comes back as an error. Passwords and keys are never available through these tools. \
+To watch whether hosts answer ping, use the Ping Monitor: list_ping_monitors shows each one's \
+targets with loss and reply times, start_ping_monitor starts one (approved by the user), \
+stop_ping_monitor stops it. To watch a device's interface traffic and errors over SNMP, use \
+list_interface_traffic, start_interface_traffic (a host from list_hosts with snmp: true; approved \
+by the user) and stop_interface_traffic; the SNMP community never leaves HoTTY.";
 
 // ---------------------------------------------------------------------------
 // Tool catalogue
@@ -274,6 +297,84 @@ pub fn tool_catalogue() -> Vec<Value> {
             &["session_id"],
             false,
         ),
+        tool(
+            "list_ping_monitors",
+            "List HoTTY's Ping Monitor tabs: monitor_id, whether it is running, the interval, \
+             and per target the last status (ok, fail, dns = name did not resolve), reply time, \
+             TTL, and loss and average reply time over the last 60 pings.",
+            json!({}),
+            &[],
+            true,
+        ),
+        tool(
+            "start_ping_monitor",
+            "Ping hosts repeatedly from this PC in a Ping Monitor tab. Without monitor_id a new \
+             tab opens; with one, that tab's targets and interval are replaced and it (re)starts. \
+             The user approves it in HoTTY first. Read the results with list_ping_monitors.",
+            json!({
+                "targets": { "type": "array", "minItems": 1, "maxItems": MAX_PING_TARGETS,
+                             "items": { "type": "string" },
+                             "description": "Host names or IP addresses." },
+                "interval_s": { "type": "integer", "enum": PING_INTERVALS_S, "default": 5,
+                                "description": "Seconds between pings." },
+                "monitor_id": { "type": "string",
+                                "description": "Optional: a monitor_id from list_ping_monitors." },
+                "purpose": purpose_arg()
+            }),
+            &["targets"],
+            false,
+        ),
+        tool(
+            "stop_ping_monitor",
+            "Stop a Ping Monitor tab's pinging. Its tab and last results stay.",
+            json!({ "monitor_id": { "type": "string",
+                                    "description": "A monitor_id from list_ping_monitors." } }),
+            &["monitor_id"],
+            false,
+        ),
+        tool(
+            "list_interface_traffic",
+            "List HoTTY's Interface Traffic tabs: monitor_id, the device (host_id, address, \
+             sysName, uptime), whether it is polling, whether the device answers, and per \
+             interface its status, speed, receive / send rate and utilization, and errors and \
+             discards since the last poll. Pass monitor_id for one tab; in_use_only (default \
+             true) leaves out interfaces that are down.",
+            json!({
+                "monitor_id": { "type": "string",
+                                "description": "Optional: one monitor_id from this list." },
+                "in_use_only": { "type": "boolean", "default": true,
+                                 "description": "Leave out interfaces whose status is not up." }
+            }),
+            &[],
+            true,
+        ),
+        tool(
+            "start_interface_traffic",
+            "Poll a device's interfaces over SNMP in an Interface Traffic tab. host_id is a saved \
+             host from list_hosts that has snmp: true; its SNMP login stays in HoTTY. Without \
+             monitor_id a new tab opens; with one, that tab switches to this host and (re)starts. \
+             The user approves it in HoTTY first. Rates need two polls; read them with \
+             list_interface_traffic.",
+            json!({
+                "host_id": { "type": "string",
+                             "description": "A host_id from list_hosts with snmp: true." },
+                "interval_s": { "type": "integer", "enum": TRAFFIC_INTERVALS_S, "default": 10,
+                                "description": "Seconds between polls." },
+                "monitor_id": { "type": "string",
+                                "description": "Optional: a monitor_id from list_interface_traffic." },
+                "purpose": purpose_arg()
+            }),
+            &["host_id"],
+            false,
+        ),
+        tool(
+            "stop_interface_traffic",
+            "Stop an Interface Traffic tab's polling. Its tab and last results stay.",
+            json!({ "monitor_id": { "type": "string",
+                                    "description": "A monitor_id from list_interface_traffic." } }),
+            &["monitor_id"],
+            false,
+        ),
     ]
 }
 
@@ -290,6 +391,10 @@ pub enum Route {
     AllWindows,
     /// One terminal window (the focused one, else `main`).
     AnyWindow,
+    /// The window that has this Ping Monitor tab.
+    PingMonitor(String),
+    /// The window that has this Interface Traffic tab.
+    TrafficMonitor(String),
 }
 
 /// A checked `tools/call`, ready to hand to a window.
@@ -379,6 +484,15 @@ fn session_id(args: &Map<String, Value>) -> Result<String, String> {
     Ok(id.to_string())
 }
 
+fn bool_arg(args: &Map<String, Value>, key: &str, default: bool) -> Result<bool, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| format!("`{key}` must be true or false")),
+    }
+}
+
 fn int_arg(
     args: &Map<String, Value>,
     key: &str,
@@ -451,6 +565,54 @@ fn is_format_char(c: char) -> bool {
             | 0xE0001
             | 0xE0020..=0xE007F
     )
+}
+
+/// A `monitor_id`: the id of a tool tab whose ids start with `prefix`.
+fn monitor_id(args: &Map<String, Value>, prefix: &str, list_tool: &str) -> Result<String, String> {
+    let id = str_arg(args, "monitor_id")?;
+    if !id.starts_with(prefix) || id.len() > 100 || id.chars().any(char::is_control) {
+        return Err(format!("invalid monitor_id; use one from {list_tool}"));
+    }
+    Ok(id.to_string())
+}
+
+/// A `host_id` from `list_hosts`.
+fn host_id(args: &Map<String, Value>) -> Result<String, String> {
+    let host = str_arg(args, "host_id")?;
+    if host.is_empty() || host.len() > 200 || host.chars().any(char::is_control) {
+        return Err("invalid host_id; use one from list_hosts".into());
+    }
+    Ok(host.to_string())
+}
+
+/// The `targets` of `start_ping_monitor`: each a host name or IP address the
+/// OS `ping` may take, duplicates (ignoring case) dropped, order kept.
+fn ping_targets(args: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let list = args
+        .get("targets")
+        .and_then(Value::as_array)
+        .ok_or("`targets` must be a list of host names or IP addresses")?;
+    let mut out: Vec<String> = Vec::new();
+    for v in list {
+        let t = v.as_str().ok_or("each target must be a string")?.trim();
+        if !crate::services::net_validation::is_valid_host_target(t) {
+            // Bounded and stripped of controls: the text goes back to the client only.
+            let shown = clean_text(t, 60).unwrap_or_default();
+            return Err(format!(
+                "`{shown}` is not a host name or IP address; give names like sw-01.example.com or addresses like 192.0.2.1"
+            ));
+        }
+        if !out.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+            out.push(t.to_string());
+        }
+    }
+    if out.is_empty() {
+        return Err("`targets` is empty; give at least one host".into());
+    }
+    if out.len() > MAX_PING_TARGETS {
+        return Err(format!("at most {MAX_PING_TARGETS} targets"));
+    }
+    Ok(out)
 }
 
 /// Validate a `tools/call` params object.
@@ -529,16 +691,88 @@ pub fn parse_tool_call(params: &Value) -> Result<ToolCall, String> {
                 approval,
             )
         }
-        "connect" => {
-            let host = str_arg(args, "host_id")?;
-            if host.is_empty() || host.len() > 200 || host.chars().any(char::is_control) {
-                return Err("invalid host_id; use one from list_hosts".into());
+        "connect" => (json!({ "host_id": host_id(args)? }), Route::AnyWindow, true),
+        "list_ping_monitors" => (json!({}), Route::AllWindows, false),
+        "start_ping_monitor" => {
+            let targets = ping_targets(args)?;
+            let interval = int_arg(args, "interval_s", 1, 60, 5)?;
+            if !PING_INTERVALS_S.contains(&interval) {
+                let allowed: Vec<String> = PING_INTERVALS_S.iter().map(u64::to_string).collect();
+                return Err(format!(
+                    "`interval_s` must be one of: {}",
+                    allowed.join(", ")
+                ));
             }
-            (json!({ "host_id": host }), Route::AnyWindow, true)
+            let route = match args.get("monitor_id") {
+                None | Some(Value::Null) => Route::AnyWindow,
+                Some(_) => {
+                    Route::PingMonitor(monitor_id(args, PING_MONITOR_PREFIX, "list_ping_monitors")?)
+                }
+            };
+            let mut a = json!({ "targets": targets, "interval_s": interval });
+            if let Route::PingMonitor(id) = &route {
+                a["monitor_id"] = Value::String(id.clone());
+            }
+            (a, route, true)
+        }
+        "stop_ping_monitor" => {
+            let id = monitor_id(args, PING_MONITOR_PREFIX, "list_ping_monitors")?;
+            (json!({ "monitor_id": id }), Route::PingMonitor(id), false)
+        }
+        "list_interface_traffic" => {
+            let mut a = json!({ "in_use_only": bool_arg(args, "in_use_only", true)? });
+            if !matches!(args.get("monitor_id"), None | Some(Value::Null)) {
+                a["monitor_id"] = Value::String(monitor_id(
+                    args,
+                    TRAFFIC_MONITOR_PREFIX,
+                    "list_interface_traffic",
+                )?);
+            }
+            (a, Route::AllWindows, false)
+        }
+        "start_interface_traffic" => {
+            let host = host_id(args)?;
+            let interval = int_arg(args, "interval_s", 5, 60, 10)?;
+            if !TRAFFIC_INTERVALS_S.contains(&interval) {
+                let allowed: Vec<String> = TRAFFIC_INTERVALS_S.iter().map(u64::to_string).collect();
+                return Err(format!(
+                    "`interval_s` must be one of: {}",
+                    allowed.join(", ")
+                ));
+            }
+            let route = match args.get("monitor_id") {
+                None | Some(Value::Null) => Route::AnyWindow,
+                Some(_) => Route::TrafficMonitor(monitor_id(
+                    args,
+                    TRAFFIC_MONITOR_PREFIX,
+                    "list_interface_traffic",
+                )?),
+            };
+            let mut a = json!({ "host_id": host, "interval_s": interval });
+            if let Route::TrafficMonitor(id) = &route {
+                a["monitor_id"] = Value::String(id.clone());
+            }
+            (a, route, true)
+        }
+        "stop_interface_traffic" => {
+            let id = monitor_id(args, TRAFFIC_MONITOR_PREFIX, "list_interface_traffic")?;
+            (
+                json!({ "monitor_id": id }),
+                Route::TrafficMonitor(id),
+                false,
+            )
         }
         other => return Err(format!("unknown tool `{other}`")),
     };
-    if matches!(name, "send_command" | "send_key" | "connect" | "disconnect") {
+    if matches!(
+        name,
+        "send_command"
+            | "send_key"
+            | "connect"
+            | "disconnect"
+            | "start_ping_monitor"
+            | "start_interface_traffic"
+    ) {
         if let Some(p) = purpose(raw_args)? {
             args["purpose"] = Value::String(p);
         }
@@ -652,9 +886,13 @@ mod tests {
         for t in tool_catalogue() {
             let name = t["name"].as_str().unwrap();
             let mut args = json!({"session_id":"s1","command":"show version","key":"enter",
-                                  "host_id":"h1","path":"C:/logs/a.txt"});
+                                  "host_id":"h1","path":"C:/logs/a.txt",
+                                  "targets":["192.0.2.1"],"monitor_id":"pm-1"});
             if name == "list_hosts" {
                 args = json!({});
+            }
+            if name.ends_with("_interface_traffic") {
+                args["monitor_id"] = json!("if-1");
             }
             let call = parse_tool_call(&json!({"name": name, "arguments": args}));
             assert!(call.is_ok(), "{name}: {call:?}");
@@ -825,6 +1063,98 @@ mod tests {
         assert_eq!(c.route, Route::AnyWindow);
         assert!(parse_tool_call(&json!({"name":"rm_rf"})).is_err());
         assert!(parse_tool_call(&json!({"name":"list_hosts","arguments":[1]})).is_err());
+    }
+
+    #[test]
+    fn interface_traffic_calls_are_checked_and_routed() {
+        let start = |args: Value| {
+            parse_tool_call(&json!({"name":"start_interface_traffic","arguments": args}))
+        };
+        let c = start(json!({"host_id":"h1","purpose":"check uplink"})).unwrap();
+        assert!(c.needs_approval);
+        assert_eq!(c.route, Route::AnyWindow);
+        assert_eq!(
+            c.args,
+            json!({"host_id":"h1","interval_s":10,"purpose":"check uplink"})
+        );
+        let c = start(json!({"host_id":"h1","interval_s":30,"monitor_id":"if-abc"})).unwrap();
+        assert_eq!(c.route, Route::TrafficMonitor("if-abc".into()));
+        assert_eq!(c.args["monitor_id"], "if-abc");
+        // Refused: no host, a 1 s interval (below the SNMP floor), a ping tab's id.
+        assert!(start(json!({})).is_err());
+        assert!(start(json!({"host_id":"h1","interval_s":1})).is_err());
+        assert!(start(json!({"host_id":"h1","interval_s":20}))
+            .unwrap_err()
+            .contains("5, 10, 30, 60"));
+        assert!(start(json!({"host_id":"h1","monitor_id":"pm-1"}))
+            .unwrap_err()
+            .contains("list_interface_traffic"));
+        // No SNMP login can be passed in: unknown arguments are not forwarded.
+        let c = start(json!({"host_id":"h1","community":"public"})).unwrap();
+        assert!(c.args.get("community").is_none());
+
+        let s = parse_tool_call(
+            &json!({"name":"stop_interface_traffic","arguments":{"monitor_id":"if-1"}}),
+        )
+        .unwrap();
+        assert!(!s.needs_approval);
+        assert_eq!(s.route, Route::TrafficMonitor("if-1".into()));
+        let l = parse_tool_call(&json!({"name":"list_interface_traffic"})).unwrap();
+        assert_eq!(l.route, Route::AllWindows);
+        assert_eq!(l.args, json!({"in_use_only": true}));
+        let l = parse_tool_call(&json!({"name":"list_interface_traffic","arguments":{"monitor_id":"if-2","in_use_only":false}}))
+            .unwrap();
+        assert_eq!(l.args, json!({"in_use_only": false, "monitor_id": "if-2"}));
+        assert!(parse_tool_call(
+            &json!({"name":"list_interface_traffic","arguments":{"in_use_only":"no"}})
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn ping_monitor_calls_are_checked_and_routed() {
+        let call =
+            |args: Value| parse_tool_call(&json!({"name":"start_ping_monitor","arguments": args}));
+        // New tab: any window, approval, default interval, duplicates dropped.
+        let c = call(json!({"targets":[" 192.0.2.1","sw-01.example.com","SW-01.example.com"]}))
+            .unwrap();
+        assert!(c.needs_approval);
+        assert_eq!(c.route, Route::AnyWindow);
+        assert_eq!(c.args["targets"], json!(["192.0.2.1", "sw-01.example.com"]));
+        assert_eq!(c.args["interval_s"], 5);
+        assert!(c.args.get("monitor_id").is_none());
+        // An existing tab goes to the window that has it.
+        let c = call(
+            json!({"targets":["2001:db8::1"],"monitor_id":"pm-abc","interval_s":30,
+                            "purpose":"check the uplink"}),
+        )
+        .unwrap();
+        assert_eq!(c.route, Route::PingMonitor("pm-abc".into()));
+        assert_eq!(c.args["monitor_id"], "pm-abc");
+        assert_eq!(c.args["purpose"], "check the uplink");
+        // Refused: no targets, shell metacharacters, a flag, unknown interval, not a ping tab.
+        assert!(call(json!({"targets":[]})).is_err());
+        assert!(call(json!({"targets":"192.0.2.1"})).is_err());
+        assert!(call(json!({"targets":["a;calc"]}))
+            .unwrap_err()
+            .contains("not a host name"));
+        assert!(call(json!({"targets":["-t"]})).is_err());
+        assert!(call(json!({"targets":[5]})).is_err());
+        assert!(call(json!({"targets":["192.0.2.1"],"interval_s":3})).is_err());
+        assert!(call(json!({"targets":["192.0.2.1"],"monitor_id":"s1"}))
+            .unwrap_err()
+            .contains("list_ping_monitors"));
+        let many: Vec<String> = (0..=MAX_PING_TARGETS).map(|i| format!("h{i}")).collect();
+        assert!(call(json!({ "targets": many })).is_err());
+
+        let s =
+            parse_tool_call(&json!({"name":"stop_ping_monitor","arguments":{"monitor_id":"pm-1"}}))
+                .unwrap();
+        assert!(!s.needs_approval, "stopping only stops, like ctrl_c");
+        assert_eq!(s.route, Route::PingMonitor("pm-1".into()));
+        let l = parse_tool_call(&json!({"name":"list_ping_monitors"})).unwrap();
+        assert_eq!(l.route, Route::AllWindows);
+        assert!(!l.needs_approval);
     }
 
     #[test]

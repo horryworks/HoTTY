@@ -120,14 +120,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: 'Jeux d\'identifiants',
     add: 'Ajouter',
     empty: 'Aucun jeu d\'identifiants pour l\'instant.',
     enableBadge: 'enable',
     usedBy_one: '{{count}} hôte',
     usedBy_other: '{{count}} hôtes',
-    addTitle: 'Ajouter un jeu d\'identifiants',
-    editTitle: 'Modifier le jeu d\'identifiants',
+    addTitle: 'Ajouter un jeu d\'identifiants ({{kind}})',
+    editTitle: 'Modifier le jeu d\'identifiants ({{kind}})',
     nameLabel: 'Nom',
     nameTaken: 'Un jeu porte déjà ce nom.',
     decryptFailed: 'Impossible de déchiffrer ce jeu. Saisissez à nouveau ses valeurs.',

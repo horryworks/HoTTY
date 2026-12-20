@@ -1,6 +1,10 @@
 // Diálogos modales — confirmación, pegar, clave de host SSH,
 // prompt del sistema, Preguntar a la IA, inicio de VM IAP y Guardar en árbol de hosts.
 export const dialogs = {
+  hostSnmp: {
+    login: 'Inicio de sesión SNMP',
+    decryptFailed: 'No se pudo descifrar el inicio de sesión SNMP guardado. Vuelva a introducirlo.',
+  },
   confirm: {
     title: 'Confirmar',
     // Etiqueta predeterminada del botón de confirmación cuando quien lo invoca no la pasa.
@@ -13,6 +17,8 @@ export const dialogs = {
       connect: "{{client}} · ¿Conectar a este host?",
       shell: "{{client}} · ¿Abrir un shell en este PC?",
       disconnect: "{{client}} · ¿Cerrar esta pestaña?",
+      ping: "{{client}} · ¿Hacer ping a estos hosts?",
+      traffic: "{{client}} · ¿Supervisar las interfaces de este equipo por SNMP?",
     },
     allow: {
       command: "Ejecutar",
@@ -20,12 +26,15 @@ export const dialogs = {
       connect: "Conectar",
       shell: "Abrir",
       disconnect: "Cerrar",
+      ping: "Iniciar",
+      traffic: "Iniciar",
     },
     refuse: "Rechazar",
     verdictSafe: "Marcado como seguro (solo lectura)",
     verdictUnsure: "No marcado como seguro",
     screen: "Pantalla:",
     purpose: "Motivo, según {{client}}:",
+    pingEvery: "Cada {{seconds}} s",
   },
   paste: {
     header: 'Confirmación de pegado',

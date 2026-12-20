@@ -1,0 +1,29 @@
+/* The SNMP block at the end of the host form. */
+.host-snmp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.host-snmp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ui-font-family);
+  font-size: calc(var(--font-size-base) - 1px);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.host-snmp-body {
+  padding-left: 12px;
+  border-left: 2px solid var(--border-color);
+}
+
+.host-snmp-error {
+  margin: 0;
+  font-family: var(--ui-font-family);
+  font-size: calc(var(--font-size-base) - 2px);
+  color: var(--color-danger);
+}

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { tauriService } from '../../services/tauriService';
-import { usePingMonitorEvents, MAX_HISTORY } from '../../hooks/usePingMonitorEvents';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { recallPaneMemory, useRememberPane } from '../../hooks/usePaneMemory';
+import { usePingMonitorStore, freshPingMonitor, MAX_HISTORY } from '../../stores/pingMonitorStore';
+import { setPingInterval, setPingTargets, startPingMonitor, stopPingMonitor } from '../../utils/pingMonitorControl';
 import { BarSparkline, RunButton, RunStatus, Segmented } from '../PaneTools/PaneTools';
 import { addTargets, parseTargets, summarize, timeOfDay } from './pingStats';
 import type { PingResult } from '../../types/appTypes';
@@ -16,7 +15,9 @@ interface PingMonitorPaneProps {
   onOpenLogSettings?: () => void;
 }
 
-const INTERVAL_OPTIONS = [1000, 2000, 5000, 10000, 30000, 60000].map((value) => ({
+const PING_INTERVALS_MS = [1000, 2000, 5000, 10000, 30000, 60000];
+
+const INTERVAL_OPTIONS = PING_INTERVALS_MS.map((value) => ({
   value,
   label: `${value / 1000}s`,
 }));
@@ -31,54 +32,32 @@ function rowState(result: PingResult | undefined, running: boolean): RowState {
 
 export function PingMonitorPane({ paneId, active, onOpenLogSettings }: PingMonitorPaneProps) {
   const { t } = useTranslation();
-  const saved = useSettingsStore((s) => s.pingMonitorConfig);
   const updateSettings = useSettingsStore((s) => s.update);
   // CSV logs land in the same folder as every other log (Settings → General).
   // The backend only writes to folders the user approved through a native
   // dialog, so the pane never takes a path of its own.
   const loggingPath = useSettingsStore((s) => s.loggingPath);
 
-  // Kept across remounts: hiding the tab does not stop the monitor.
-  const [targets, setTargets] = useState<string[]>(() => recallPaneMemory(paneId, 'targets', saved.targets));
-  const [intervalMs, setIntervalMs] = useState(() => recallPaneMemory(paneId, 'interval', saved.intervalMs));
-  const [running, setRunning] = useState(() => recallPaneMemory(paneId, 'running', false));
-  const [logging, setLogging] = useState(() => recallPaneMemory(paneId, 'logging', false));
-  useRememberPane(paneId, { 'targets': targets, 'interval': intervalMs, 'running': running, 'logging': logging });
+  // The tab's state lives in the store, so it survives while the tab is
+  // hidden and an MCP client can drive it too. A tab never touched yet reads
+  // as a fresh one until its first change creates the entry.
+  const [fresh] = useState(freshPingMonitor);
+  const stored = usePingMonitorStore((s) => s.monitors.get(paneId));
+  const patch = usePingMonitorStore((s) => s.patch);
+  const { targets, intervalMs, running, logging, latest: latestResults, history, logFileName } = stored ?? fresh;
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  const { latestResults, history, logFileName, clearLogFileName } = usePingMonitorEvents(paneId);
 
   // A new pane starts with the targets and interval the last one used.
   useEffect(() => {
     updateSettings('pingMonitorConfig', { targets, intervalMs });
   }, [targets, intervalMs, updateSettings]);
 
-  /** Start the backend monitor. Returns false when it did not start. */
-  const startMonitor = useCallback(async (list: string[], withLog: boolean): Promise<boolean> => {
-    // The backend refuses to write CSV into a folder that was never approved
-    // through a native dialog, so confirm it first — otherwise logging would
-    // silently do nothing. An approved folder returns true without a prompt.
-    let approved = false;
-    if (withLog && loggingPath) {
-      try {
-        approved = await tauriService.confirmLogDir(loggingPath);
-      } catch {
-        approved = false;
-      }
-      if (!approved) {
-        setLogging(false);
-        setError(t('panes.pingMonitor.loggingDirDenied'));
-      }
-    }
-    try {
-      await tauriService.pingMonitorStart(paneId, list, intervalMs, approved, approved ? loggingPath : '');
-      setRunning(true);
-      return true;
-    } catch (e) {
-      setError(String(e));
-      return false;
-    }
+  /** Start the backend monitor; recording follows the tab's setting. */
+  const startMonitor = useCallback(async (list: string[]) => {
+    const r = await startPingMonitor(paneId, list, intervalMs, loggingPath);
+    if (r.error) setError(r.error);
+    else if (r.loggingDenied) setError(t('panes.pingMonitor.loggingDirDenied'));
   }, [paneId, intervalMs, loggingPath, t]);
 
   const handleStart = useCallback(async () => {
@@ -87,33 +66,19 @@ export function PingMonitorPane({ paneId, active, onOpenLogSettings }: PingMonit
       return;
     }
     setError(null);
-    await startMonitor(targets, logging);
-  }, [targets, logging, startMonitor, t]);
+    await startMonitor(targets);
+  }, [targets, startMonitor, t]);
 
   const handleStop = useCallback(async () => {
-    try {
-      await tauriService.pingMonitorStop(paneId);
-      setRunning(false);
-    } catch (e) {
-      setError(String(e));
-    }
+    const e = await stopPingMonitor(paneId);
+    if (e) setError(e);
   }, [paneId]);
 
   /** Apply a new target list at once — while running the backend picks it up on the next round. */
   const applyTargets = useCallback(async (next: string[]) => {
-    setTargets(next);
-    if (!running) return;
-    try {
-      if (next.length === 0) {
-        await tauriService.pingMonitorStop(paneId);
-        setRunning(false);
-      } else {
-        await tauriService.pingMonitorUpdateTargets(paneId, next);
-      }
-    } catch (e) {
-      setError(String(e));
-    }
-  }, [paneId, running]);
+    const e = await setPingTargets(paneId, next);
+    if (e) setError(e);
+  }, [paneId]);
 
   const addFromText = useCallback((text: string) => {
     const added = parseTargets(text);
@@ -140,14 +105,9 @@ export function PingMonitorPane({ paneId, active, onOpenLogSettings }: PingMonit
   };
 
   const handleInterval = useCallback(async (ms: number) => {
-    setIntervalMs(ms);
-    if (!running) return;
-    try {
-      await tauriService.pingMonitorUpdateInterval(paneId, ms);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, [paneId, running]);
+    const e = await setPingInterval(paneId, ms);
+    if (e) setError(e);
+  }, [paneId]);
 
   // The backend decides about the CSV file when monitoring starts, so turning
   // it on or off while running restarts the monitor (a new file each time).
@@ -156,20 +116,16 @@ export function PingMonitorPane({ paneId, active, onOpenLogSettings }: PingMonit
       onOpenLogSettings?.();
       return;
     }
-    const next = !logging;
-    setLogging(next);
-    clearLogFileName();
+    patch(paneId, { logging: !logging, logFileName: null });
     setError(null);
     if (!running) return;
-    try {
-      await tauriService.pingMonitorStop(paneId);
-    } catch (e) {
-      setError(String(e));
+    const e = await stopPingMonitor(paneId);
+    if (e) {
+      setError(e);
       return;
     }
-    setRunning(false);
-    await startMonitor(targets, next);
-  }, [loggingPath, onOpenLogSettings, logging, running, paneId, startMonitor, targets, clearLogFileName]);
+    await startMonitor(targets);
+  }, [loggingPath, onOpenLogSettings, logging, running, paneId, patch, startMonitor, targets]);
 
   const statusLabel = (state: RowState) => {
     switch (state) {

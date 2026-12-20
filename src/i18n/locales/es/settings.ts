@@ -120,14 +120,13 @@ export const settings = {
   },
   // Settings → Credentials: named logins hosts can share (ADR-027).
   credentials: {
-    section: 'Conjuntos de credenciales',
     add: 'Añadir',
     empty: 'Aún no hay conjuntos de credenciales.',
     enableBadge: 'enable',
     usedBy_one: '{{count}} host',
     usedBy_other: '{{count}} hosts',
-    addTitle: 'Añadir conjunto de credenciales',
-    editTitle: 'Editar conjunto de credenciales',
+    addTitle: 'Añadir conjunto de credenciales ({{kind}})',
+    editTitle: 'Editar conjunto de credenciales ({{kind}})',
     nameLabel: 'Nombre',
     nameTaken: 'Ya existe un conjunto con este nombre.',
     decryptFailed: 'No se pudo descifrar este conjunto. Vuelva a introducir sus valores.',

@@ -13,19 +13,34 @@ import {
   updateCredentialSet,
   useCredentialSets,
 } from '../../hooks/useCredentialSets';
-import type { CredentialSet } from '../../types/appTypes';
+import { SnmpAuthFields } from '../SnmpAuthFields/SnmpAuthFields';
+import { BLANK_SNMP_AUTH, cleanSnmpAuth, decryptSnmpAuth, setHasSnmp } from '../../utils/hostSnmp';
+import type { CredentialSet, SnmpAuth } from '../../types/appTypes';
 import './CredentialSetsTab.css';
+
+/** A set holds one kind of login: SSH / Telnet, or SNMP. A host picks one of each. */
+type SetKind = 'login' | 'snmp';
+
+const kindOf = (set: CredentialSet): SetKind => (setHasSnmp(set) ? 'snmp' : 'login');
+
+/** Protocol names, left untranslated: the section headings and the dialog title share them. */
+const KIND_LABEL: Record<SetKind, string> = { login: 'SSH / Telnet', snmp: 'SNMP' };
 
 interface EditState {
   /** null = a new set. */
   id: string | null;
+  kind: SetKind;
   name: string;
   username: string;
   password: string;
   enablePassword: string;
+  /** The SNMP login of an SNMP set. Plaintext while editing. */
+  snmp: SnmpAuth;
 }
 
-const BLANK: EditState = { id: null, name: '', username: '', password: '', enablePassword: '' };
+const blank = (kind: SetKind): EditState => ({
+  id: null, kind, name: '', username: '', password: '', enablePassword: '', snmp: { ...BLANK_SNMP_AUTH },
+});
 
 /**
  * Settings → Credentials (ADR-027): the named logins hosts can point at.
@@ -69,24 +84,28 @@ export function CredentialSetsTab() {
     const seq = ++editSeqRef.current;
     setEditError(null);
     setLoadingEdit(true);
-    setEdit({ ...BLANK, id: set.id, name: set.name });
-    const r = await resolveCredentialSet(set.id);
+    const kind = kindOf(set);
+    setEdit({ ...blank(kind), id: set.id, name: set.name });
+    const [r, snmp] = await Promise.all([
+      kind === 'login' ? resolveCredentialSet(set.id) : Promise.resolve(null),
+      kind === 'snmp' && set.snmp ? decryptSnmpAuth(set.snmp) : Promise.resolve(null),
+    ]);
     // Fill in only the dialog this call opened. Closed or replaced meanwhile,
     // it is left alone: a late answer used to reopen a cancelled dialog with
     // the password filled in, or unlock another set's form before its own
     // decrypt was back (blank fields that Save would then write).
     if (seq !== editSeqRef.current) return;
     setLoadingEdit(false);
-    if (r.kind !== 'ok') {
+    if (kind === 'login' ? r?.kind !== 'ok' : !snmp) {
       setEditError(t('settings.credentials.decryptFailed'));
       return;
     }
     setEdit({
+      ...blank(kind),
       id: set.id,
       name: set.name,
-      username: r.username,
-      password: r.password,
-      enablePassword: r.enablePassword,
+      ...(r?.kind === 'ok' ? { username: r.username, password: r.password, enablePassword: r.enablePassword } : {}),
+      ...(snmp ? { snmp: { ...BLANK_SNMP_AUTH, ...snmp } } : {}),
     });
   };
 
@@ -99,11 +118,14 @@ export function CredentialSetsTab() {
 
   const handleSave = () => {
     if (!edit || !canSave) return;
+    // Only the fields of the set's own kind are written.
+    const login = edit.kind === 'login';
     const input = {
       name: edit.name,
-      username: edit.username,
-      password: edit.password,
-      enablePassword: edit.enablePassword,
+      username: login ? edit.username : '',
+      password: login ? edit.password : '',
+      enablePassword: login ? edit.enablePassword : '',
+      snmp: login ? undefined : cleanSnmpAuth(edit.snmp),
     };
     if (edit.id) updateCredentialSet(edit.id, input);
     else addCredentialSet(input);
@@ -121,60 +143,71 @@ export function CredentialSetsTab() {
 
   return (
     <>
-      <div className="settings-card">
-        <div className="cred-sets-head">
-          <h3 className="settings-section-title settings-section-title--first">
-            {t('settings.credentials.section')}
-          </h3>
-          <button
-            type="button"
-            className="settings-button"
-            onClick={() => {
-              setEditError(null);
-              setEdit({ ...BLANK });
-            }}
-          >
-            {t('settings.credentials.add')}
-          </button>
-        </div>
+      {(['login', 'snmp'] as const).map((kind) => {
+        const ofKind = sets.filter((set) => kindOf(set) === kind);
+        const title = KIND_LABEL[kind];
+        return (
+          <section key={kind} className="settings-card" aria-label={title}>
+            <div className="cred-sets-head">
+              <h3 className="settings-section-title settings-section-title--first">{title}</h3>
+              <button
+                type="button"
+                className="settings-button"
+                onClick={() => {
+                  setEditError(null);
+                  setEdit(blank(kind));
+                }}
+              >
+                {t('settings.credentials.add')}
+              </button>
+            </div>
 
-        {sets.length === 0 && <p className="settings-help-text">{t('settings.credentials.empty')}</p>}
+            {ofKind.length === 0 && <p className="settings-help-text">{t('settings.credentials.empty')}</p>}
 
-        {sets.length > 0 && (
-          <ul className="cred-sets-list">
-            {sets.map((set) => (
-              <li key={set.id} className="cred-sets-item">
-                <div className="cred-sets-item-main">
-                  <span className="cred-sets-name">{set.name}</span>
-                  <span className="cred-sets-user">{usernames[set.id] ?? ''}</span>
-                  {set.enablePassword && <span className="cred-sets-badge">{t('settings.credentials.enableBadge')}</span>}
-                  <span className="cred-sets-usage">
-                    {t('settings.credentials.usedBy', { count: usage[set.id] ?? 0 })}
-                  </span>
-                </div>
-                <div className="cred-sets-item-actions">
-                  <button type="button" className="settings-button" onClick={() => void openEdit(set)}>
-                    {t('common.edit')}
-                  </button>
-                  <button
-                    type="button"
-                    className="settings-button cred-sets-delete"
-                    onClick={() => setPendingDelete(set)}
-                  >
-                    {t('common.delete')}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+            {ofKind.length > 0 && (
+              <ul className="cred-sets-list">
+                {ofKind.map((set) => (
+                  <li key={set.id} className="cred-sets-item">
+                    <div className="cred-sets-item-main">
+                      <span className="cred-sets-name">{set.name}</span>
+                      {kind === 'login' && <span className="cred-sets-user">{usernames[set.id] ?? ''}</span>}
+                      {kind === 'login' && set.enablePassword && (
+                        <span className="cred-sets-badge">{t('settings.credentials.enableBadge')}</span>
+                      )}
+                      {kind === 'snmp' && set.snmp?.version && (
+                        <span className="cred-sets-badge">{set.snmp.version}</span>
+                      )}
+                      <span className="cred-sets-usage">
+                        {t('settings.credentials.usedBy', { count: usage[set.id] ?? 0 })}
+                      </span>
+                    </div>
+                    <div className="cred-sets-item-actions">
+                      <button type="button" className="settings-button" onClick={() => void openEdit(set)}>
+                        {t('common.edit')}
+                      </button>
+                      <button
+                        type="button"
+                        className="settings-button cred-sets-delete"
+                        onClick={() => setPendingDelete(set)}
+                      >
+                        {t('common.delete')}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
 
       <Dialog
         open={edit !== null}
         onClose={closeEdit}
-        title={edit?.id ? t('settings.credentials.editTitle') : t('settings.credentials.addTitle')}
-        width={400}
+        title={t(edit?.id ? 'settings.credentials.editTitle' : 'settings.credentials.addTitle', {
+          kind: KIND_LABEL[edit?.kind ?? 'login'],
+        })}
+        width={440}
         footer={
           <>
             <button type="button" className="btn-secondary" onClick={closeEdit}>
@@ -207,6 +240,7 @@ export function CredentialSetsTab() {
                 />
                 {nameTaken && <p className="cred-sets-field-error">{t('settings.credentials.nameTaken')}</p>}
               </div>
+              {edit.kind === 'login' && (<>
               <div className="cred-sets-field">
                 <label htmlFor="cred-set-user">{t('sessionDialog.usernameLabel')}</label>
                 <input
@@ -237,6 +271,12 @@ export function CredentialSetsTab() {
                   autoComplete="new-password"
                 />
               </div>
+              </>)}
+              {edit.kind === 'snmp' && (
+                <div className="cred-sets-snmp">
+                  <SnmpAuthFields value={edit.snmp} onChange={(snmp) => setEdit({ ...edit, snmp })} />
+                </div>
+              )}
               {editError !== null && <p className="cred-sets-field-error">{editError}</p>}
               {/* Enter submits; the visible buttons live in the footer. */}
               <button type="submit" hidden />
