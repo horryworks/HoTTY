@@ -254,6 +254,18 @@ describe('InterfaceTrafficPane', () => {
       expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe('');
     });
 
+    it('runs a picked device at its own interval and keeps that interval', async () => {
+      act(() => useSettingsStore.getState().update('snmpDevices', [{
+        host: '192.0.2.10', port: 161, version: 'v2c', username: '', securityLevel: 'authPriv',
+        authProtocol: 'sha256', privProtocol: 'aes128', contextName: '', intervalMs: 60000, sysName: 'sw-01',
+      }]));
+      renderPane(<InterfaceTrafficPane paneId="if-1" active />);
+      fireEvent.click(screen.getByRole('button', { name: 'sw-01 · 192.0.2.10' }));
+      await connect();
+      expect(mockStart).toHaveBeenCalledWith('if-1', expect.objectContaining({ host: '192.0.2.10' }), 60000);
+      expect(useSettingsStore.getState().snmpDevices[0].intervalMs).toBe(60000);
+    });
+
     it('offers no "remember the passwords" switch', () => {
       renderPane(<InterfaceTrafficPane paneId="if-1" active />);
       expect(screen.queryByRole('checkbox', { name: /Remember/ })).toBeNull();

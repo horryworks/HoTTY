@@ -38,6 +38,7 @@ export const notifications = {
     sessionLoggingUpdate: '無法更新工作階段記錄',
     sessionListener: '無法接收工作階段事件',
     clipboardCopy: '無法複製所選內容',
+    unencodable: '未傳送：文字中含有 {{encoding}} 無法表示的字元',
   },
   errorBoundary: {
     title: '發生錯誤',

@@ -24,9 +24,9 @@ use super::iap_tunnel::{
 use super::read_pump::{spawn_read_pump, ReadStep};
 use super::session_service::{
     abort_all, emit_iap_connect_progress, emit_session_data, emit_session_error,
-    emit_session_status, emit_to_owner, encoding_for, humanize_fs_error, humanize_pty_error,
-    humanize_read_error, humanize_spawn_error, join_or_abort, SessionError, SessionService,
-    StreamDecoder, DISCONNECT_DRAIN_MS,
+    emit_session_status, emit_to_owner, humanize_fs_error, humanize_pty_error, humanize_read_error,
+    humanize_spawn_error, join_or_abort, SessionError, SessionService, StreamDecoder,
+    DISCONNECT_DRAIN_MS,
 };
 
 // ---------------------------------------------------------------------------
@@ -40,6 +40,7 @@ pub struct GcloudIapConfig {
     pub zone: String,
     pub instance: String,
 
+    /// Accepted and ignored: a ConPTY always speaks UTF-8 (see `write`).
     #[serde(default = "default_encoding")]
     pub encoding: String,
 
@@ -1945,7 +1946,6 @@ enum WriterCmd {
 
 pub struct GcloudIapSession {
     config: GcloudIapConfig,
-    encoding: &'static encoding_rs::Encoding,
     writer_tx: Option<mpsc::Sender<WriterCmd>>,
     join: Vec<JoinHandle<()>>,
     /// Live `gcloud compute start-iap-tunnel` subprocess. Held for the
@@ -1961,10 +1961,8 @@ pub struct GcloudIapSession {
 
 impl GcloudIapSession {
     pub fn new(config: GcloudIapConfig) -> Self {
-        let encoding = encoding_for(&config.encoding);
         Self {
             config,
-            encoding,
             writer_tx: None,
             join: Vec::new(),
             tunnel_child: None,
@@ -2234,7 +2232,7 @@ impl SessionService for GcloudIapSession {
 
         // --- Reader thread + coalescing emitter (see services::read_pump) ---
         // Keeps a character split across two reads intact.
-        let mut decoder = StreamDecoder::new(self.encoding);
+        let mut decoder = StreamDecoder::new(encoding_rs::UTF_8);
         let mut reader = reader;
         let mut buf = vec![0u8; 32 * 1024];
         let mut total_bytes: u64 = 0;
@@ -2296,11 +2294,12 @@ impl SessionService for GcloudIapSession {
         Ok(())
     }
 
+    /// Sent as UTF-8, whatever the encoding setting says: ConPTY reads its
+    /// input as UTF-8. In Shift_JIS the second byte of `ポ` is `|`, so the
+    /// shell ran what followed it as a command of its own.
     async fn write(&mut self, data: &[u8]) -> Result<(), SessionError> {
         if let Some(ref tx) = self.writer_tx {
-            let text = String::from_utf8_lossy(data);
-            let (encoded, _enc, _had_errors) = self.encoding.encode(&text);
-            tx.send(WriterCmd::Bytes(encoded.into_owned()))
+            tx.send(WriterCmd::Bytes(data.to_vec()))
                 .await
                 .map_err(|_| SessionError::Other("writer channel closed".into()))?;
         }
@@ -2314,9 +2313,8 @@ impl SessionService for GcloudIapSession {
         Ok(())
     }
 
-    fn set_encoding(&mut self, encoding: &str) {
-        self.encoding = encoding_for(encoding);
-    }
+    /// Nothing to change: a ConPTY always speaks UTF-8 (see `write`).
+    fn set_encoding(&mut self, _encoding: &str) {}
 
     async fn disconnect(&mut self) -> Result<(), SessionError> {
         self.cancel.cancel();
@@ -2374,6 +2372,23 @@ impl Drop for GcloudIapSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn input_is_utf8_whatever_the_encoding_setting() {
+        let mut session = GcloudIapSession::new(
+            serde_json::from_str(
+            r#"{"project":"my-project-123","zone":"us-central1-a","instance":"vm-01","encoding":"shift_jis"}"#,
+        ).unwrap(),
+        );
+        session.set_encoding("shift_jis");
+        let (tx, mut rx) = mpsc::channel(1);
+        session.writer_tx = Some(tx);
+        session.write("echo ポcalc\r".as_bytes()).await.unwrap();
+        match rx.recv().await {
+            Some(WriterCmd::Bytes(b)) => assert_eq!(b, "echo ポcalc\r".as_bytes()),
+            _ => panic!("expected bytes"),
+        }
+    }
 
     fn cfg(project: &str, zone: &str, instance: &str) -> GcloudIapConfig {
         GcloudIapConfig {

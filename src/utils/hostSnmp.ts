@@ -86,6 +86,16 @@ export async function decryptSnmpAuth(auth: SnmpAuth): Promise<SnmpAuth | null> 
     return out;
 }
 
+/**
+ * True when a host can be asked over SNMP: it has a login of its own, or a set
+ * that still holds one. A host whose set was deleted keeps its port only.
+ */
+export function hostHasSnmpLogin(entry: HostEntry | undefined): boolean {
+    const snmp = entry?.snmp;
+    if (!snmp) return false;
+    return snmp.credentialId ? !!findCredentialSet(snmp.credentialId)?.snmp?.version : !!snmp.version;
+}
+
 export type HostSnmpResult =
     | { kind: 'ok'; config: SnmpConfig }
     /** The host has no SNMP settings. */

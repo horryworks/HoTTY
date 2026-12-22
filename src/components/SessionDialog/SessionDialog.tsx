@@ -7,6 +7,7 @@ import {
     snmpAuthOf,
     snmpFormFrom,
     snmpFromForm,
+    snmpPortInvalid,
     type SnmpForm,
 } from '../../utils/hostSnmp';
 import { HostSnmpFields } from '../HostSnmpFields/HostSnmpFields';
@@ -967,9 +968,16 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         };
 
         hostManager.editNode(selectedHostId, { name: displayName, entry });
-        // What was saved is the new clean state.
+        // What was saved is the new clean state. A login typed over one that
+        // could not be decrypted has replaced it.
+        if (snmpDirty) setSnmpUnreadable(false);
         setSnmpOriginal(JSON.stringify(snmpForm));
     };
+
+    // Only a saved host holds SNMP settings (Interface Traffic and MCP start
+    // from them). A bad port is stopped here: it would be stored as 161.
+    const showSnmp = selectedHostId !== null && originalState !== null && (protocol === 'ssh' || protocol === 'telnet');
+    const snmpPortBad = showSnmp && snmpPortInvalid(snmpForm);
 
     // --- Submit: connect ---
     const handleSubmit = async (e: React.FormEvent) => {
@@ -998,6 +1006,8 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                 if (/[\r\n\0]/.test(username)) {
                     return t('sessionDialog.validation.usernameInvalidNewline');
                 }
+                // Enter submits the form even while the Connect button is disabled.
+                if (snmpPortBad) return `SNMP: ${t('sessionDialog.validation.portRange')}`;
             }
             return null;
         })();
@@ -1211,7 +1221,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         setPrivateKeyPath(value);
     };
 
-    const canSubmit = (() => {
+    const canSubmit = !snmpPortBad && (() => {
         switch (protocol) {
             case 'ssh':
                 return host.trim().length > 0 && parseInt(port) > 0 && parseInt(port) <= 65535
@@ -1565,8 +1575,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                     </div>
                 )}
 
-                {/* SNMP — only a saved host holds it (Interface Traffic and MCP start from it). */}
-                {selectedHostId !== null && originalState !== null && (protocol === 'ssh' || protocol === 'telnet') && (
+                {showSnmp && (
                     <HostSnmpFields value={snmpForm} onChange={setSnmpForm} unreadable={snmpUnreadable && !snmpDirty} />
                 )}
             </fieldset>
@@ -1577,7 +1586,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                         type="button"
                         className="btn-secondary"
                         onClick={handleSave}
-                        disabled={!isDirty || isDecrypting}
+                        disabled={!isDirty || isDecrypting || snmpPortBad}
                         title={isDirty ? t('sessionDialog.saveTitleDirty') : t('sessionDialog.saveTitleClean')}
                     >
                         {t('common.save')}

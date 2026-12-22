@@ -38,6 +38,7 @@ export const notifications = {
     sessionLoggingUpdate: 'No se pudo actualizar el registro de la sesión',
     sessionListener: 'No se pudieron recibir los eventos de sesión',
     clipboardCopy: 'No se pudo copiar la selección',
+    unencodable: 'No enviado: el texto tiene un carácter que {{encoding}} no puede representar',
   },
   errorBoundary: {
     title: 'Algo salió mal',

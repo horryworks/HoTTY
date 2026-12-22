@@ -39,6 +39,7 @@ export const notifications = {
     sessionLoggingUpdate: '无法更新会话日志记录',
     sessionListener: '无法接收会话事件',
     clipboardCopy: '无法复制所选内容',
+    unencodable: '未发送：文本中含有 {{encoding}} 无法表示的字符',
   },
   errorBoundary: {
     title: '出现了问题',

@@ -39,6 +39,7 @@ export const notifications = {
     sessionLoggingUpdate: 'Could not update session logging',
     sessionListener: 'Could not listen for session events',
     clipboardCopy: 'Could not copy the selection',
+    unencodable: 'Not sent: the text has a character that {{encoding}} cannot represent',
   },
   errorBoundary: {
     title: 'Something went wrong',

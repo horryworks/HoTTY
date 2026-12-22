@@ -110,13 +110,14 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
 
   /** Fill the form from a device typed in before. Its secrets were never kept. */
   const pickDevice = useCallback((d: SnmpSavedDevice) => {
-    setHostId('');
+    // Its interval goes to the store too: that is the one a start uses.
+    patchStore(paneId, { hostId: '', intervalMs: d.intervalMs });
     setForm({ ...DEFAULT_SNMP_DEVICE, ...d });
     setCommunity('');
     setAuthPassword('');
     setPrivPassword('');
     setError(null);
-  }, [setHostId]);
+  }, [paneId, patchStore]);
 
   /** Use a host-tree host's SNMP settings ('' = back to typing them in). */
   const pickHost = useCallback((id: string) => {
@@ -181,7 +182,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
       setError(failed);
       return;
     }
-    if (!hostId) saveDevice(form);
+    if (!hostId) saveDevice({ ...form, intervalMs: intervalChoice });
   }, [paneId, form, hostId, intervalChoice, resolveConfig, saveDevice]);
 
   const handleStop = useCallback(async () => {

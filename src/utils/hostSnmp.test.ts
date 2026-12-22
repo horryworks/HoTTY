@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NO_SNMP_FORM, cleanSnmpAuth, resolveHostSnmp, setHasLogin, setHasSnmp, snmpConfigFor, snmpFormFrom, snmpFromForm, snmpPortInvalid } from './hostSnmp';
+import { NO_SNMP_FORM, cleanSnmpAuth, hostHasSnmpLogin, resolveHostSnmp, setHasLogin, setHasSnmp, snmpConfigFor, snmpFormFrom, snmpFromForm, snmpPortInvalid } from './hostSnmp';
 import { findCredentialSet } from '../hooks/useCredentialSets';
 import type { CredentialSet, HostEntry } from '../types/appTypes';
 
@@ -34,6 +34,19 @@ describe('cleanSnmpAuth', () => {
       .toEqual({ version: 'v3', username: 'mon', securityLevel: 'authNoPriv', authProtocol: 'sha1', authPassword: 'a' });
     expect(cleanSnmpAuth({ version: 'v3', username: '', securityLevel: 'noAuthNoPriv', authPassword: 'a' }))
       .toEqual({ version: 'v3', username: undefined, securityLevel: 'noAuthNoPriv' });
+  });
+});
+
+describe('hostHasSnmpLogin', () => {
+  it('needs a login of the host\'s own, or a set that still holds one', () => {
+    expect(hostHasSnmpLogin(undefined)).toBe(false);
+    expect(hostHasSnmpLogin(host(undefined))).toBe(false);
+    expect(hostHasSnmpLogin(host({ port: 161, version: 'v2c' }))).toBe(true);
+    // Deleting a set leaves the port behind.
+    expect(hostHasSnmpLogin(host({ port: 161, credentialId: undefined }))).toBe(false);
+    expect(hostHasSnmpLogin(host({ port: 161, credentialId: 'gone' }))).toBe(false);
+    vi.mocked(findCredentialSet).mockReturnValue({ id: 'c1', name: 'corp', snmp: { version: 'v2c' } });
+    expect(hostHasSnmpLogin(host({ port: 161, credentialId: 'c1' }))).toBe(true);
   });
 });
 

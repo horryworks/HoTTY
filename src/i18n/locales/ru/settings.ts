@@ -82,7 +82,7 @@ export const settings = {
     // Отображение терминала
     terminalDisplaySection: 'Отображение терминала',
     defaultEncoding: 'Кодировка по умолчанию',
-    defaultEncodingHelp: 'Применяется к новым подключениям.',
+    defaultEncodingHelp: 'Применяется к новым подключениям SSH, Telnet и последовательного порта.',
   },
   protocols: {
     // SSH

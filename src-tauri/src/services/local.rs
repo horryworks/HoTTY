@@ -11,9 +11,9 @@ use tokio_util::sync::CancellationToken;
 use super::path_safety::is_unc_path;
 use super::read_pump::{spawn_read_pump, ReadStep};
 use super::session_service::{
-    abort_all, emit_session_status, encoding_for, humanize_pty_error, humanize_read_error,
-    humanize_spawn_error, join_or_abort, resolve_initial_pty_size, SessionError, SessionService,
-    StreamDecoder, DISCONNECT_DRAIN_MS,
+    abort_all, emit_session_status, humanize_pty_error, humanize_read_error, humanize_spawn_error,
+    join_or_abort, resolve_initial_pty_size, SessionError, SessionService, StreamDecoder,
+    DISCONNECT_DRAIN_MS,
 };
 
 // ---------------------------------------------------------------------------
@@ -30,6 +30,7 @@ pub struct LocalConfig {
     #[serde(default)]
     pub shell_path: Option<String>,
 
+    /// Accepted and ignored: a ConPTY always speaks UTF-8 (see `write`).
     #[serde(default = "default_encoding")]
     pub encoding: String,
 }
@@ -129,7 +130,6 @@ enum WriterCmd {
 
 pub struct LocalSession {
     config: LocalConfig,
-    encoding: &'static encoding_rs::Encoding,
     writer_tx: Option<mpsc::Sender<WriterCmd>>,
     /// Kills the child shell on disconnect so the PTY closes and the blocking
     /// `reader.read()` returns EOF. Without it an idle shell leaks its process
@@ -143,10 +143,8 @@ pub struct LocalSession {
 
 impl LocalSession {
     pub fn new(config: LocalConfig) -> Self {
-        let encoding = encoding_for(&config.encoding);
         Self {
             config,
-            encoding,
             writer_tx: None,
             killer: None,
             join: Vec::new(),
@@ -293,7 +291,7 @@ impl SessionService for LocalSession {
 
         // --- Reader thread + coalescing emitter (see services::read_pump) ---
         // Keeps a character split across two reads intact.
-        let mut decoder = StreamDecoder::new(self.encoding);
+        let mut decoder = StreamDecoder::new(encoding_rs::UTF_8);
         let mut reader = reader;
         let mut buf = vec![0u8; 32 * 1024];
         // Moved into the closure so the pty master stays open for exactly as
@@ -321,11 +319,12 @@ impl SessionService for LocalSession {
         Ok(())
     }
 
+    /// Sent as UTF-8, whatever the encoding setting says: ConPTY reads its
+    /// input as UTF-8. In Shift_JIS the second byte of `ポ` is `|`, so the
+    /// shell ran what followed it as a command of its own.
     async fn write(&mut self, data: &[u8]) -> Result<(), SessionError> {
         if let Some(ref tx) = self.writer_tx {
-            let text = String::from_utf8_lossy(data);
-            let (encoded, _enc, _had_errors) = self.encoding.encode(&text);
-            tx.send(WriterCmd::Bytes(encoded.into_owned()))
+            tx.send(WriterCmd::Bytes(data.to_vec()))
                 .await
                 .map_err(|_| SessionError::Other("writer channel closed".into()))?;
         }
@@ -339,9 +338,8 @@ impl SessionService for LocalSession {
         Ok(())
     }
 
-    fn set_encoding(&mut self, encoding: &str) {
-        self.encoding = encoding_for(encoding);
-    }
+    /// Nothing to change: a ConPTY always speaks UTF-8 (see `write`).
+    fn set_encoding(&mut self, _encoding: &str) {}
 
     async fn disconnect(&mut self) -> Result<(), SessionError> {
         // Kill the child FIRST: this closes the PTY and makes the blocking
@@ -381,6 +379,21 @@ impl Drop for LocalSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn input_is_utf8_whatever_the_encoding_setting() {
+        let mut session = LocalSession::new(
+            serde_json::from_str(r#"{"shellType":"cmd","encoding":"shift_jis"}"#).unwrap(),
+        );
+        session.set_encoding("shift_jis");
+        let (tx, mut rx) = mpsc::channel(1);
+        session.writer_tx = Some(tx);
+        session.write("echo ポcalc\r".as_bytes()).await.unwrap();
+        match rx.recv().await {
+            Some(WriterCmd::Bytes(b)) => assert_eq!(b, "echo ポcalc\r".as_bytes()),
+            _ => panic!("expected bytes"),
+        }
+    }
 
     #[test]
     fn config_validates_shell_types() {

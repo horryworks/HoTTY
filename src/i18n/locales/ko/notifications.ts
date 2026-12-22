@@ -39,6 +39,7 @@ export const notifications = {
     sessionLoggingUpdate: '세션 로깅을 업데이트하지 못했습니다',
     sessionListener: '세션 이벤트를 수신하지 못했습니다',
     clipboardCopy: '선택 영역을 복사하지 못했습니다',
+    unencodable: '전송하지 않음: {{encoding}}(으)로 표현할 수 없는 문자가 있습니다',
   },
   errorBoundary: {
     title: '문제가 발생했습니다',

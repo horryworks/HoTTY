@@ -28,6 +28,8 @@ export interface TrafficDevice {
   host: string;
   port: number;
   version: SnmpVersion;
+  /** The host-tree host it was started from; '' = typed by hand. */
+  hostId: string;
 }
 
 export interface TrafficMonitorEntry {
@@ -35,7 +37,7 @@ export interface TrafficMonitorEntry {
   started: boolean;
   /** The pane shows its connection form rather than the device view. */
   editing: boolean;
-  /** The host-tree host whose SNMP settings are used; '' = typed by hand. */
+  /** The host-tree host chosen for the next start; '' = typed by hand. The rows belong to `device.hostId`. */
   hostId: string;
   device: TrafficDevice | null;
   intervalMs: number;
@@ -138,6 +140,15 @@ export const useInterfaceTrafficStore = create<InterfaceTrafficStore>()((set) =>
       return { monitors: next };
     }),
 }));
+
+/**
+ * The host-tree host the tab's rows came from ('' = none). Not `hostId`, which
+ * already names the next host while the last device's rows are still here. A tab
+ * that never watched anything has no rows, so it names the host tried.
+ */
+export function watchedHostId(e: TrafficMonitorEntry | undefined): string {
+  return e?.device ? e.device.hostId : (e?.hostId ?? '');
+}
 
 /** The watcher ends on its own when it cannot connect, so "running" is what was started minus what the backend says has ended. */
 export function isTrafficRunning(e: TrafficMonitorEntry | undefined): boolean {

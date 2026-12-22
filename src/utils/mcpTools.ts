@@ -10,12 +10,12 @@ import type { IMarker, Terminal } from '@xterm/xterm';
 import type { HostTreeNode, LocalShellChoice, McpRequest, ProtocolId, SessionRecordStatus, SnmpDataPayload } from '../types/appTypes';
 import type { AnyConfig } from '../hooks/useSessionManager';
 import { redactSecrets } from './redaction';
-import { DEFAULT_SNMP_PORT } from './hostSnmp';
+import { DEFAULT_SNMP_PORT, hostHasSnmpLogin } from './hostSnmp';
 import { classifyCommandSafety } from './commandSafety';
 import { localShellName } from './localShellPayload';
 import { summarize, timeOfDay } from '../components/PingMonitorPane/pingStats';
 import type { PingMonitorEntry } from '../stores/pingMonitorStore';
-import { isTrafficRunning, type TrafficMonitorEntry } from '../stores/interfaceTrafficStore';
+import { isTrafficRunning, watchedHostId, type TrafficMonitorEntry } from '../stores/interfaceTrafficStore';
 import { adminStatusKey, operStatusKey } from './trafficFormat';
 import i18n from '../i18n';
 
@@ -228,7 +228,7 @@ function describeTrafficMonitor(m: McpTrafficMonitor, inUseOnly: boolean) {
   return {
     monitor_id: m.monitorId,
     pane: m.pane,
-    host_id: e?.hostId || null,
+    host_id: watchedHostId(e) || null,
     host_name: m.hostName,
     device: e?.device ? `${e.device.host}:${e.device.port}` : null,
     snmp_version: e?.device?.version ?? null,
@@ -556,8 +556,8 @@ export class McpToolRunner {
               protocol: n.entry!.protocol,
               host: n.entry!.host,
               port: n.entry!.port,
-              // Only whether it has SNMP settings: never the login itself.
-              snmp: !!n.entry!.snmp,
+              // Only whether it has an SNMP login: never the login itself.
+              snmp: hostHasSnmpLogin(n.entry),
             })),
           local_shells: shells
             .filter((s) => !q || s.name.toLowerCase().includes(q) || s.choice.protocol.includes(q))
@@ -719,6 +719,10 @@ export class McpToolRunner {
           pane: existing?.pane ?? null,
           detail: `${i18n.t('dialogs.mcp.pingEvery', { seconds })}\n${targets.join('\n')}`,
         });
+        // The user may have closed the tab while the question was open.
+        if (id && !this.api.pingMonitors().some((m) => m.monitorId === id)) {
+          throw new McpRefusal(`the Ping Monitor \`${id}\` was closed before it could start`);
+        }
         const monitorId = id ?? this.api.openPingMonitor();
         if (!monitorId) throw new McpRefusal('the Ping Monitor is turned off in HoTTY (Settings → Features)');
         const err = await this.api.startPingMonitor(monitorId, targets, seconds * 1000);
@@ -755,7 +759,7 @@ export class McpToolRunner {
         }
         const node = hostsOf(this.api.hostTree()).find((n) => n.id === hostId);
         if (!node) throw new McpRefusal(`no host with host_id \`${hostId}\`; call list_hosts`);
-        if (!node.entry!.snmp) {
+        if (!hostHasSnmpLogin(node.entry)) {
           throw new McpRefusal('that host has no SNMP settings (list_hosts shows snmp: false); the user sets them in HoTTY, in the host form (SNMP)');
         }
         const id = typeof a.monitor_id === 'string' ? a.monitor_id : null;
@@ -765,8 +769,12 @@ export class McpToolRunner {
           kind: 'traffic',
           target: node.name,
           pane: existing?.pane ?? null,
-          detail: `SNMP ${node.entry!.host.trim()}:${node.entry!.snmp.port || DEFAULT_SNMP_PORT}\n${i18n.t('dialogs.mcp.pingEvery', { seconds })}`,
+          detail: `SNMP ${node.entry!.host.trim()}:${node.entry!.snmp?.port || DEFAULT_SNMP_PORT}\n${i18n.t('dialogs.mcp.pingEvery', { seconds })}`,
         });
+        // The user may have closed the tab while the question was open.
+        if (id && !this.api.trafficMonitors().some((m) => m.monitorId === id)) {
+          throw new McpRefusal(`the Interface Traffic tab \`${id}\` was closed before it could start`);
+        }
         const monitorId = id ?? this.api.openInterfaceTraffic();
         if (!monitorId) throw new McpRefusal('Interface Traffic is turned off in HoTTY (Settings → Features)');
         const err = await this.api.startInterfaceTraffic(monitorId, hostId, seconds * 1000);

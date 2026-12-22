@@ -46,7 +46,7 @@ pub enum BackgroundError {
     UnsupportedType,
     #[error("The image is larger than 20 MB")]
     TooLarge,
-    #[error("Could not copy the image: {0}")]
+    #[error("{}", crate::services::session_service::humanize_fs_error("the image", .0))]
     Io(#[from] std::io::Error),
 }
 

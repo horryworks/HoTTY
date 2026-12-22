@@ -1,5 +1,56 @@
 # Release Notes
 
+## v2.2.0
+
+**AI apps such as Claude Desktop and LM Studio now drive HoTTY over MCP, and the built-in AI Chat is gone. The Web Browser pane, prompt markers and Markdown rendering are removed too. SNMP logins live on hosts in the host tree, and a Shift_JIS shell can no longer run a different command from the one shown.**
+
+Rolls up v2.2.0-beta1 and beta2, plus the fixes below. HoTTY's job changes from "a terminal with AI inside" to "a terminal that AI apps can operate safely": the AI app does the thinking, and HoTTY runs the terminal and asks you before anything reaches a device.
+
+**Before you update:** Web Browser bookmarks and saved AI keys are deleted on first start, and passwords and cookies the Web Browser pane saved can only be cleared from inside v2.1.x. See **Removed**.
+
+**After you update:** set your SNMP community or v3 login again, on the host in the host tree.
+
+### Removed
+
+- **AI Chat and everything built on it.** The AI Chat pane and its own window, the five providers (Gemini, Vertex AI, Anthropic, OpenAI, local LLM), Ask AI on a selection, Interactive and Watch modes, AI-opened terminals, and the AI tab in Settings. **Saved API keys, AI settings and the data-sharing consent are deleted on first start.** Chat transcripts already in your log folder are left alone.
+- **The Web Browser pane and its bookmarks.** Bookmarks are deleted on first start; there is no export. **Passwords and cookies the pane saved stay in HoTTY's WebView2 profile** — to remove them, open the Web Browser pane in v2.1.x and clear its browsing data *before* updating.
+- **Prompt markers.** The coloured marks on a pane's right edge, click-to-select a command's output, and the prompt pattern settings in Settings → Appearance are gone. Select text by dragging as usual.
+- **Markdown rendering.** The Log Viewer opens `.md` files as plain text, and Settings → Versions shows release notes as plain text.
+- **Passwords in Interface Traffic's "Used before" list.** The list keeps the devices but no longer stores their logins; the ones saved there are deleted on first start.
+
+### New Features
+
+- **AI apps can open a shell on this PC.** Over MCP, `list_hosts` also lists the shells HoTTY found (PowerShell, Command Prompt, each WSL distribution, Git Bash), and `connect` opens one in a new tab after you approve it in HoTTY. The app cannot name a shell or path HoTTY did not find itself.
+- **Ping Monitor over MCP.** `list_ping_monitors` shows each monitor's targets with loss and reply times, `start_ping_monitor` starts one after you approve it, and `stop_ping_monitor` stops one. A monitor keeps collecting results while its tab is hidden.
+- **Interface Traffic over MCP.** `list_interface_traffic` shows each port's rates, utilisation, errors and discards; `start_interface_traffic` starts watching a host that has SNMP set up, after you approve it; `stop_interface_traffic` stops it. The app passes only the host; the community never leaves HoTTY, and `list_hosts` says only whether a host has SNMP.
+- **SNMP settings on hosts.** A saved host's form in the connection dialog, and **Add Host** in the host tree, have an **SNMP** section: version, port and the community or v3 login. Interface Traffic can then watch that host by picking it from the host tree.
+- **SNMP credential sets.** **Settings → Credentials** has two lists, **SSH / Telnet** and **SNMP**, each with its own **Add**. A host picks its login set and its SNMP set separately.
+- **The command lists moved to Settings → MCP** as **Marked safe** and **Marked with a warning**. They only label a command in the approval dialog; every command still asks.
+
+### Improvements
+
+- **Command Prompt, PowerShell, Git Bash, WSL and GCP IAP tabs always use UTF-8.** The encoding setting now applies to SSH, Telnet and serial only. Windows' own terminal layer speaks UTF-8, so Japanese typed in these tabs is sent correctly even when Shift_JIS or EUC-JP is the default.
+- **Host tree exports carry SNMP logins** the same way as other logins: included with **Include usernames and passwords**, encrypted with the export password, and left out when it is off.
+- **MCP refusals say how to fix the call.** A wrong session, log or host id names the tool that lists valid ones, and a request you refused says not to retry it. This helps smaller local models.
+- **The first MCP client choice reads "Claude Desktop / LM Studio / Cline (mcpServers)"** — the same snippet works for any app that uses the `mcpServers` settings format.
+- **Failures are explained in words** when gcloud cannot start, a background image cannot be copied, or a firewall rule is not added, instead of showing the system's raw error.
+- **Smaller app.** Dropping the AI providers and the browser removed several dependencies (`marked`, `dompurify`, `jsonwebtoken`, `webview2-com`).
+
+### Bug Fixes
+
+- **Text the session's encoding cannot carry is no longer sent as something else.** On a Shift_JIS or EUC-JP session, a character such as `é` went out as `&#233;`. HoTTY now sends nothing and says so. If a Telnet auto-login name or password has such a character, the login is skipped and the terminal shows why.
+- **A change to the host tree or the credential sets in one window reaches the other windows.** The other windows kept the old tree, and saving there silently overwrote the change.
+
+### Security
+
+- **A Shift_JIS shell tab ran a different command from the one shown.** With Shift_JIS as the default encoding, the second byte of some Japanese characters reached Command Prompt, PowerShell or WSL as `|` or another shell symbol. A command an AI app asked for could read `echo ポcalc` in the approval dialog and run `calc`. These tabs now use UTF-8, where this cannot happen. **An SSH, Telnet or serial device must still use the encoding you picked for it.**
+- **SNMP communities and v3 passwords are stored only DPAPI-encrypted on hosts and credential sets,** and the old per-device copies are deleted.
+- **Text that comes from a device (interface descriptions, system name, SNMP errors) is masked like terminal output** before an AI app reads it.
+- **Nothing renders Markdown any more,** so the path behind the login-hash (NTLM) leaks fixed in v2.1.6 is gone as a whole.
+- **The AI providers' addresses are removed from the app's network allow-list (CSP),** and the permission to close a window from code, which only the AI window used, is no longer granted.
+- **Development tools updated:** `vite` 8.1.7 (GHSA-p4f5-76q4-ffq7), `semver` 7.8.6 / 6.3.2 (GHSA-rfgr-cjwv-66j6) and `parse5` 8.1.1 (GHSA-wp8c-jm64-5g84). They are used only to build and test HoTTY and are not part of the installed app.
+- **v2.1.x will not receive security fixes any more.** If you stay on v2.1.x for AI Chat, plan to move.
+
 ## v2.2.0-beta2
 
 **SNMP logins now live on hosts in the host tree, and AI apps can start, read and stop the Ping Monitor and Interface Traffic over MCP.**

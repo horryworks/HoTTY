@@ -82,7 +82,7 @@ export const settings = {
     // Terminal Display
     terminalDisplaySection: '터미널 표시',
     defaultEncoding: '기본 인코딩',
-    defaultEncodingHelp: '새 연결에 적용됩니다.',
+    defaultEncodingHelp: '새 SSH, Telnet, 시리얼 연결에 적용됩니다.',
   },
   protocols: {
     // SSH

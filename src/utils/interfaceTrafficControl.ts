@@ -17,17 +17,24 @@ export async function startInterfaceTraffic(
   hostId: string,
 ): Promise<string | null> {
   const store = useInterfaceTrafficStore.getState();
-  store.patch(paneId, {
-    hostId,
-    device: { host: config.host, port: config.port, version: config.version },
-    intervalMs,
-  });
+  // The tab must be known before the watcher's first event. What it watches is
+  // written only once the start succeeds: a refused start leaves the old
+  // watcher polling, and its rows must keep the old device's name. A tab that
+  // never watched anything has no rows to mislabel, so it shows the host tried.
+  const watchedBefore = !!store.monitors.get(paneId)?.device;
+  store.patch(paneId, watchedBefore ? {} : { hostId, intervalMs });
   try {
     await tauriService.snmpWatcherStart(paneId, config, intervalMs);
   } catch (e) {
     return String(e);
   }
-  useInterfaceTrafficStore.getState().patch(paneId, { started: true, editing: false });
+  useInterfaceTrafficStore.getState().patch(paneId, {
+    hostId,
+    device: { host: config.host, port: config.port, version: config.version, hostId },
+    intervalMs,
+    started: true,
+    editing: false,
+  });
   return null;
 }
 

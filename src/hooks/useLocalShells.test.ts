@@ -11,7 +11,7 @@ vi.mock('../services/tauriService', async (importOriginal) => {
     return { ...actual, tauriService: { ...actual.tauriService, ...shells } };
 });
 
-import { useLocalShells, resetLocalShellsCache, detectLocalShells } from './useLocalShells';
+import { useLocalShells, resetLocalShellsCache, detectLocalShells, LOCAL_SHELL_CHECK_MS } from './useLocalShells';
 
 const GIT_BASH = 'C:/Program Files/Git/bin/bash.exe';
 
@@ -152,5 +152,19 @@ describe('detectLocalShells', () => {
         shells.listWslDistributions.mockRejectedValue(new Error('wsl.exe not found'));
         shells.detectGitBash.mockRejectedValue(new Error('search failed'));
         await expect(detectLocalShells()).resolves.toEqual({ wslDistros: [], gitBashPath: null });
+    });
+
+    it('does not wait forever for a hung wsl.exe, and keeps the other answer', async () => {
+        vi.useFakeTimers();
+        try {
+            shells.listWslDistributions.mockReturnValue(new Promise(() => {}));
+            shells.detectGitBash.mockResolvedValue(GIT_BASH);
+            const answer = vi.fn();
+            void detectLocalShells().then(answer);
+            await vi.advanceTimersByTimeAsync(LOCAL_SHELL_CHECK_MS);
+            expect(answer).toHaveBeenCalledWith({ wslDistros: [], gitBashPath: GIT_BASH });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

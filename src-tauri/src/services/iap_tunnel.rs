@@ -311,7 +311,9 @@ async fn run_gcloud_with_timeout(args: &[&str], timeout_secs: u64) -> Result<Str
         }
         Ok(Err(e)) => {
             log::warn!("run_gcloud: spawn/io error after {elapsed:?}: {e}");
-            return Err(format!("Failed to run gcloud: {e}"));
+            return Err(crate::services::session_service::humanize_spawn_error(
+                "gcloud", &e,
+            ));
         }
         Ok(Ok(out)) => out,
     };
@@ -424,7 +426,9 @@ pub async fn run_auth_login() -> Result<(), String> {
         }
         Err(e) => {
             log::warn!("gcp-cache: failed to launch `gcloud auth login`: {e}");
-            Err(format!("Failed to launch gcloud auth login: {e}"))
+            Err(crate::services::session_service::humanize_spawn_error(
+                "gcloud", &e,
+            ))
         }
     }
 }

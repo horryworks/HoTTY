@@ -16,8 +16,8 @@ use super::jumpbox::{establish_tunnel, JumpboxConfig, JumpboxHandler};
 use super::read_pump::MAX_COALESCE_BYTES;
 use super::session_service::{
     abort_all, emit_session_data, emit_session_error, emit_session_pty_size, emit_session_status,
-    encoding_for, humanize_io_error, humanize_read_error, join_or_abort, resolve_initial_pty_size,
-    SessionError, SessionService, StreamDecoder, DISCONNECT_DRAIN_MS,
+    encode_text, encoding_for, humanize_io_error, humanize_read_error, join_or_abort,
+    resolve_initial_pty_size, SessionError, SessionService, StreamDecoder, DISCONNECT_DRAIN_MS,
 };
 
 // --- Telnet protocol constants -----------------------------------------
@@ -261,11 +261,13 @@ impl IacParser {
 /// Text as it goes on the wire: encoded to the session's encoding, with every
 /// 0xFF doubled (telnet IAC escaping). Typed input and the auto-login both go
 /// through here, so a login that works when typed also works automatically.
-fn encode_for_wire(encoding: &'static encoding_rs::Encoding, text: &str) -> Vec<u8> {
-    let (encoded, _, _) = encoding.encode(text);
-    let bytes = encoded.into_owned();
+fn encode_for_wire(
+    encoding: &'static encoding_rs::Encoding,
+    text: &str,
+) -> Result<Vec<u8>, SessionError> {
+    let bytes = encode_text(encoding, text)?;
     if !bytes.contains(&IAC) {
-        return bytes;
+        return Ok(bytes);
     }
     let mut escaped = Vec::with_capacity(bytes.len() + 4);
     for b in bytes {
@@ -274,7 +276,20 @@ fn encode_for_wire(encoding: &'static encoding_rs::Encoding, text: &str) -> Vec<
             escaped.push(IAC);
         }
     }
-    escaped
+    Ok(escaped)
+}
+
+/// The auto-login's two lines (username, password) as wire bytes. Both or
+/// neither: a username sent alone would leave the login half done.
+fn login_lines(
+    encoding: &'static encoding_rs::Encoding,
+    username: &str,
+    password: &str,
+) -> Result<(Vec<u8>, Vec<u8>), SessionError> {
+    Ok((
+        encode_for_wire(encoding, &format!("{username}\r\n"))?,
+        encode_for_wire(encoding, &format!("{password}\r\n"))?,
+    ))
 }
 
 // --- Login prompt detection -------------------------------------------
@@ -510,6 +525,18 @@ impl SessionService for TelnetSession {
             } else {
                 LoginState::WaitingForUsername
             };
+            let (username_line, password_line) = match login_lines(encoding, &username, &password) {
+                Ok(lines) => lines,
+                Err(e) => {
+                    // The connection is fine, so leave the login to the user and
+                    // say why it did not happen on its own.
+                    log::warn!("telnet {sid}: auto-login skipped: {e}");
+                    emit_session_data(&app_r, &sid, format!("[Auto-login {e}]\r\n"));
+                    login_state = LoginState::Done;
+                    *login_done.lock().await = true;
+                    Default::default()
+                }
+            };
             // Tail of recently-decoded text, used for prompt detection.
             let mut tail = String::new();
             // Keeps a character split across two reads intact.
@@ -581,10 +608,8 @@ impl SessionService for TelnetSession {
                             // cause us to dispatch the user's password into the
                             // username field.
                             if is_username_prompt(&tail) {
-                                let mut line = username.clone();
-                                line.push_str("\r\n");
                                 let _ = writer_tx_for_login
-                                    .send(WriterCmd::Bytes(encode_for_wire(encoding, &line)))
+                                    .send(WriterCmd::Bytes(username_line.clone()))
                                     .await;
                                 login_state = LoginState::WaitingForPassword;
                                 tail.clear();
@@ -592,10 +617,8 @@ impl SessionService for TelnetSession {
                         }
                         LoginState::WaitingForPassword => {
                             if is_password_prompt(&tail) {
-                                let mut line = password.clone();
-                                line.push_str("\r\n");
                                 let _ = writer_tx_for_login
-                                    .send(WriterCmd::Bytes(encode_for_wire(encoding, &line)))
+                                    .send(WriterCmd::Bytes(password_line.clone()))
                                     .await;
                                 login_state = LoginState::Done;
                                 *login_done.lock().await = true;
@@ -688,7 +711,7 @@ impl SessionService for TelnetSession {
         // The frontend sends strings as UTF-8 bytes; re-decode to &str then encode.
         let as_str = std::str::from_utf8(data)
             .map_err(|e| SessionError::Protocol(format!("invalid utf-8: {e}")))?;
-        let bytes = encode_for_wire(self.encoding, as_str);
+        let bytes = encode_for_wire(self.encoding, as_str)?;
         tx.send(WriterCmd::Bytes(bytes))
             .await
             .map_err(|e| SessionError::Other(format!("writer channel closed: {e}")))?;
@@ -771,12 +794,25 @@ mod tests {
         // Latin-1-style single-byte encoding: ä is one byte, ÿ is 0xFF and doubled.
         let enc = encoding_rs::WINDOWS_1252;
         assert_eq!(
-            encode_for_wire(enc, "p\u{e4}ss\r\n"),
+            encode_for_wire(enc, "p\u{e4}ss\r\n").unwrap(),
             vec![b'p', 0xE4, b's', b's', b'\r', b'\n']
         );
-        assert_eq!(encode_for_wire(enc, "\u{ff}"), vec![0xFF, 0xFF]);
+        assert_eq!(encode_for_wire(enc, "\u{ff}").unwrap(), vec![0xFF, 0xFF]);
         let sjis = encoding_rs::SHIFT_JIS;
-        assert_eq!(encode_for_wire(sjis, "\u{3042}"), vec![0x82, 0xA0]);
+        assert_eq!(encode_for_wire(sjis, "\u{3042}").unwrap(), vec![0x82, 0xA0]);
+    }
+
+    #[test]
+    fn auto_login_sends_both_lines_or_neither() {
+        let sjis = encoding_rs::SHIFT_JIS;
+        assert_eq!(
+            login_lines(sjis, "admin", "pw").unwrap(),
+            (b"admin\r\n".to_vec(), b"pw\r\n".to_vec())
+        );
+        let err = login_lines(sjis, "admin", "p\u{e9}w").unwrap_err();
+        assert!(err.to_string().contains("Shift_JIS"));
+        // The message is shown and logged: it must not quote the password.
+        assert!(!err.to_string().contains('\u{e9}'));
     }
 
     #[test]

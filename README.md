@@ -48,7 +48,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 - Paste confirmation modal for clipboard content review
 
 ### Session Management
-- Per-session encoding selection
+- Per-session encoding selection for SSH, Telnet and serial
 - Fixed terminal size — pin the terminal to the width negotiated at connect for devices that latch it and ignore later resizes (e.g. Huawei USG/VRP); auto-detected by default, with per-connection and per-tab overrides
 - Session logging to file — terminal output as `.txt`
 - Host tree filter — narrow the tree by folder name, host name or address (`Ctrl+F`); a match inside a collapsed folder is revealed, clearing the filter restores your folder state, and hosts and folders can still be dragged to reorder while it is active

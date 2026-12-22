@@ -82,7 +82,7 @@ export const settings = {
     // Terminal Display
     terminalDisplaySection: '终端显示',
     defaultEncoding: '默认编码',
-    defaultEncodingHelp: '适用于新连接。',
+    defaultEncodingHelp: '适用于新的 SSH、Telnet 和串口连接。',
   },
   protocols: {
     // SSH

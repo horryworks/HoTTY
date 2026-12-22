@@ -896,7 +896,7 @@ pub async fn firewall_allow(protocol: &str, port: u16) -> Result<(), String> {
         .creation_flags(crate::services::os_paths::CREATE_NO_WINDOW)
         .output()
         .await
-        .map_err(|e| format!("Failed to launch firewall command: {e}"))?;
+        .map_err(|e| crate::services::session_service::humanize_spawn_error("PowerShell", &e))?;
 
     if output.status.success() {
         Ok(())
@@ -905,7 +905,10 @@ pub async fn firewall_allow(protocol: &str, port: u16) -> Result<(), String> {
         if err.contains("canceled") || err.contains("cancelled") {
             Err("Firewall change was cancelled".into())
         } else {
-            Err(format!("Failed to add firewall rule: {}", err.trim()))
+            // PowerShell words this in the Windows display language, so a cancelled
+            // prompt can land here too. The detail goes to the log.
+            log::warn!("file-server: firewall rule not added: {}", err.trim());
+            Err("The firewall rule was not added".into())
         }
     }
 }

@@ -83,7 +83,7 @@ export const settings = {
     // ターミナル表示
     terminalDisplaySection: 'ターミナル表示',
     defaultEncoding: 'デフォルトのエンコーディング',
-    defaultEncodingHelp: '新しい接続に適用されます。',
+    defaultEncodingHelp: '新しい SSH・Telnet・シリアル接続に適用されます。',
   },
   protocols: {
     // SSH

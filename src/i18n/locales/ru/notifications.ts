@@ -39,6 +39,7 @@ export const notifications = {
     sessionLoggingUpdate: 'Не удалось обновить журнал сеанса',
     sessionListener: 'Не удалось получить события сеанса',
     clipboardCopy: 'Не удалось скопировать выделенное',
+    unencodable: 'Не отправлено: в тексте есть символ, которого нет в {{encoding}}',
   },
   errorBoundary: {
     title: 'Что-то пошло не так',

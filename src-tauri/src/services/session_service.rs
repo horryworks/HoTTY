@@ -179,6 +179,12 @@ pub enum SessionError {
     #[error("session not found")]
     NotFound,
 
+    /// Text that the session's encoding cannot carry. Never quotes the text: it
+    /// may be a password. The window recognises this wording
+    /// (`src/utils/sendErrors.ts`), so change both together.
+    #[error("not sent: the text has a character that {0} cannot represent")]
+    Unencodable(&'static str),
+
     #[error("{0}")]
     Other(String),
 }
@@ -378,6 +384,7 @@ pub trait SessionService: Send + Sync {
     async fn resize(&mut self, cols: u16, rows: u16) -> Result<(), SessionError>;
 
     /// Change the character encoding used for decoding/encoding byte streams.
+    /// No effect on ConPTY sessions, which are always UTF-8.
     fn set_encoding(&mut self, encoding: &str);
 
     /// Tear down the connection and stop background tasks.
@@ -571,6 +578,28 @@ pub fn encoding_for(name: &str) -> &'static encoding_rs::Encoding {
         "euc_jp" | "eucjp" => encoding_rs::EUC_JP,
         _ => encoding_rs::UTF_8,
     }
+}
+
+/// Text as the bytes a session sends, or an error when the encoding cannot
+/// carry it. SSH, Telnet and serial send through here; the ConPTY sessions
+/// (local, WSL, IAP) always send UTF-8.
+///
+/// `Encoding::encode` never fails: it swaps a character it lacks for
+/// `&#NNNN;`, and Shift_JIS / EUC-JP turn `¥` and `‾` into `\` and `~`. A
+/// shell reads all of those as syntax, so what ran was not what was typed, or
+/// what the MCP approval dialog showed. The whole text is refused: sending the
+/// rest would run a different command too.
+pub fn encode_text(
+    encoding: &'static encoding_rs::Encoding,
+    text: &str,
+) -> Result<Vec<u8>, SessionError> {
+    let (bytes, _, unmappable) = encoding.encode(text);
+    let becomes_ascii = (encoding == encoding_rs::SHIFT_JIS || encoding == encoding_rs::EUC_JP)
+        && text.contains(['\u{a5}', '\u{203e}']);
+    if unmappable || becomes_ascii {
+        return Err(SessionError::Unencodable(encoding.name()));
+    }
+    Ok(bytes.into_owned())
 }
 
 /// Incremental decoder for one terminal byte stream.
@@ -931,6 +960,41 @@ mod tests {
         // device's literal wrap column.
         assert_eq!(sanitize_pty_size(5000, 40), (1000, 40));
         assert_eq!(sanitize_pty_size(u16::MAX, u16::MAX), (1000, 1000));
+    }
+
+    #[test]
+    fn encode_text_refuses_what_the_encoding_cannot_carry() {
+        for enc in [encoding_rs::SHIFT_JIS, encoding_rs::EUC_JP] {
+            // An invisible character, an emoji, and the two that turn into
+            // `\` and `~`.
+            for text in ["rm -rf ~/a/\u{fe0f}old", "😀", "\u{a5}", "\u{203e}/x"] {
+                let err = encode_text(enc, text).unwrap_err().to_string();
+                assert_eq!(
+                    err,
+                    format!(
+                        "not sent: the text has a character that {} cannot represent",
+                        enc.name()
+                    )
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn encode_text_keeps_what_the_encoding_can_carry() {
+        assert_eq!(
+            encode_text(encoding_rs::SHIFT_JIS, "ls ~\\あ\r").unwrap(),
+            b"ls ~\\\x82\xA0\r"
+        );
+        assert_eq!(
+            encode_text(encoding_rs::EUC_JP, "あ\x1b[A").unwrap(),
+            b"\xA4\xA2\x1b[A"
+        );
+        let any = "é😀\u{a5}\u{fe0f}";
+        assert_eq!(
+            encode_text(encoding_rs::UTF_8, any).unwrap(),
+            any.as_bytes()
+        );
     }
 
     #[test]

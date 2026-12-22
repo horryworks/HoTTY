@@ -655,6 +655,53 @@ describe('SessionDialog', () => {
       });
     });
 
+    it('does not bring the decrypt warning back after a new SNMP login is saved', async () => {
+      vi.mocked(tauriService.dpapiDecryptBatch).mockImplementation(async (values: string[]) =>
+        values.map((v) => (v === '[SAFE]unreadable' ? '' : v.replace(/^\[SAFE\]/, ''))));
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-snmp-5', type: 'host', name: 'Old Switch', entry: { protocol: 'ssh', host: '192.0.2.35', port: 22, snmp: { port: 161, version: 'v2c', community: '[SAFE]unreadable' } } },
+      ]));
+      render(<SessionDialog {...defaultProps} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Old Switch'));
+      });
+      expect(screen.getByText(/could not be decrypted/)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Community string'), { target: { value: 'ro-new' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      });
+      await waitFor(() => {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!);
+        expect(saved[0].entry.snmp.community).toBe('[SAFE]ro-new');
+      });
+      expect(screen.queryByText(/could not be decrypted/)).toBeNull();
+    });
+
+    it('neither saves nor connects with an SNMP port out of range', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-snmp-6', type: 'host', name: 'Edge Switch', entry: { protocol: 'ssh', host: '192.0.2.36', port: 22, username: 'alice', snmp: { port: 1161, version: 'v2c', community: '[SAFE]ro-test' } } },
+      ]));
+      render(<SessionDialog {...defaultProps} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Edge Switch'));
+      });
+      const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+      const connectBtn = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
+      const snmpPort = document.querySelector('.host-snmp input[type="number"]') as HTMLInputElement;
+      fireEvent.change(snmpPort, { target: { value: '70000' } });
+      expect(save.disabled).toBe(true);
+      expect(connectBtn.disabled).toBe(true);
+      // Enter submits the form without going through the button.
+      await act(async () => {
+        fireEvent.submit(document.querySelector('.form-panel form')!);
+      });
+      expect(defaultProps.onConnect).not.toHaveBeenCalled();
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.HOST_TREE)!)[0].entry.snmp.port).toBe(1161);
+      fireEvent.change(snmpPort, { target: { value: '1162' } });
+      expect(save.disabled).toBe(false);
+      expect(connectBtn.disabled).toBe(false);
+    });
+
     it('turns SNMP on for a host that had none, and off again', async () => {
       localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
         { id: 'host-snmp-3', type: 'host', name: 'Core Router', entry: { protocol: 'ssh', host: '192.0.2.33', port: 22 } },

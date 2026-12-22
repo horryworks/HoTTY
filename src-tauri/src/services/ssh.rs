@@ -31,8 +31,8 @@ use super::path_safety::is_unc_path;
 use super::read_pump::MAX_COALESCE_BYTES;
 use super::session_service::{
     abort_all, emit_session_data, emit_session_pty_size, emit_session_status, emit_to_owner,
-    encoding_for, join_or_abort, resolve_initial_pty_size, SessionError, SessionService,
-    StreamDecoder, DISCONNECT_DRAIN_MS,
+    encode_text, encoding_for, join_or_abort, resolve_initial_pty_size, SessionError,
+    SessionService, StreamDecoder, DISCONNECT_DRAIN_MS,
 };
 
 // --- Config ------------------------------------------------------------
@@ -1304,8 +1304,7 @@ impl SessionService for SshSession {
             .as_ref()
             .ok_or_else(|| SessionError::Other("session not connected".into()))?;
         let as_str = String::from_utf8_lossy(data);
-        let (encoded, _, _) = self.encoding.encode(&as_str);
-        tx.send(WriterCmd::Bytes(encoded.into_owned()))
+        tx.send(WriterCmd::Bytes(encode_text(self.encoding, &as_str)?))
             .await
             .map_err(|e| SessionError::Other(format!("writer channel closed: {e}")))
     }

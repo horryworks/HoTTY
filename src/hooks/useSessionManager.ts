@@ -6,6 +6,7 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { TERMINAL_SEQUENCES } from '../constants/terminalSequences';
 import { resolveFixedSize } from '../utils/fixedTerminalSize';
 import { logError } from '../utils/logger';
+import { notifySendRefused } from '../utils/sendErrors';
 import i18n from '../i18n';
 import type {
   ProtocolId,
@@ -519,9 +520,7 @@ export function useSessionManager(options: UseSessionManagerOptions = {}) {
             : data.replace(DEL_RE, '\x08');
         // Deliberately one invoke per keystroke: batching input would add
         // latency to the one interaction where it is most felt.
-        tauriService.sendInput(id, converted).catch(() => {
-          /* swallow — surfaced via session-error */
-        });
+        tauriService.sendInput(id, converted).catch(notifySendRefused);
       });
       return { term, fitAddon };
     },

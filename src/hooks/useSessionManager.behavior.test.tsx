@@ -769,7 +769,7 @@ describe('useSessionManager — terminal hot path', () => {
     await act(async () => { await flushMicrotasks(); });
     let id = '';
     act(() => { id = result.current.openSession(req); });
-    return { id, term: terminalStubs[terminalStubs.length - 1] };
+    return { result, id, term: terminalStubs[terminalStubs.length - 1] };
   }
 
   /** A request for a ConPTY-backed protocol. The config shape is irrelevant to
@@ -842,6 +842,19 @@ describe('useSessionManager — terminal hot path', () => {
 
     act(() => { vi.advanceTimersByTime(200); });
     expect(writeClipboardMock).not.toHaveBeenCalled();
+  });
+
+  it('says so when typed text cannot be sent in the session encoding, and keeps the tab as it is', async () => {
+    const { result, id, term } = await openOne();
+    const onData = term.onData.mock.calls[0][0] as (d: string) => void;
+    const before = result.current.sessions.get(id)?.status;
+    useErrorNotificationStore.getState().clear();
+    sendInputMock.mockRejectedValueOnce('not sent: the text has a character that EUC-JP cannot represent');
+    await act(async () => { onData('é'); });
+    expect(useErrorNotificationStore.getState().notifications.map((n) => n.message)).toEqual([
+      expect.stringContaining('EUC-JP'),
+    ]);
+    expect(result.current.sessions.get(id)?.status).toBe(before);
   });
 
   it('converts DEL to BS on input only when backspaceSendsDel is off', async () => {

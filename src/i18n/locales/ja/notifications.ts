@@ -38,6 +38,7 @@ export const notifications = {
     sessionLoggingUpdate: 'セッションのログ設定を更新できませんでした',
     sessionListener: 'セッションの通知を受信できませんでした',
     clipboardCopy: '選択範囲をコピーできませんでした',
+    unencodable: '送信しませんでした：{{encoding}} で表せない文字が含まれています',
   },
   errorBoundary: {
     title: '問題が発生しました',

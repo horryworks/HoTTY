@@ -82,7 +82,7 @@ export const settings = {
     // Terminal Display
     terminalDisplaySection: 'Affichage du terminal',
     defaultEncoding: 'Encodage par défaut',
-    defaultEncodingHelp: "S'applique aux nouvelles connexions.",
+    defaultEncodingHelp: "S'applique aux nouvelles connexions SSH, Telnet et série.",
   },
   protocols: {
     // SSH

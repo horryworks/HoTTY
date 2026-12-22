@@ -40,13 +40,35 @@ export function useLocalShells(active: boolean): LocalShells {
 }
 
 /**
+ * How long a caller that needs the whole answer waits for one check. wsl.exe
+ * can hang for good when the WSL service is stuck, and an MCP call is dropped
+ * after 15 s.
+ */
+export const LOCAL_SHELL_CHECK_MS = 5000;
+
+/** `check`'s answer, or `fallback` when it fails or takes too long. */
+async function answerOr<T>(check: () => Promise<T>, fallback: T): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), LOCAL_SHELL_CHECK_MS);
+    });
+    try {
+        return await Promise.race([check(), limit]);
+    } catch {
+        return fallback;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
  * Ask once, for a caller that needs the whole answer (MCP's list_hosts and
- * connect). A failed check reads as "not installed", as in the menu.
+ * connect). A failed or hung check reads as "not installed", as in the menu.
  */
 export async function detectLocalShells(): Promise<{ wslDistros: string[]; gitBashPath: string | null }> {
     const [wslDistros, gitBashPath] = await Promise.all([
-        (async () => tauriService.listWslDistributions())().catch((): string[] => []),
-        (async () => (await tauriService.detectGitBash()) ?? null)().catch(() => null),
+        answerOr<string[]>(async () => tauriService.listWslDistributions(), []),
+        answerOr<string | null>(async () => (await tauriService.detectGitBash()) ?? null, null),
     ]);
     return { wslDistros, gitBashPath };
 }

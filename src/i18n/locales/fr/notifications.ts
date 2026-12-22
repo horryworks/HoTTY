@@ -39,6 +39,7 @@ export const notifications = {
     sessionLoggingUpdate: 'Impossible de mettre à jour la journalisation de la session',
     sessionListener: 'Impossible de recevoir les événements de session',
     clipboardCopy: 'Impossible de copier la sélection',
+    unencodable: 'Non envoyé : le texte contient un caractère que {{encoding}} ne peut pas représenter',
   },
   errorBoundary: {
     title: "Une erreur s'est produite",

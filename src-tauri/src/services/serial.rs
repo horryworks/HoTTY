@@ -10,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::read_pump::{spawn_read_pump, ReadStep};
 use super::session_service::{
-    abort_all, emit_session_status, encoding_for, humanize_read_error, join_or_abort, SessionError,
-    SessionService, StreamDecoder, DISCONNECT_DRAIN_MS,
+    abort_all, emit_session_status, encode_text, encoding_for, humanize_read_error, join_or_abort,
+    SessionError, SessionService, StreamDecoder, DISCONNECT_DRAIN_MS,
 };
 
 // ---------------------------------------------------------------------------
@@ -335,8 +335,7 @@ impl SessionService for SerialSession {
     async fn write(&mut self, data: &[u8]) -> Result<(), SessionError> {
         if let Some(ref tx) = self.writer_tx {
             let text = String::from_utf8_lossy(data);
-            let (encoded, _enc, _had_errors) = self.encoding.encode(&text);
-            tx.send(WriterCmd::Bytes(encoded.into_owned()))
+            tx.send(WriterCmd::Bytes(encode_text(self.encoding, &text)?))
                 .await
                 .map_err(|_| SessionError::Other("writer channel closed".into()))?;
         }

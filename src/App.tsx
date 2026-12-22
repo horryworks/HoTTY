@@ -72,7 +72,8 @@ import { usePingMonitorFeed } from './hooks/usePingMonitorFeed';
 import { usePingMonitorStore, freshPingMonitor } from './stores/pingMonitorStore';
 import { startPingMonitor, stopPingMonitor } from './utils/pingMonitorControl';
 import { useInterfaceTrafficFeed } from './hooks/useInterfaceTrafficFeed';
-import { useInterfaceTrafficStore } from './stores/interfaceTrafficStore';
+import { notifySendRefused } from './utils/sendErrors';
+import { useInterfaceTrafficStore, watchedHostId } from './stores/interfaceTrafficStore';
 import { startInterfaceTraffic, stopInterfaceTraffic } from './utils/interfaceTrafficControl';
 import { resolveHostSnmp } from './utils/hostSnmp';
 import {
@@ -234,9 +235,7 @@ function App() {
       notify('Terminal', t('notifications.enablePassword.decryptFailed'));
       return;
     }
-    tauriService.sendInput(sessionId, `${result.value}\r`).catch(() => {
-      /* surfaced via session-error, like ordinary typing */
-    });
+    tauriService.sendInput(sessionId, `${result.value}\r`).catch(notifySendRefused);
   }, [hostManager.tree, t]);
   useEffect(() => {
     sendEnablePasswordRef.current = (id) => { void sendEnablePassword(id); };
@@ -689,11 +688,12 @@ function App() {
           .map((f) => {
             const pid = visiblePaneIds.find((p) => paneAllocations[p] === f.id);
             const state = useInterfaceTrafficStore.getState().monitors.get(f.id);
+            const watched = watchedHostId(state);
             return {
               monitorId: f.id,
               pane: pid ? paneNumber(visiblePaneIds, pid) : null,
               state,
-              hostName: state?.hostId ? (hosts.find((n) => n.id === state.hostId)?.name ?? null) : null,
+              hostName: watched ? (hosts.find((n) => n.id === watched)?.name ?? null) : null,
             };
           });
       },
@@ -873,7 +873,7 @@ function App() {
             // do it ourselves because TerminalXtermHost suppresses xterm's
             // built-in paste handler to route through this modal.
             const normalized = pasteReq.content.replace(/\r\n|\n/g, '\r');
-            tauriService.sendInput(pasteReq.sessionId, normalized).catch(() => {});
+            tauriService.sendInput(pasteReq.sessionId, normalized).catch(notifySendRefused);
             const term = sessions.get(pasteReq.sessionId)?.term;
             setPasteReq(null);
             // Microtask: focus after React unmounts the modal so the now-removed

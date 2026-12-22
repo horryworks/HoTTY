@@ -725,7 +725,8 @@ async fn write_new_private_key(path: &Path, pem: &Zeroizing<String>) -> Result<(
     // moment ago has never been used, so deleting it costs nothing.
     if let Err(e) = restrict_to_owner(&tmp, OwnerOnly::File).await {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("Could not lock down the key file: {e}"));
+        log::warn!("ssh-keys: could not restrict the key file: {e}");
+        return Err("Could not lock down the key file".to_string());
     }
 
     if path.exists() {
