@@ -51,24 +51,37 @@ const PREFIXED_KEYS = [
 // Bounded, so a long run of `a-a-a-…` cannot make the search quadratic.
 const NAME_PREFIX = String.raw`[\w-]{0,64}?`;
 
-// What sits inside quotes. The escape-aware form comes first, so `"ab\"cd"` is
-// one value; the plain form still covers `"C:\dir\"`, where `\` escapes nothing.
-const DQ_BODY = String.raw`(?:(?:\\.|[^"\\\n])*|[^"\n]*)`;
-const SQ_BODY = String.raw`(?:(?:\\.|[^'\\\n])*|[^'\n]*)`;
-// A quoted token of a command line or config, with anything glued to it.
-const DQ_TOKEN = `"${DQ_BODY}"\\S*`;
-const SQ_TOKEN = `'${SQ_BODY}'\\S*`;
+// A quoted value has two readings. In `"ab\"cd"` the backslash escapes the quote;
+// in `"C:\dir\" token="x"` it does not. The text alone cannot say which, and
+// picking one leaks under the other. So a rule finds only where a value STARTS,
+// every reading is tried from there, and all they cover is masked. For the same
+// reason a value never hides the start of the next one from the search.
+interface Rule {
+  /** Everything up to the value (flags: g). */
+  head: RegExp;
+  /** What the value can be, matched right after the head (flags: y). */
+  values: readonly RegExp[];
+}
+type Span = [start: number, end: number];
 
-const KEYED_VALUE_PATTERN = new RegExp(
+const DQ_READINGS = [String.raw`"(?:\\.|[^"\\\n])*"`, String.raw`"[^"\n]*"`];
+const SQ_READINGS = [String.raw`'(?:\\.|[^'\\\n])*'`, String.raw`'[^'\n]*'`];
+const QUOTED_READINGS = [...DQ_READINGS, ...SQ_READINGS];
+
+const KEYED_HEAD = new RegExp(
   // ["']?  — optional surrounding quote on the key (JSON style: "apiKey")
   // \b...\b  — exact key name with word boundaries (so `passwordless` doesn't match)
   // \s*[:=]\s*  — separator
-  // value: quoted or bare
-  String.raw`(["']?\b(?:${SENSITIVE_KEYS.join('|')}|${NAME_PREFIX}(?:${PREFIXED_KEYS.join('|')}))\b["']?\s*[:=]\s*)(?:"(${DQ_BODY})"|'(${SQ_BODY})'|([^\s,;}\)\]]+))`,
+  String.raw`["']?\b(?:${SENSITIVE_KEYS.join('|')}|${NAME_PREFIX}(?:${PREFIXED_KEYS.join('|')}))\b["']?\s*[:=]\s*`,
   'gi',
 );
+const KEYED_QUOTED = QUOTED_READINGS.map((q) => new RegExp(q, 'y'));
+const KEYED_BARE = /[^\s,;})\]]+/y;
+// Text glued to the closing quote belongs to the value (`"ab"cd`, shell `'a'\''b'`),
+// up to anything that can start something else (`"ab"&user=…`, `"ab">log.txt`).
+const KEYED_GLUE = /(?:\\.|"[^"\n]*"|'[^'\n]*'|[^\s,;})\]&|<>"'=:/\\])+/y;
 
-const BEARER_HEADER_PATTERN = /\b(Bearer\s+)([A-Za-z0-9._\-+/=]+)/gi;
+const BEARER_RULE: Rule = { head: /\bBearer\s+/gi, values: [/[A-Za-z0-9._\-+/=]+/y] };
 
 // Network-device configuration syntax is SPACE-separated, so none of it matches
 // KEYED_VALUE_PATTERN's required `:`/`=`. That is the dominant secret shape in
@@ -113,23 +126,26 @@ const DEVICE_CONFIG_KEYS = [
 // line break and redact the first token of the NEXT line.
 const DEVICE_CONFIG_PREFIX = String.raw`(?:[ \t]+\d+)?(?:[ \t]+(?:md5|sha(?:1|256|384|512)?|hmac-[^\s:=]+|(?:[\w-]+-)?cipher|encrypted|enc|simple|clear|plain|text|read|write|ro|rw))*`;
 
-const DEVICE_CONFIG_PATTERN = new RegExp(
-  // (keyword)(id / cipher prefix)(whitespace) → then the value token.
-  // The value may not start with `:`/`=` — that shape is the keyed rule's job and
-  // has already been redacted by the time this runs.
-  String.raw`\b(${DEVICE_CONFIG_KEYS.join('|')})\b(${DEVICE_CONFIG_PREFIX})[ \t]+(${DQ_TOKEN}|[^\s:=]\S*)`,
+// A token of a command line or config: all of it up to the next space.
+const TOKEN_READINGS = [...QUOTED_READINGS.map((q) => String.raw`${q}\S*`), String.raw`\S+`].map((v) => new RegExp(v, 'y'));
+
+const DEVICE_CONFIG_HEAD = new RegExp(
+  // (keyword)(id / cipher prefix)(whitespace), with a value after it.
+  // The value may not start with `:`/`=` — that shape is the keyed rule's job.
+  String.raw`\b(${DEVICE_CONFIG_KEYS.join('|')})\b(${DEVICE_CONFIG_PREFIX})[ \t]+(?=[^\s:=])`,
   'gi',
 );
 
-// Shapes whose secret is not the first word after one fixed keyword. Each
-// pattern is (everything kept)(the secret). They run before the device rule.
-const SECRET = `(${DQ_TOKEN}|${SQ_TOKEN}|\\S+)`;
-const shape = (kept: string, flags = 'gi', secret = SECRET) => new RegExp(`(${kept})${secret}`, flags);
-const POSITIONED_SECRETS: readonly RegExp[] = [
+// Shapes whose secret is not the first word after one fixed keyword. 
+const shape = (head: string, flags = 'gi', values: readonly RegExp[] = TOKEN_READINGS): Rule => ({
+  head: new RegExp(head, flags),
+  values,
+});
+const POSITIONED_SECRETS: readonly Rule[] = [
   // IOS `tacacs server` / `radius server` blocks: a line of its own, ` key 7 …`
   // or ` key …`. `key chain X` and a key chain's `key 1` name no secret.
   shape(String.raw`^[ \t]*key[ \t]+\d[ \t]+`, 'gm'),
-  /^([ \t]+key[ \t]+)(?!chain\b|\d+[ \t\r]*$)(\S+)(?=[ \t\r]*$)/gm,
+  { head: /^[ \t]+key[ \t]+(?!chain\b|\d+[ \t\r]*$)/gm, values: [/\S+(?=[ \t\r]*$)/my] },
   shape(String.raw`^[ \t]*(?:server-private|(?:radius|tacacs)-server)[ \t][^\n]*?[ \t]key[ \t]+(?:\d[ \t]+)?`, 'gim'),
   // `pre-shared-key address 192.0.2.1 255.255.255.0 key …`, `pre-shared-key local …`,
   // Junos `pre-shared-key ascii-text "…"`.
@@ -149,13 +165,13 @@ const POSITIONED_SECRETS: readonly RegExp[] = [
   shape(String.raw`\b(?:standby|vrrp)[ \t]+(?:\d+[ \t]+)?authentication[ \t]+(?:text[ \t]+)?(?!md5\b)`),
   // Command lines and HTTP.
   shape(String.raw`\bsshpass[ \t]+-p[ \t]*`),
-  shape(String.raw`\bcurl\b[^\n]{0,500}?[ \t](?:-u|--user)[ \t]*["']?[^\s:"']+:`, 'gi', String.raw`([^\s"']+)`),
-  shape(String.raw`\bAuthorization["']?[ \t]*[:=][ \t]*["']?(?:Basic|Digest|Token|ApiKey)[ \t]+`, 'gi', String.raw`([^\s"']+)`),
-  /(\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,256}:)([^\s/]{1,256})(?=@)/gi,
+  shape(String.raw`\bcurl\b[^\n]{0,500}?[ \t](?:-u|--user)[ \t]*["']?[^\s:"']+:`, 'gi', [/[^\s"']+/y]),
+  shape(String.raw`\bAuthorization["']?[ \t]*[:=][ \t]*["']?(?:Basic|Digest|Token|ApiKey)[ \t]+`, 'gi', [/[^\s"']+/y]),
+  { head: /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,256}:/gi, values: [/[^\s/]{1,256}(?=@)/y] },
 ];
 
-// Words that follow `pre-shared-key` in a line whose secret a pattern
-// above has already replaced. Masking them too would only hide the peer.
+// Words that follow `pre-shared-key` in a line whose secret a rule above
+// has found. Masking them too would only hide the peer.
 const QUALIFIERS = new Set(['address', 'hostname', 'local', 'remote', 'ascii-text', 'hexadecimal']);
 
 // `password`/`secret` also occur in ordinary prose ("the password is wrong",
@@ -190,6 +206,80 @@ const BASE64_LINE = /^[A-Za-z0-9+/=]+\r?$/;
 
 const REDACTED = '<redacted>';
 
+/** Matches a sticky pattern at `at` and returns where the match ends. */
+function endOf(pattern: RegExp, text: string, at: number): number | undefined {
+  pattern.lastIndex = at;
+  return pattern.test(text) ? pattern.lastIndex : undefined;
+}
+
+function collectRule({ head, values }: Rule, text: string, spans: Span[]): void {
+  for (const m of text.matchAll(head)) {
+    const start = m.index + m[0].length;
+    for (const value of values) {
+      const end = endOf(value, text, start);
+      if (end !== undefined) spans.push([start, end]);
+    }
+  }
+}
+
+function collectKeyed(text: string, spans: Span[]): void {
+  let bareEnd = 0;
+  for (const m of text.matchAll(KEYED_HEAD)) {
+    const start = m.index + m[0].length;
+    const ends = KEYED_QUOTED.map((r) => endOf(r, text, start)).filter((e) => e !== undefined);
+    // The quotes stay, so JSON still reads as JSON.
+    for (const end of ends) spans.push([start + 1, end - 1]);
+    if (ends.length > 0) {
+      // Only after the longest reading: a shorter one ends inside the value, and
+      // from there the glue would run through the rest of a JSON line.
+      const last = Math.max(...ends);
+      const glued = endOf(KEYED_GLUE, text, last);
+      if (glued !== undefined) spans.push([last, glued]);
+      continue;
+    }
+    const bare = /["']/.test(text[start] ?? '') ? start + 1 : start;
+    // Inside the last bare value: already covered, and scanning it again for
+    // every key would be quadratic on `password=password=…`.
+    if (bare < bareEnd) continue;
+    const end = endOf(KEYED_BARE, text, bare);
+    if (end === undefined) continue;
+    spans.push([bare, end]);
+    bareEnd = end;
+  }
+}
+
+function collectDevice(text: string, positioned: readonly Span[], spans: Span[]): void {
+  for (const m of text.matchAll(DEVICE_CONFIG_HEAD)) {
+    const start = m.index + m[0].length;
+    const ends = TOKEN_READINGS.map((r) => endOf(r, text, start) ?? start);
+    const value = text.slice(start, Math.max(...ends)).toLowerCase();
+    if (QUALIFIERS.has(value)) {
+      const newline = text.indexOf('\n', start);
+      const lineEnd = newline < 0 ? text.length : newline;
+      if (positioned.some(([s]) => s > start && s < lineEnd)) continue;
+    }
+    // An explicit id / cipher (`password 7 …`, `… 1 md5 …`) is device syntax,
+    // never prose, so the stop-word guard only applies to the bare form.
+    if (!m[2] && PROSE_FOLLOWERS.has(value)) continue;
+    spans.push([start, Math.max(...ends)]);
+  }
+}
+
+/** Replaces every span, joining those that overlap or touch. */
+function maskSpans(text: string, spans: Span[]): string {
+  spans.sort((a, b) => a[0] - b[0]);
+  let out = '';
+  let kept = 0;
+  for (let i = 0; i < spans.length; ) {
+    const start = spans[i][0];
+    let end = spans[i][1];
+    for (i++; i < spans.length && spans[i][0] <= end; i++) end = Math.max(end, spans[i][1]);
+    out += text.slice(kept, start) + REDACTED;
+    kept = end;
+  }
+  return out + text.slice(kept);
+}
+
 /** Replaces the run of base64 lines just above each lone END marker. */
 function redactPemTails(text: string): string {
   if (!text.includes('-----END ')) return text;
@@ -213,33 +303,15 @@ function redactPemTails(text: string): string {
  * scrollback aren't shipped verbatim. Truncation is deliberately omitted — the AI needs the full context.
  */
 export function redactSecrets(message: string): string {
-  let result = message.replace(
-    KEYED_VALUE_PATTERN,
-    (_match, prefix: string, dquoted?: string, squoted?: string) => {
-      if (dquoted !== undefined) return `${prefix}"${REDACTED}"`;
-      if (squoted !== undefined) return `${prefix}'${REDACTED}'`;
-      return `${prefix}${REDACTED}`;
-    },
-  );
-  result = result.replace(BEARER_HEADER_PATTERN, (_m, prefix: string) => `${prefix}${REDACTED}`);
-  for (const pattern of POSITIONED_SECRETS) {
-    result = result.replace(pattern, (_m, kept: string) => `${kept}${REDACTED}`);
-  }
-  // After the keyed rule, so `password: hunter2` is already handled and this only
-  // sees the space-separated device-config form.
-  result = result.replace(
-    DEVICE_CONFIG_PATTERN,
-    (match: string, key: string, prefix: string, value: string, offset: number, text: string) => {
-      if (QUALIFIERS.has(value.toLowerCase())) {
-        const rest = text.slice(offset + match.length).split('\n', 1)[0];
-        if (rest.includes(REDACTED)) return match;
-      }
-      // An explicit id / cipher (`password 7 …`, `… 1 md5 …`) is device syntax,
-      // never prose, so the stop-word guard only applies to the bare form.
-      if (!prefix && PROSE_FOLLOWERS.has(value.toLowerCase())) return match;
-      return `${key}${prefix} ${REDACTED}`;
-    },
-  );
+  // Every rule reads the original text: one rule's mask must not hide the start
+  // of a value from another.
+  const positioned: Span[] = [];
+  for (const rule of POSITIONED_SECRETS) collectRule(rule, message, positioned);
+  const spans = [...positioned];
+  collectKeyed(message, spans);
+  collectRule(BEARER_RULE, message, spans);
+  collectDevice(message, positioned, spans);
+  let result = maskSpans(message, spans);
   result = result.replace(PEM_BLOCK_PATTERN, (_m, begin: string, end: string) => `${begin}\n${REDACTED}\n${end}`);
   result = result.replace(PEM_HEAD_ONLY_PATTERN, (_m, begin: string) => `${begin}\n${REDACTED}`);
   result = redactPemTails(result);

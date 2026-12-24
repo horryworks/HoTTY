@@ -1,5 +1,17 @@
 # Release Notes
 
+## v2.2.3
+
+**Quoted secrets are masked in a new way before an AI app reads them. This closes cases that were still open, one of them new in v2.2.2, so please update.**
+
+### Security
+
+- **HoTTY no longer guesses where a quoted secret ends.** When a line can be read in two ways, everything that could be part of the secret is masked. Now and then this also hides a word right after a password.
+- **A secret after a value that ends in a backslash could stay visible.** In `password="abc\" token="hunter2"`, v2.2.2 masked the first value but showed `hunter2` to the AI app. Earlier versions masked both.
+- **Single-quoted passwords with spaces in device settings are masked whole.** In `set password 'ab cd'`, only the first word was masked. This was so in every earlier version.
+
+If an AI app may have read such a line, change that password.
+
 ## v2.2.2
 
 **A quoted password that contains a quote mark is masked to its end before an AI app reads it. v2.2.1 left the rest of it visible in some cases, so please update.**

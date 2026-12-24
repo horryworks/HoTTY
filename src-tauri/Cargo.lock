@@ -2449,7 +2449,7 @@ dependencies = [
 
 [[package]]
 name = "hotty"
-version = "2.2.2"
+version = "2.2.3"
 dependencies = [
  "aes-gcm",
  "argon2",

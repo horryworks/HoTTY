@@ -325,6 +325,27 @@ describe('redactSecrets — secrets that do not follow a bare keyword', () => {
     `sshpass -p 'ab\\'${S}' ssh user@192.0.2.1`,
     `DB_PASSWORD="ab\\"${S}"`,
     `{"password": "ab\\"${S}", "user": "x"}`,
+    `DB_PASSWORD="ab"${S}`,
+    // A value that ends in a backslash must not hide where the next one starts.
+    `password="abc\\" token="${S}"`,
+    `password="abc\\" token="cd ${S}"`,
+    `password='abc\\' token='cd ${S}'`,
+    `set password 'ab cd ${S}'`,
+    `password="ab"&token="cd ${S}"`,
+    `password="ab"|token="cd ${S}"`,
+    `<user password="ab"/><token="cd ${S}">`,
+    `token:'ab'&token: "${S}"`,
+    `$env:DB_PASSWORD="C:\\ab\\"; $env:API_TOKEN="cd ${S}"`,
+    `db.password="C:\\ab\\" db.token="cd ${S}"`,
+    `password="C:\\ab\\" user=bob token="cd ${S}"`,
+    `password="ab\\" && export TOKEN="cd ${S}"`,
+    `password="ab\\" ${S}=" user=bob`,
+    `{"password":"ab\\" ${S}=","user":"bob"}`,
+    `password="ab\\" set secret "cd ${S}"`,
+    `token="ab\\" ${S}="&PWD:'x'`,
+    `DB_PASSWORD='ab'\\''${S}'`,
+    `sshpass -p "ab"&sshpass -p "${S}"`,
+    `pre-shared-key 'ab cd ${S}'`,
   ])('masks %j', (line) => {
     const out = redactSecrets(line);
     expect(out).toContain('<redacted>');
@@ -347,12 +368,19 @@ describe('redactSecrets — secrets that do not follow a bare keyword', () => {
     'snmp-server host 192.0.2.1 source-interface loopback0',
     'http://example.com:8080/path and ssh://host:22/',
     'max_tokens=4096',
+    '<user name="x">bob</user>',
     'ntp server 192.0.2.1 key 5 prefer',
     'interface Gi0/1\n standby 1 ip 192.0.2.1\n standby 1 priority 110',
     'crypto key generate rsa modulus 2048',
     'The key points are listed below.',
   ])('leaves %j alone', (line) => {
     expect(redactSecrets(line)).toBe(line);
+  });
+
+  it('keeps what follows a quoted value', () => {
+    expect(redactSecrets('password="ab"|user=bob|role=admin')).toBe('password="<redacted>"|user=bob|role=admin');
+    expect(redactSecrets('<user password="ab">bob</user>')).toBe('<user password="<redacted>">bob</user>');
+    expect(redactSecrets('password="ab">log.txt')).toBe('password="<redacted>">log.txt');
   });
 
   it('ends a quoted value at its own quote', () => {
@@ -362,7 +390,7 @@ describe('redactSecrets — secrets that do not follow a bare keyword', () => {
 
   it('stays fast on long lines', () => {
     const started = performance.now();
-    for (const line of ['a-'.repeat(50_000), 'curl '.repeat(20_000), 'a.'.repeat(50_000), 'priv '.repeat(20_000), ' key'.repeat(20_000), `password "${'\\\\'.repeat(50_000)}`]) {
+    for (const line of ['a-'.repeat(50_000), 'curl '.repeat(20_000), 'a.'.repeat(50_000), 'priv '.repeat(20_000), ' key'.repeat(20_000), 'password='.repeat(20_000), `password "${'\\\\'.repeat(50_000)}`]) {
       redactSecrets(line);
     }
     expect(performance.now() - started).toBeLessThan(3000);
