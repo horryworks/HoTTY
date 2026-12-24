@@ -317,6 +317,14 @@ describe('redactSecrets — secrets that do not follow a bare keyword', () => {
     `curl -s -u user:${S} https://example.com/`,
     `sshpass -p ${S} ssh user@192.0.2.1`,
     `sshpass -p'${S}' ssh user@192.0.2.1`,
+    // An escaped quote does not end the value, nor does text glued to it.
+    `password "ab\\"${S}"`,
+    `set password "ab\\"cd ${S}"`,
+    `password "ab"${S}`,
+    `sshpass -p "ab\\"${S}" ssh user@192.0.2.1`,
+    `sshpass -p 'ab\\'${S}' ssh user@192.0.2.1`,
+    `DB_PASSWORD="ab\\"${S}"`,
+    `{"password": "ab\\"${S}", "user": "x"}`,
   ])('masks %j', (line) => {
     const out = redactSecrets(line);
     expect(out).toContain('<redacted>');
@@ -347,9 +355,14 @@ describe('redactSecrets — secrets that do not follow a bare keyword', () => {
     expect(redactSecrets(line)).toBe(line);
   });
 
+  it('ends a quoted value at its own quote', () => {
+    expect(redactSecrets('{"password": "ab\\\\", "user": "x"}')).toBe('{"password": "<redacted>", "user": "x"}');
+    expect(redactSecrets('{"password":"ab\\"c","user":"x"}')).toBe('{"password":"<redacted>","user":"x"}');
+  });
+
   it('stays fast on long lines', () => {
     const started = performance.now();
-    for (const line of ['a-'.repeat(50_000), 'curl '.repeat(20_000), 'a.'.repeat(50_000), 'priv '.repeat(20_000), ' key'.repeat(20_000)]) {
+    for (const line of ['a-'.repeat(50_000), 'curl '.repeat(20_000), 'a.'.repeat(50_000), 'priv '.repeat(20_000), ' key'.repeat(20_000), `password "${'\\\\'.repeat(50_000)}`]) {
       redactSecrets(line);
     }
     expect(performance.now() - started).toBeLessThan(3000);

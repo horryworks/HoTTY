@@ -51,12 +51,20 @@ const PREFIXED_KEYS = [
 // Bounded, so a long run of `a-a-a-…` cannot make the search quadratic.
 const NAME_PREFIX = String.raw`[\w-]{0,64}?`;
 
+// What sits inside quotes. The escape-aware form comes first, so `"ab\"cd"` is
+// one value; the plain form still covers `"C:\dir\"`, where `\` escapes nothing.
+const DQ_BODY = String.raw`(?:(?:\\.|[^"\\\n])*|[^"\n]*)`;
+const SQ_BODY = String.raw`(?:(?:\\.|[^'\\\n])*|[^'\n]*)`;
+// A quoted token of a command line or config, with anything glued to it.
+const DQ_TOKEN = `"${DQ_BODY}"\\S*`;
+const SQ_TOKEN = `'${SQ_BODY}'\\S*`;
+
 const KEYED_VALUE_PATTERN = new RegExp(
   // ["']?  — optional surrounding quote on the key (JSON style: "apiKey")
   // \b...\b  — exact key name with word boundaries (so `passwordless` doesn't match)
   // \s*[:=]\s*  — separator
   // value: quoted or bare
-  String.raw`(["']?\b(?:${SENSITIVE_KEYS.join('|')}|${NAME_PREFIX}(?:${PREFIXED_KEYS.join('|')}))\b["']?\s*[:=]\s*)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s,;}\)\]]+))`,
+  String.raw`(["']?\b(?:${SENSITIVE_KEYS.join('|')}|${NAME_PREFIX}(?:${PREFIXED_KEYS.join('|')}))\b["']?\s*[:=]\s*)(?:"(${DQ_BODY})"|'(${SQ_BODY})'|([^\s,;}\)\]]+))`,
   'gi',
 );
 
@@ -109,13 +117,13 @@ const DEVICE_CONFIG_PATTERN = new RegExp(
   // (keyword)(id / cipher prefix)(whitespace) → then the value token.
   // The value may not start with `:`/`=` — that shape is the keyed rule's job and
   // has already been redacted by the time this runs.
-  String.raw`\b(${DEVICE_CONFIG_KEYS.join('|')})\b(${DEVICE_CONFIG_PREFIX})[ \t]+("[^"\n]*"|[^\s:=]\S*)`,
+  String.raw`\b(${DEVICE_CONFIG_KEYS.join('|')})\b(${DEVICE_CONFIG_PREFIX})[ \t]+(${DQ_TOKEN}|[^\s:=]\S*)`,
   'gi',
 );
 
 // Shapes whose secret is not the first word after one fixed keyword. Each
 // pattern is (everything kept)(the secret). They run before the device rule.
-const SECRET = String.raw`("[^"\n]*"|'[^'\n]*'|\S+)`;
+const SECRET = `(${DQ_TOKEN}|${SQ_TOKEN}|\\S+)`;
 const shape = (kept: string, flags = 'gi', secret = SECRET) => new RegExp(`(${kept})${secret}`, flags);
 const POSITIONED_SECRETS: readonly RegExp[] = [
   // IOS `tacacs server` / `radius server` blocks: a line of its own, ` key 7 …`

@@ -165,9 +165,23 @@ impl RdapClient {
             body.extend_from_slice(&chunk);
         }
         match serde_json::from_slice::<Value>(&body) {
-            Ok(v) if v.is_object() => Ok(Some((host, v))),
+            Ok(v) if v.is_object() => Ok(Some((host, without_controls(v)))),
             _ => Err(WhoisError::BadReply(host)),
         }
+    }
+}
+
+/// Values can be copied and then pasted into a terminal, where a line break
+/// from the remote side would run what follows it. Port 43 text gets the same.
+fn without_controls(value: Value) -> Value {
+    match value {
+        Value::String(s) => Value::String(s.replace(char::is_control, " ")),
+        Value::Array(a) => a.into_iter().map(without_controls).collect(),
+        Value::Object(o) => o
+            .into_iter()
+            .map(|(k, v)| (k, without_controls(v)))
+            .collect(),
+        other => other,
     }
 }
 
@@ -421,6 +435,17 @@ mod tests {
 
     fn q(s: &str) -> Query {
         super::super::query::parse(s).unwrap()
+    }
+
+    #[test]
+    fn control_characters_never_reach_a_value() {
+        let v = without_controls(json!({"entities": [{"roles": ["abuse"], "vcardArray":
+            ["vcard", [["email", {}, "text", "a@example.net\r\nreload\u{1b}[0m\u{9b}"]]]}], "n": 1}));
+        let mut out = Vec::new();
+        collect_abuse(&v, 0, &mut out);
+        assert_eq!(out.len(), 1);
+        assert!(!out[0].chars().any(char::is_control), "{out:?}");
+        assert_eq!(v["n"], 1);
     }
 
     #[test]

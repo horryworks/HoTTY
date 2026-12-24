@@ -1,5 +1,18 @@
 # Release Notes
 
+## v2.2.2
+
+**A quoted password that contains a quote mark is masked to its end before an AI app reads it. v2.2.1 left the rest of it visible in some cases, so please update.**
+
+### Bug Fixes
+
+- **Values copied from Whois Search no longer carry line breaks or control characters** that came with the registry's reply. Pasted into a terminal, a line break could have run what followed it.
+
+### Security
+
+- **The end of a quoted secret could reach an AI app unmasked.** When the value held an escaped quote (`\"`), or had text attached after the closing quote, the part after that quote stayed visible. v2.2.1 introduced this for lines such as `password "ab\"cd"`; `DB_PASSWORD="ab\"cd"` and `"password": "ab\"cd"` were affected in earlier versions too. If an AI app may have read such a line, change that password.
+- **`p521` is updated to 0.14.1 and `ecdsa` to 0.17.1** (RUSTSEC-2026-0662). HoTTY did not use the affected function.
+
 ## v2.2.1
 
 **A new Whois Search pane shows who holds an IP address, a domain or an AS number, and where to report abuse. Many more kinds of secret are masked before an AI app reads them.**

@@ -37,15 +37,6 @@ ignore = [
   # Reviewed 2026-07-02.
   "RUSTSEC-2026-0194",
   "RUSTSEC-2026-0195",
-  # p521 0.14.0 / ecdsa 0.17.0 deterministic-nonce key leak. Only reachable
-  # through `sign_prehash` with a prehash of 66+ bytes. HoTTY signs P-521 only
-  # via ssh-key's `try_sign(message)` (ordinary SHA-512 signing, a 64-byte
-  # digest), which the advisory says is unaffected; the P-521 ECDH key exchange
-  # is not affected at all. The fix (p521 0.14.1, 2026-12-10; ecdsa 0.17.1,
-  # 2026-12-09) is a crypto crate and waits the 14-day cooldown: bump on/after
-  # 2026-12-24 (`cargo update -p p521 --precise 0.14.1`), then drop this entry.
-  # Reviewed 2026-12-11.
-  "RUSTSEC-2026-0662",
 ]
 
 [bans]
