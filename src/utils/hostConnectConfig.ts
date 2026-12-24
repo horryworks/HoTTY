@@ -1,37 +1,8 @@
 import { isEncrypted } from '../services/tauriService';
-import { decryptBatch, findStoredHostNode, getCachedCredential } from '../hooks/useHostManager';
-import { findCredentialSet, getCredentialSets, resolveCredentialSet, resolveCredentialSetUsernames } from '../hooks/useCredentialSets';
+import { decryptBatch, getCachedCredential } from '../hooks/useHostManager';
+import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { CredentialSet, HostEntry, HostTreeNode, SshConnectionConfig, TelnetConnectionConfig } from '../types/appTypes';
-
-/**
- * The saved login name of a Host Tree entry, as plaintext — for the AI connect
- * card, which must show who the AI will log in as before the user approves.
- * The name is usually stored DPAPI-encrypted, so this takes the same ladder as
- * a connect: the in-memory cache first, else a decrypt. Undefined when the
- * entry has no name or cannot be decrypted (the card then just omits the line).
- */
-export async function resolveHostLoginName(nodeId: string): Promise<string | undefined> {
-    const entry = findStoredHostNode(nodeId)?.entry;
-    if (entry?.credentialId) {
-        // Only the name: the set's passwords stay encrypted.
-        const set = findCredentialSet(entry.credentialId);
-        if (!set) return undefined;
-        const names = await resolveCredentialSetUsernames([set]);
-        return names[set.id] || undefined;
-    }
-    const stored = entry?.username;
-    if (!stored) return undefined;
-    if (!isEncrypted(stored)) return stored;
-    const cached = getCachedCredential(nodeId)?.username;
-    if (cached !== undefined) return cached || undefined;
-    try {
-        const [plain] = await decryptBatch([stored]);
-        return plain || undefined;
-    } catch {
-        return undefined;
-    }
-}
 
 /**
  * A Host Tree entry's privileged-mode password (`enable` / `super`) as

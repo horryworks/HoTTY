@@ -16,6 +16,7 @@ describe('paneTypes', () => {
         ['ping-monitor', 'pm-'],
         ['file-server', 'fs-'],
         ['interface-traffic', 'if-'],
+        ['whois', 'wh-'],
       ];
       for (const [type, prefix] of cases) {
         const id = makeFeaturePaneId(type);
@@ -36,6 +37,7 @@ describe('paneTypes', () => {
       expect(getPaneContentType('pm-xyz789')).toBe('ping-monitor');
       expect(getPaneContentType('fs-ghi012')).toBe('file-server');
       expect(getPaneContentType('if-mno678')).toBe('interface-traffic');
+      expect(getPaneContentType('wh-pqr901')).toBe('whois');
     });
 
     it('returns session for session IDs', () => {
@@ -87,6 +89,7 @@ describe('paneTypes', () => {
       expect(FEATURE_LABEL_KEYS['ping-monitor']).toBe('chrome.tabBar.pingMonitor');
       expect(FEATURE_LABEL_KEYS['file-server']).toBe('chrome.tabBar.fileServer');
       expect(FEATURE_LABEL_KEYS['interface-traffic']).toBe('chrome.tabBar.interfaceTraffic');
+      expect(FEATURE_LABEL_KEYS['whois']).toBe('chrome.tabBar.whois');
     });
 
     it('every key resolves to a real English string, not the raw key', () => {

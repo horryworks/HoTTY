@@ -127,20 +127,6 @@ describe('tauriService DPAPI commands', () => {
     mockInvoke.mockReset();
   });
 
-  it('dpapiEncrypt invokes with plaintext', async () => {
-    mockInvoke.mockResolvedValue('[SAFE]abc123');
-    const result = await tauriService.dpapiEncrypt('secret');
-    expect(mockInvoke).toHaveBeenCalledWith('dpapi_encrypt', { plaintext: 'secret' });
-    expect(result).toBe('[SAFE]abc123');
-  });
-
-  it('dpapiDecrypt invokes with ciphertext', async () => {
-    mockInvoke.mockResolvedValue('secret');
-    const result = await tauriService.dpapiDecrypt('[SAFE]abc123');
-    expect(mockInvoke).toHaveBeenCalledWith('dpapi_decrypt', { ciphertext: '[SAFE]abc123' });
-    expect(result).toBe('secret');
-  });
-
   it('dpapiEncryptBatch invokes with values array', async () => {
     mockInvoke.mockResolvedValue(['[SAFE]a', '[SAFE]b']);
     const result = await tauriService.dpapiEncryptBatch(['x', 'y']);
@@ -447,6 +433,12 @@ describe('tauriService ping monitor commands', () => {
       loggingEnabled: true,
       loggingPath: '/logs',
     });
+  });
+
+  it('whoisLookup invokes with the query', async () => {
+    mockInvoke.mockResolvedValue({ query: 'example.com' });
+    expect(await tauriService.whoisLookup('example.com')).toEqual({ query: 'example.com' });
+    expect(mockInvoke).toHaveBeenCalledWith('whois_lookup', { query: 'example.com' });
   });
 
   it('pingMonitorStop invokes with sessionId', async () => {

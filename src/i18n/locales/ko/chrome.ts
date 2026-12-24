@@ -13,6 +13,7 @@ export const chrome = {
     pingMonitor: 'Ping 모니터',
 
     interfaceTraffic: '인터페이스 트래픽',
+    whois: 'Whois 검색',
     saveToHostTree: '호스트 트리에 저장…',
     fixedTerminalSize: '너비 고정 ({{cols}})',
   },

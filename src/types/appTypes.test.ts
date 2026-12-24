@@ -27,8 +27,8 @@ describe('appTypes', () => {
   });
 
   it('FeatureId accepts every declared member', () => {
-    const values: FeatureId[] = ['log-viewer', 'ping-monitor', 'file-server', 'interface-traffic'];
-    expect(values).toHaveLength(4);
+    const values: FeatureId[] = ['log-viewer', 'ping-monitor', 'file-server', 'interface-traffic', 'whois'];
+    expect(values).toHaveLength(5);
   });
 
   it('Encoding accepts every declared member', () => {

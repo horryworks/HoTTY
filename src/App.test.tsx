@@ -37,7 +37,6 @@ vi.mock('./services/tauriService', () => ({
     // useAiAuthOwner (mounted once in App)
     aiSetProvider: vi.fn().mockResolvedValue(undefined),
     aiAuthAuto: vi.fn().mockResolvedValue(false),
-    dpapiDecrypt: vi.fn().mockResolvedValue(''),
     onAiAuthResult: vi.fn().mockResolvedValue(() => {}),
     onAiAuthLogout: vi.fn().mockResolvedValue(() => {}),
     readClipboard: vi.fn().mockResolvedValue(''),

@@ -214,6 +214,9 @@ export const settings = {
     interfaceTrafficLabel: '接口流量',
 
     interfaceTrafficDescription: '通过 SNMP 实时查看网络设备的接口计数器（bps / pps / 错误）',
+
+    whoisLabel: 'Whois 查询',
+    whoisDescription: '查询 IP 地址、域名或 AS 号的持有者及滥用举报联系方式',
   },
   netbox: {
     serverSection: 'NetBox 服务器',

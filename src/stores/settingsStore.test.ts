@@ -78,6 +78,7 @@ describe('settingsStore', () => {
       'interface-traffic',
       'log-viewer',
       'ping-monitor',
+      'whois',
     ]);
     // The approval dialog's safety verdict still reads these.
     expect(s.whitelistCommands).toEqual(DEFAULT_WHITELIST);

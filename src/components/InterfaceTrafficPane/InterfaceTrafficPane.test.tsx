@@ -17,8 +17,6 @@ vi.mock('../../services/tauriService', () => ({
     snmpWatcherUpdateInterval: vi.fn(),
     onSnmpWatcherData: vi.fn(),
     onSnmpWatcherStatus: vi.fn(),
-    dpapiEncrypt: vi.fn(),
-    dpapiDecrypt: vi.fn(),
     // What the host tree needs on load (the pane offers its SNMP hosts).
     migrateHostTreeCredentials: vi.fn(async (json: string) => json),
     dpapiEncryptBatch: vi.fn(async (values: string[]) => values.map((v) => `[SAFE]${v}`)),
@@ -31,7 +29,7 @@ vi.mock('../../services/tauriService', () => ({
 const mockStart = vi.mocked(tauriService.snmpWatcherStart);
 const mockStop = vi.mocked(tauriService.snmpWatcherStop);
 const mockUpdateInterval = vi.mocked(tauriService.snmpWatcherUpdateInterval);
-const mockEncrypt = vi.mocked(tauriService.dpapiEncrypt);
+const mockEncrypt = vi.mocked(tauriService.dpapiEncryptBatch);
 
 let emitData: ((p: SnmpDataPayload) => void) | null = null;
 
@@ -80,7 +78,7 @@ beforeEach(() => {
   mockStart.mockResolvedValue();
   mockStop.mockResolvedValue();
   mockUpdateInterval.mockResolvedValue();
-  mockEncrypt.mockImplementation(async (v: string) => `[SAFE]${v}`);
+  mockEncrypt.mockImplementation(async (values: string[]) => values.map((v) => `[SAFE]${v}`));
 });
 
 describe('InterfaceTrafficPane', () => {

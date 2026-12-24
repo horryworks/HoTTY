@@ -216,6 +216,9 @@ export const settings = {
     interfaceTrafficLabel: '인터페이스 트래픽',
 
     interfaceTrafficDescription: 'SNMP로 네트워크 장비의 인터페이스 카운터(bps / pps / 오류)를 실시간 확인',
+
+    whoisLabel: 'Whois 검색',
+    whoisDescription: 'IP 주소, 도메인, AS 번호의 소유자와 악용 신고처 조회',
   },
   netbox: {
     serverSection: 'NetBox 서버',

@@ -3,7 +3,8 @@ export type FeatureId =
   | 'log-viewer'
   | 'ping-monitor'
   | 'file-server'
-  | 'interface-traffic';
+  | 'interface-traffic'
+  | 'whois';
 
 export type Encoding = 'utf8' | 'shift_jis' | 'euc-jp';
 
@@ -986,3 +987,34 @@ export interface McpRequest {
 
 /** MCP clients whose config format HoTTY can produce; mirrors `client_config.rs`. */
 export type McpClientKind = 'claudeDesktop' | 'claudeCode' | 'vscode' | 'cursor' | 'geminiCli' | 'codex';
+
+/** Why a whois query was answered on this PC; mirrors `whois/query.rs`. */
+export type WhoisSpecialUse =
+  | 'private' | 'loopback' | 'linkLocal' | 'documentation' | 'multicast' | 'shared' | 'reserved' | 'localName';
+
+/** Result of a whois lookup; mirrors `WhoisReport` in `services/whois/mod.rs`. */
+export interface WhoisReport {
+  /** What was looked up in the end: `www.example.com` becomes `example.com`. */
+  query: string;
+  kind: 'ip' | 'asn' | 'domain';
+  found: boolean;
+  special: WhoisSpecialUse | null;
+  source: string | null;
+  holder: string | null;
+  holderHidden: boolean;
+  network: string | null;
+  country: string | null;
+  range: string | null;
+  cidrs: string[];
+  registrar: string | null;
+  abuse: string[];
+  contacts: string[];
+  created: string | null;
+  expires: string | null;
+  updated: string | null;
+  states: string[];
+  nameServers: string[];
+  /** Addresses only; null there means the routing lookup failed. */
+  origin: { prefix: string | null; asns: Array<{ asn: number; name: string }> } | null;
+  raw: Array<{ source: string; text: string }>;
+}

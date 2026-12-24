@@ -12,6 +12,7 @@ export const chrome = {
     pingMonitor: 'Ping 監控',
 
     interfaceTraffic: '介面流量',
+    whois: 'Whois 查詢',
     saveToHostTree: '儲存至主機樹狀清單…',
     fixedTerminalSize: '固定寬度 ({{cols}})',
   },

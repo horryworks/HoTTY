@@ -19,6 +19,7 @@ import { ConnectingOverlay } from './components/ConnectingOverlay/ConnectingOver
 // `import { X, type Y }` would keep the VALUE import alive and silently defeat
 // the split. That is why the two type imports below are separate statements.
 const LogViewerPane = lazy(() => import('./components/LogViewerPane/LogViewerPane').then((m) => ({ default: m.LogViewerPane })));
+const WhoisPane = lazy(() => import('./components/WhoisPane/WhoisPane').then((m) => ({ default: m.WhoisPane })));
 const PingMonitorPane = lazy(() => import('./components/PingMonitorPane/PingMonitorPane').then((m) => ({ default: m.PingMonitorPane })));
 const InterfaceTrafficPane = lazy(() => import('./components/InterfaceTrafficPane/InterfaceTrafficPane').then((m) => ({ default: m.InterfaceTrafficPane })));
 const FileServerPane = lazy(() => import('./components/FileServerPane/FileServerPane').then((m) => ({ default: m.FileServerPane })));
@@ -602,6 +603,12 @@ function App() {
               paneId={featureInfo.id}
               active={paneId === activePaneId}
             />
+          ) : featureInfo?.type === 'whois' ? (
+            <WhoisPane
+              key={featureInfo.id}
+              paneId={featureInfo.id}
+              active={paneId === activePaneId}
+            />
           ) : featureInfo?.type === 'file-server' ? (
             <FileServerPane
               key={featureInfo.id}
@@ -755,6 +762,7 @@ function App() {
             onNewPingMonitor={enabledFeatures['ping-monitor'] ? () => handleNewFeaturePane('ping-monitor') : undefined}
             onNewInterfaceTraffic={enabledFeatures['interface-traffic'] ? () => handleNewFeaturePane('interface-traffic') : undefined}
             onNewFileServer={enabledFeatures['file-server'] ? () => handleNewFeaturePane('file-server') : undefined}
+            onNewWhois={enabledFeatures['whois'] ? () => handleNewFeaturePane('whois') : undefined}
           />
         <div className="main-layout">
           <div className="content-area">

@@ -199,6 +199,7 @@ const DEFAULTS: SettingsState = {
     'ping-monitor': true,
     'file-server': true,
     'interface-traffic': true,
+    'whois': true,
   },
   fileServerConfig: {
     rootDir: '',
@@ -234,7 +235,7 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
     }),
     {
       name: 'hotty-settings',
-      version: 42,
+      version: 43,
       migrate: (persistedState, version) => {
         const state = (persistedState ?? {}) as Partial<SettingsState>;
         // Older steps also seeded settings that v41 removes; they write through
@@ -394,6 +395,13 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
           // (on a host, or in a credential set). The pane's "used before" list
           // keeps only how to reach a device, never how to log in.
           state.snmpDevices = stripDeviceSecrets(state.snmpDevices);
+        }
+        if (version < 43) {
+          // New Whois Search pane: on by default, other choices untouched.
+          state.enabledFeatures = {
+            ...DEFAULTS.enabledFeatures,
+            ...(state.enabledFeatures ?? {}),
+          };
         }
         return state as SettingsState;
       },

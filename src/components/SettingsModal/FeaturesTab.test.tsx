@@ -10,6 +10,7 @@ describe('FeaturesTab', () => {
     expect(screen.getByText('Ping Monitor')).toBeTruthy();
     expect(screen.getByText('File Server')).toBeTruthy();
     expect(screen.getByText('Interface Traffic')).toBeTruthy();
+    expect(screen.getByText('Whois Search')).toBeTruthy();
   });
 
   it('no longer lists the removed AI Chat and Web Browser features', () => {
@@ -21,12 +22,12 @@ describe('FeaturesTab', () => {
   it('has the expected default enabled state (every shipped feature on)', () => {
     render(<FeaturesTab />);
     const checkboxes = screen.getAllByRole('checkbox');
-    expect(checkboxes.length).toBe(4);
+    expect(checkboxes.length).toBe(5);
     // All toggles are present and interactable regardless of state.
     for (const cb of checkboxes) {
       expect(cb).toHaveProperty('disabled', false);
     }
-    for (const name of ['Log Viewer', 'Ping Monitor', 'File Server', 'Interface Traffic']) {
+    for (const name of ['Log Viewer', 'Ping Monitor', 'File Server', 'Interface Traffic', 'Whois Search']) {
       expect(screen.getByRole('checkbox', { name })).toHaveProperty('checked', true);
     }
   });
@@ -45,6 +46,7 @@ describe('FeaturesTab', () => {
       'ping-monitor': false,
       'file-server': true,
       'interface-traffic': true,
+      'whois': true,
     });
     render(<FeaturesTab />);
     expect(screen.getByRole('checkbox', { name: 'Ping Monitor' })).toHaveProperty('checked', false);

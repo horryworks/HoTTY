@@ -219,7 +219,6 @@ const CURATED_URL_PREFIXES: &[&str] = &[
     "https://github.com/",
     "https://cloud.google.com/",
     "https://www.gnu.org/",
-    "https://accounts.google.com/",
 ];
 
 /// Returns `true` if `url` starts with one of the curated prefixes.
@@ -328,7 +327,12 @@ mod tests {
         ));
         assert!(is_curated_url("https://cloud.google.com/sdk/docs/install"));
         assert!(is_curated_url("https://www.gnu.org/licenses/gpl-3.0.html"));
-        assert!(is_curated_url(
+    }
+
+    #[test]
+    fn google_sign_in_is_no_longer_curated() {
+        // It was there for the built-in AI's Gemini sign-in, removed in v2.2.
+        assert!(!is_curated_url(
             "https://accounts.google.com/o/oauth2/v2/auth"
         ));
     }

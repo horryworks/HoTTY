@@ -13,6 +13,7 @@ export const chrome = {
     pingMonitor: 'Surveillance Ping',
 
     interfaceTraffic: 'Trafic des interfaces',
+    whois: 'Recherche Whois',
     saveToHostTree: "Enregistrer dans l'arborescence des hôtes…",
     fixedTerminalSize: 'Largeur fixe ({{cols}})',
   },

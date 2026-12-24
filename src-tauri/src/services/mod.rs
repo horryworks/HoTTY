@@ -34,5 +34,6 @@ pub mod telnet;
 pub mod tftp_server;
 pub mod timefmt;
 pub mod updater;
+pub mod whois;
 pub mod window_chrome;
 pub mod wsl;

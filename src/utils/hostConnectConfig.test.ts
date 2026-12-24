@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildConfigFromHostNode, resolveEnablePassword, resolveHostCredentials, resolveHostLoginName, sendableEnablePassword } from './hostConnectConfig';
-import { findCredentialSet, getCredentialSets, resolveCredentialSet, resolveCredentialSetUsernames } from '../hooks/useCredentialSets';
+import { buildConfigFromHostNode, resolveEnablePassword, resolveHostCredentials, sendableEnablePassword } from './hostConnectConfig';
+import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
 import { isEncrypted } from '../services/tauriService';
-import { decryptBatch, findStoredHostNode, getCachedCredential } from '../hooks/useHostManager';
+import { decryptBatch, getCachedCredential } from '../hooks/useHostManager';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { HostTreeNode, SshConnectionConfig, TelnetConnectionConfig } from '../types/appTypes';
 
@@ -15,23 +15,17 @@ vi.mock('../services/tauriService', () => ({
 vi.mock('../hooks/useHostManager', () => ({
   decryptBatch: vi.fn(),
   getCachedCredential: vi.fn(),
-  findStoredHostNode: vi.fn(),
 }));
 
 vi.mock('../hooks/useCredentialSets', () => ({
   getCredentialSets: vi.fn(() => []),
   resolveCredentialSet: vi.fn(),
-  findCredentialSet: vi.fn(),
-  resolveCredentialSetUsernames: vi.fn(),
 }));
 
 const mockDecryptBatch = vi.mocked(decryptBatch);
 const mockGetSets = vi.mocked(getCredentialSets);
 const mockResolveSet = vi.mocked(resolveCredentialSet);
-const mockFindSet = vi.mocked(findCredentialSet);
-const mockSetNames = vi.mocked(resolveCredentialSetUsernames);
 const mockGetCached = vi.mocked(getCachedCredential);
-const mockFindStored = vi.mocked(findStoredHostNode);
 const mockIsEncrypted = vi.mocked(isEncrypted);
 
 const node = (entry: Partial<NonNullable<HostTreeNode['entry']>> & { host: string }): HostTreeNode => ({
@@ -174,54 +168,6 @@ describe('resolveHostCredentials with a credential set', () => {
 
     mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
     await expect(buildConfigFromHostNode(node({ host: '192.0.2.1', credentialId: 's1' }))).resolves.toBeNull();
-  });
-});
-
-describe('resolveHostLoginName', () => {
-  beforeEach(() => mockFindStored.mockReset());
-
-  it('returns a plaintext name as is, without decrypting', async () => {
-    mockFindStored.mockReturnValue(node({ host: '192.0.2.1', username: 'alice' }));
-    await expect(resolveHostLoginName('n1')).resolves.toBe('alice');
-    expect(mockDecryptBatch).not.toHaveBeenCalled();
-  });
-
-  it('prefers the in-memory plaintext cache over a decrypt', async () => {
-    mockFindStored.mockReturnValue(node({ host: '192.0.2.1', username: 'enc:u' }));
-    mockGetCached.mockReturnValue({ username: 'alice' });
-    await expect(resolveHostLoginName('n1')).resolves.toBe('alice');
-    expect(mockDecryptBatch).not.toHaveBeenCalled();
-  });
-
-  it('decrypts a stored name, and never hands back the ciphertext', async () => {
-    mockFindStored.mockReturnValue(node({ host: '192.0.2.1', username: 'enc:u' }));
-    mockDecryptBatch.mockResolvedValueOnce(['alice']);
-    await expect(resolveHostLoginName('n1')).resolves.toBe('alice');
-    expect(mockDecryptBatch).toHaveBeenCalledWith(['enc:u']);
-
-    mockDecryptBatch.mockRejectedValueOnce(new Error('dpapi'));
-    await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
-    mockDecryptBatch.mockResolvedValueOnce([undefined]);
-    await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
-  });
-
-  it("returns the set's username for a host on a credential set, without opening its passwords", async () => {
-    mockFindStored.mockReturnValue(node({ host: '192.0.2.1', credentialId: 's1' }));
-    const set = { id: 's1', name: 'ops', username: 'enc:u', password: 'enc:p', enablePassword: 'enc:e' };
-    mockFindSet.mockReturnValueOnce(set);
-    mockSetNames.mockResolvedValueOnce({ s1: 'netops' });
-    await expect(resolveHostLoginName('n1')).resolves.toBe('netops');
-    expect(mockSetNames).toHaveBeenCalledWith([set]);
-    expect(mockResolveSet).not.toHaveBeenCalled();
-    mockFindSet.mockReturnValueOnce(undefined);
-    await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
-  });
-
-  it('is undefined for a missing entry or one without a name', async () => {
-    mockFindStored.mockReturnValue(undefined);
-    await expect(resolveHostLoginName('gone')).resolves.toBeUndefined();
-    mockFindStored.mockReturnValue(node({ host: '192.0.2.1' }));
-    await expect(resolveHostLoginName('n1')).resolves.toBeUndefined();
   });
 });
 

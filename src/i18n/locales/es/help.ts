@@ -152,6 +152,17 @@ export const help = {
       '<0>Seguridad:</0> Un servidor en marcha expone la carpeta elegida a tu red local. Comparte solo archivos de confianza y mantén las subidas desactivadas salvo que las necesites; el panel te avisa mientras un servidor en marcha acepta subidas.',
   },
 
+  whois: {
+    summary: 'Búsqueda Whois',
+    intro:
+      'Abre el panel desde <0><1></1> Nueva sesión</0> → <2>«Búsqueda Whois»</2>. Introduce una dirección IP, un dominio o un número AS para ver quién es el titular y dónde denunciar abusos. También sirve una URL o una dirección de correo.',
+    sources:
+      '<0>A quién consulta:</0> Al registro competente, por RDAP (HTTPS). Dominios como .jp, .io y .de usan el WHOIS clásico en el puerto TCP 43. El AS que anuncia una dirección se obtiene de RIPEstat.',
+    privacy:
+      '<0>Qué se envía:</0> Lo que buscas se envía a esos servicios, solo al pulsar Buscar. Las direcciones privadas y los nombres como nas.local se responden en este PC y nunca se envían. Un nombre de host bajo un dominio público se envía tal cual.',
+    enable:
+      '<0>Activar / desactivar:</0> El panel se puede desactivar en <1>Ajustes → Funciones</1>.',
+  },
   interfaceTraffic: {
     summary: 'Tráfico de interfaces (SNMP)',
     intro:

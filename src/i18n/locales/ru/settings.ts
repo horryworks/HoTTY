@@ -224,6 +224,9 @@ export const settings = {
     interfaceTrafficLabel: 'Трафик интерфейсов',
 
     interfaceTrafficDescription: 'Счётчики интерфейсов сетевых устройств по SNMP в реальном времени (бит/с, пак/с, ошибки)',
+
+    whoisLabel: 'Поиск Whois',
+    whoisDescription: 'Владелец IP-адреса, домена или номера AS и куда сообщить о нарушении',
   },
   netbox: {
     serverSection: 'Сервер NetBox',

@@ -12,6 +12,7 @@ export const chrome = {
     pingMonitor: 'Pingモニター',
 
     interfaceTraffic: 'インターフェース トラフィック',
+    whois: 'Whois 検索',
     saveToHostTree: 'ホストツリーに保存…',
     fixedTerminalSize: '幅を固定 ({{cols}})',
   },

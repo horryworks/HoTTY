@@ -1,5 +1,35 @@
 # Release Notes
 
+## v2.2.1
+
+**A new Whois Search pane shows who holds an IP address, a domain or an AS number, and where to report abuse. Many more kinds of secret are masked before an AI app reads them.**
+
+**If an AI app was allowed to read your terminals or logs in an earlier version,** check whether they showed any of the secrets listed under **Security**, and change those that matter.
+
+### New Features
+
+- **Whois Search.** Open it from **New Session**. Enter an IP address, a domain or an AS number; a URL or a mail address works too. The pane shows the holder, the abuse contact, the dates and name servers of a domain, and the AS that announces an address.
+- **It asks the registry in charge, only when you press Search.** Most lookups use RDAP over HTTPS. Domains such as `.jp`, `.io` and `.de` use classic WHOIS on TCP port 43, which is not encrypted. The announcing AS comes from RIPEstat. Private addresses and names such as `nas.local` are answered on your PC and never sent. **A host name under a public domain is sent as it is.** The pane can be turned off in **Settings → Features**.
+
+### Bug Fixes
+
+- **A COM port that another program is using is reported as in use.** HoTTY said the port was not found.
+
+### Security
+
+- **More secrets are masked before an AI app reads them over MCP.** These went through unmasked in earlier versions:
+  - names with a prefix, such as `DB_PASSWORD=`, `GITHUB_TOKEN=`, `AWS_SECRET_ACCESS_KEY=` and `"dbPassword":`
+  - Cisco `key 7 …` lines in TACACS+ and RADIUS server blocks, and `pre-shared-key` with an address, `local`, `remote` or `ascii-text`
+  - `snmp-server user` passwords and the community in `snmp-server host`
+  - `wpa-psk` keys and HSRP / VRRP authentication strings
+  - passwords in `https://user:password@host`, `Authorization: Basic`, `curl -u` and `sshpass -p`
+
+  Masking works on known patterns, so it cannot promise to catch every secret. Now and then it may hide a word that is not one.
+- **Jump host credentials are wiped from memory when the login fails too,** not only when it succeeds.
+- **The debug log no longer records the raw metadata of a GCP instance or project.**
+- **`curve25519-dalek` is updated to 5.1.0** (RUSTSEC-2026-0620). HoTTY did not use the code with the bug.
+- **`accounts.google.com` is off the list of sites HoTTY may open in your browser.** Only the removed AI Chat used it.
+
 ## v2.2.0
 
 **AI apps such as Claude Desktop and LM Studio now drive HoTTY over MCP, and the built-in AI Chat is gone. The Web Browser pane, prompt markers and Markdown rendering are removed too. SNMP logins live on hosts in the host tree, and a Shift_JIS shell can no longer run a different command from the one shown.**

@@ -336,6 +336,20 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
           </details>
 
           <details className="help-section">
+            <summary>{t('help.whois.summary')}</summary>
+            <div className="help-section-body">
+              <p className="help-text">
+                <Trans i18nKey="help.whois.intro" components={[<strong key="0" />, <NewSessionIcon key="1" />, <strong key="2" />]} />
+              </p>
+              <ul className="shortcuts-list">
+                <li><Trans i18nKey="help.whois.sources" components={[<strong key="0" />]} /></li>
+                <li><Trans i18nKey="help.whois.privacy" components={[<strong key="0" />]} /></li>
+                <li><Trans i18nKey="help.whois.enable" components={[<strong key="0" />, <strong key="1" />]} /></li>
+              </ul>
+            </div>
+          </details>
+
+          <details className="help-section">
             <summary>{t('help.mcp.summary')}</summary>
             <div className="help-section-body">
               <p className="help-text">{t('help.mcp.body')}</p>

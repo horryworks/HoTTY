@@ -44,6 +44,7 @@ interface TabBarProps {
   onNewPingMonitor?: () => void;
   onNewInterfaceTraffic?: () => void;
   onNewFileServer?: () => void;
+  onNewWhois?: () => void;
 }
 
 interface DragOverState {
@@ -81,6 +82,7 @@ export function TabBar({
   onNewPingMonitor,
   onNewInterfaceTraffic,
   onNewFileServer,
+  onNewWhois,
 }: TabBarProps) {
   const { t } = useTranslation();
   const vertical = orientation === 'vertical';
@@ -349,6 +351,7 @@ export function TabBar({
           onNewPingMonitor={onNewPingMonitor}
           onNewInterfaceTraffic={onNewInterfaceTraffic}
           onNewFileServer={onNewFileServer}
+          onNewWhois={onNewWhois}
         />
       </div>
       {!vertical && header}

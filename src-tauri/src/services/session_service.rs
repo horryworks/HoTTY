@@ -537,19 +537,6 @@ pub async fn join_or_abort(joins: Vec<JoinHandle<()>>, label: &str, timeout_ms: 
     }
 }
 
-/// [`join_or_abort`] for callers that are not running on the tokio runtime.
-///
-/// Window-event handlers (`WindowEvent::Destroyed`) run on the main thread,
-/// where a bare `tokio::spawn` panics with "there is no reactor running" and
-/// takes the whole process down. Tauri's shared runtime is reachable from any
-/// thread, so the drain is spawned there instead. Fire-and-forget: the caller
-/// does not wait for the tasks to stop.
-pub fn join_or_abort_detached(joins: Vec<JoinHandle<()>>, label: &'static str, timeout_ms: u64) {
-    tauri::async_runtime::spawn(async move {
-        join_or_abort(joins, label, timeout_ms).await;
-    });
-}
-
 /// Standard disconnect drain timeout. Brief enough to keep teardown snappy,
 /// long enough to let a task that *can* finish gracefully (e.g. an SSH reader
 /// receiving Eof/Close) do so before being aborted.
@@ -696,43 +683,6 @@ mod tests {
             start.elapsed() < Duration::from_secs(1),
             "stuck task must be aborted, not awaited forever"
         );
-    }
-
-    /// Sends on `tx` when dropped, so a test can observe a task being aborted.
-    struct DropSignal(std::sync::mpsc::Sender<()>);
-    impl Drop for DropSignal {
-        fn drop(&mut self) {
-            let _ = self.0.send(());
-        }
-    }
-
-    // Deliberately a plain `#[test]`: the window-close handler that calls this
-    // runs on the main thread with no tokio runtime entered. A bare
-    // `tokio::spawn` inside `join_or_abort_detached` would panic here.
-    #[test]
-    fn join_or_abort_detached_works_off_the_runtime() {
-        assert!(
-            tokio::runtime::Handle::try_current().is_err(),
-            "precondition: this test must run outside any tokio runtime"
-        );
-        let (tx, rx) = std::sync::mpsc::channel();
-        let h = tauri::async_runtime::handle().inner().spawn(async move {
-            let _signal = DropSignal(tx);
-            std::future::pending::<()>().await;
-        });
-        join_or_abort_detached(vec![h], "test", 50);
-        assert!(
-            rx.recv_timeout(Duration::from_secs(5)).is_ok(),
-            "the stuck task must be aborted by the detached drain"
-        );
-    }
-
-    #[test]
-    fn join_or_abort_detached_accepts_finished_tasks_off_the_runtime() {
-        let h = tauri::async_runtime::handle().inner().spawn(async {});
-        // Let the task finish before handing it over.
-        std::thread::sleep(Duration::from_millis(20));
-        join_or_abort_detached(vec![h], "test", 50);
     }
 
     /// Feed `bytes` to a fresh decoder in pieces cut at `cuts`, returning each

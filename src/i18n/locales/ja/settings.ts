@@ -217,6 +217,9 @@ export const settings = {
     interfaceTrafficLabel: 'インターフェース トラフィック',
 
     interfaceTrafficDescription: 'ネットワーク機器のインターフェースカウンタ (bps / pps / エラー) を SNMP でリアルタイム表示',
+
+    whoisLabel: 'Whois 検索',
+    whoisDescription: 'IP アドレス・ドメイン・AS 番号の持ち主と、不正利用の通報先を調べる',
   },
   netbox: {
     serverSection: 'NetBox サーバー',

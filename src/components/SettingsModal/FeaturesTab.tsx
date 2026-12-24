@@ -10,6 +10,7 @@ const FEATURE_KEYS: { id: FeatureId; labelKey: string; descriptionKey: string }[
   { id: 'ping-monitor', labelKey: 'settings.features.pingMonitorLabel', descriptionKey: 'settings.features.pingMonitorDescription' },
   { id: 'file-server', labelKey: 'settings.features.fileServerLabel', descriptionKey: 'settings.features.fileServerDescription' },
   { id: 'interface-traffic', labelKey: 'settings.features.interfaceTrafficLabel', descriptionKey: 'settings.features.interfaceTrafficDescription' },
+  { id: 'whois', labelKey: 'settings.features.whoisLabel', descriptionKey: 'settings.features.whoisDescription' },
 ];
 
 export function FeaturesTab() {

@@ -579,9 +579,9 @@ pub async fn establish_tunnel(
         SessionError::ConnectionFailed(format!("Jumpbox: {msg}"))
     })?;
 
-    authenticate_jumpbox(&mut handle, &cfg, allow_sha1_rsa).await?;
+    let authenticated = authenticate_jumpbox(&mut handle, &cfg, allow_sha1_rsa).await;
 
-    // Zeroize jumpbox credentials after use.
+    // Zeroize jumpbox credentials after use, whether or not they were accepted.
     {
         use zeroize::Zeroize;
         let mut cfg = cfg;
@@ -592,6 +592,7 @@ pub async fn establish_tunnel(
             pp.zeroize();
         }
     }
+    authenticated?;
 
     let channel = handle
         .channel_open_direct_tcpip(target_host, target_port as u32, "127.0.0.1", 0)

@@ -2,7 +2,8 @@ export type FeaturePaneType =
   | 'log-viewer'
   | 'ping-monitor'
   | 'file-server'
-  | 'interface-traffic';
+  | 'interface-traffic'
+  | 'whois';
 
 type PaneContentType = 'session' | FeaturePaneType;
 
@@ -27,6 +28,7 @@ const FEATURE_PREFIXES: Record<FeaturePaneType, string> = {
   'ping-monitor': 'pm-',
   'file-server': 'fs-',
   'interface-traffic': 'if-',
+  'whois': 'wh-',
 };
 
 /**
@@ -39,6 +41,7 @@ export const FEATURE_LABEL_KEYS = {
   'ping-monitor': 'chrome.tabBar.pingMonitor',
   'file-server': 'chrome.tabBar.fileServer',
   'interface-traffic': 'chrome.tabBar.interfaceTraffic',
+  'whois': 'chrome.tabBar.whois',
   // `as const` keeps the values literal so `t()` still type-checks the key;
   // `satisfies` keeps the map exhaustive when a new pane type is added.
 } as const satisfies Record<FeaturePaneType, string>;

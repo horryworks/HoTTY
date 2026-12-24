@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 
-use commands::dpapi::{dpapi_decrypt, dpapi_decrypt_batch, dpapi_encrypt, dpapi_encrypt_batch};
+use commands::dpapi::{dpapi_decrypt_batch, dpapi_encrypt_batch};
 use commands::file_server::{
     file_server_firewall_allow, file_server_firewall_status, file_server_local_addresses,
     file_server_sftp_start, file_server_sftp_stop, file_server_tftp_start, file_server_tftp_stop,
@@ -49,6 +49,7 @@ use commands::updater::{
     check_for_updates, updater_cancel_install, updater_install_version, updater_list_releases,
 };
 use commands::utilities::{log_debug, select_folder, select_image};
+use commands::whois::whois_lookup;
 use commands::window::{create_app_window, create_window, WindowCounterState};
 use services::file_server::FileServerState;
 use services::iap_tunnel::GcloudCacheState;
@@ -59,6 +60,7 @@ use services::ping_monitor::PingMonitorState;
 use services::session_service::{PendingSizes, SessionOwners};
 use services::snmp::SnmpWatcherState;
 use services::updater::UpdaterState;
+use services::whois::WhoisState;
 
 /// Disconnect and clean up every session owned by a window that just closed, so
 /// closing one window never leaks another window's sockets/PTYs or its backend
@@ -304,6 +306,7 @@ pub fn run() {
         .manage(ImportPathState::new())
         .manage(PingMonitorState::new())
         .manage(SnmpWatcherState::new())
+        .manage(WhoisState::new())
         .manage(FileServerState::new())
         .manage(WindowCounterState::new())
         .manage(SessionOwners::new())
@@ -400,8 +403,6 @@ pub fn run() {
             create_window,
             broadcast_shared_change,
             // DPAPI encryption
-            dpapi_encrypt,
-            dpapi_decrypt,
             dpapi_encrypt_batch,
             dpapi_decrypt_batch,
             // Themes
@@ -443,6 +444,8 @@ pub fn run() {
             snmp_watcher_start,
             snmp_watcher_stop,
             snmp_watcher_update_interval,
+            // Whois Search
+            whois_lookup,
             // File server (TFTP / SFTP)
             file_server_tftp_start,
             file_server_tftp_stop,

@@ -152,6 +152,17 @@ export const help = {
       '<0>Sécurité :</0> Un serveur en marche expose le dossier choisi à votre réseau local. Ne partagez que des fichiers de confiance et laissez les envois désactivés sauf si vous en avez besoin — le panneau vous avertit tant qu’un serveur en marche accepte les envois.',
   },
 
+  whois: {
+    summary: 'Recherche Whois',
+    intro:
+      'Ouvrez le volet via <0><1></1> Nouvelle session</0> → <2>« Recherche Whois »</2>. Saisissez une adresse IP, un domaine ou un numéro d’AS pour voir son titulaire et où signaler un abus. Une URL ou une adresse e-mail convient aussi.',
+    sources:
+      '<0>Services interrogés :</0> Le registre compétent, en RDAP (HTTPS). Les domaines comme .jp, .io et .de passent par le WHOIS classique sur le port TCP 43. L’AS qui annonce une adresse provient de RIPEstat.',
+    privacy:
+      '<0>Données envoyées :</0> Votre recherche est transmise à ces services, uniquement quand vous appuyez sur Rechercher. Les adresses privées et les noms comme nas.local sont traités sur ce PC et jamais envoyés. Un nom d’hôte sous un domaine public est envoyé tel quel.',
+    enable:
+      '<0>Activer / désactiver :</0> Le volet peut être désactivé dans <1>Paramètres → Fonctionnalités</1>.',
+  },
   interfaceTraffic: {
     summary: 'Trafic des interfaces (SNMP)',
     intro:

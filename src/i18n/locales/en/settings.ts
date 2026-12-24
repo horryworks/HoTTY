@@ -216,6 +216,9 @@ export const settings = {
     interfaceTrafficLabel: 'Interface Traffic',
 
     interfaceTrafficDescription: 'Live SNMP interface counters (bps / pps / errors) for network devices',
+
+    whoisLabel: 'Whois Search',
+    whoisDescription: 'Who holds an IP address, domain or AS number, and where to report abuse',
   },
   netbox: {
     serverSection: 'NetBox server',

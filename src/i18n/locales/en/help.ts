@@ -152,6 +152,17 @@ export const help = {
       '<0>Security:</0> A running server exposes the chosen folder to your local network. Serve only trusted files and keep uploads off unless you need them — the pane warns you while a running server accepts uploads.',
   },
 
+  whois: {
+    summary: 'Whois Search',
+    intro:
+      'Open the Whois Search pane via <0><1></1> New Session</0> → <2>"Whois Search"</2>. Enter an IP address, a domain or an AS number to see who holds it and where to report abuse. A URL or a mail address works too.',
+    sources:
+      '<0>Where it asks:</0> The registry in charge, over RDAP (HTTPS). Domains such as .jp, .io and .de use classic WHOIS on TCP port 43. The AS that announces an address comes from RIPEstat.',
+    privacy:
+      '<0>What is sent:</0> What you search for goes to those services, only when you press Search. Private addresses and names such as nas.local are answered on this PC and never sent. A host name under a public domain is sent as it is.',
+    enable:
+      '<0>Enable / disable:</0> The pane can be turned off in <1>Settings → Features</1>.',
+  },
   interfaceTraffic: {
     summary: 'Interface Traffic (SNMP)',
     intro:

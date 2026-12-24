@@ -30,12 +30,33 @@ const SENSITIVE_KEYS = [
   'enable[_-]?password',
 ];
 
+// Names that carry a prefix of their own: environment variables and camelCase
+// JSON (`DB_PASSWORD`, `GITHUB_TOKEN`, `dbPassword`). \b does not see the key
+// inside them.
+const PREFIXED_KEYS = [
+  'password',
+  'passwd',
+  'passphrase',
+  '_pass',
+  '_pwd',
+  'secret',
+  'token',
+  'api[_-]?key',
+  'private[_-]?key',
+  'secret[_-]?key',
+  '(?:secret[_-]?)?access[_-]?key',
+  'encryption[_-]?key',
+  'account[_-]?key',
+];
+// Bounded, so a long run of `a-a-a-…` cannot make the search quadratic.
+const NAME_PREFIX = String.raw`[\w-]{0,64}?`;
+
 const KEYED_VALUE_PATTERN = new RegExp(
   // ["']?  — optional surrounding quote on the key (JSON style: "apiKey")
   // \b...\b  — exact key name with word boundaries (so `passwordless` doesn't match)
   // \s*[:=]\s*  — separator
   // value: quoted or bare
-  String.raw`(["']?\b(?:${SENSITIVE_KEYS.join('|')})\b["']?\s*[:=]\s*)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s,;}\)\]]+))`,
+  String.raw`(["']?\b(?:${SENSITIVE_KEYS.join('|')}|${NAME_PREFIX}(?:${PREFIXED_KEYS.join('|')}))\b["']?\s*[:=]\s*)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s,;}\)\]]+))`,
   'gi',
 );
 
@@ -51,9 +72,9 @@ const DEVICE_CONFIG_KEYS = [
   'password',
   // FortiOS spells several secrets as one word: `set passwd ENC …`,
   // `set psksecret ENC …`, `set sso-password …`. `\b` cannot see `secret`
-  // inside `psksecret`, so the word may carry any prefix.
-  '[\\w-]*passwd',
-  '[\\w-]*secret',
+  // inside `psksecret`, so the word may carry a prefix (bounded: see NAME_PREFIX).
+  '[\\w-]{0,64}passwd',
+  '[\\w-]{0,64}secret',
   'private-key',
   'community',
   'key-string',
@@ -88,9 +109,46 @@ const DEVICE_CONFIG_PATTERN = new RegExp(
   // (keyword)(id / cipher prefix)(whitespace) → then the value token.
   // The value may not start with `:`/`=` — that shape is the keyed rule's job and
   // has already been redacted by the time this runs.
-  String.raw`\b(${DEVICE_CONFIG_KEYS.join('|')})\b(${DEVICE_CONFIG_PREFIX})[ \t]+([^\s:=]\S*)`,
+  String.raw`\b(${DEVICE_CONFIG_KEYS.join('|')})\b(${DEVICE_CONFIG_PREFIX})[ \t]+("[^"\n]*"|[^\s:=]\S*)`,
   'gi',
 );
+
+// Shapes whose secret is not the first word after one fixed keyword. Each
+// pattern is (everything kept)(the secret). They run before the device rule.
+const SECRET = String.raw`("[^"\n]*"|'[^'\n]*'|\S+)`;
+const shape = (kept: string, flags = 'gi', secret = SECRET) => new RegExp(`(${kept})${secret}`, flags);
+const POSITIONED_SECRETS: readonly RegExp[] = [
+  // IOS `tacacs server` / `radius server` blocks: a line of its own, ` key 7 …`
+  // or ` key …`. `key chain X` and a key chain's `key 1` name no secret.
+  shape(String.raw`^[ \t]*key[ \t]+\d[ \t]+`, 'gm'),
+  /^([ \t]+key[ \t]+)(?!chain\b|\d+[ \t\r]*$)(\S+)(?=[ \t\r]*$)/gm,
+  shape(String.raw`^[ \t]*(?:server-private|(?:radius|tacacs)-server)[ \t][^\n]*?[ \t]key[ \t]+(?:\d[ \t]+)?`, 'gim'),
+  // `pre-shared-key address 192.0.2.1 255.255.255.0 key …`, `pre-shared-key local …`,
+  // Junos `pre-shared-key ascii-text "…"`.
+  shape(
+    String.raw`\bpre-shared-key[ \t]+(?:(?:address|hostname)[ \t][^\n]*?[ \t]key|local|remote|ascii-text|hexadecimal)[ \t]+(?:(?:ascii-text|hexadecimal|hex|\d)[ \t]+)*`,
+  ),
+  // `snmp-server user u g v3 auth sha … priv aes 128 …`
+  shape(String.raw`\bauth[ \t]+(?:md5|sha)[-\d]*[ \t]+(?:\d{3}[ \t]+)?(?!priv\b)`),
+  shape(String.raw`\bpriv[ \t]+(?:3?des|des56|aes)[-\d]*[ \t]+(?:\d{3}[ \t]+)?`),
+  shape(String.raw`\bpriv[ \t]+(?=0x)`),
+  // `snmp-server host 192.0.2.1 [traps] [version 2c] COMMUNITY`
+  shape(
+    String.raw`\bsnmp-server[ \t]+host[ \t]+\S+[ \t]+(?:vrf[ \t]+\S+[ \t]+)?(?:(?:traps|informs)[ \t]+)?(?:version[ \t]+(?:1|2c|3[ \t]+(?:auth|noauth|priv))[ \t]+)?(?!vrf\b|use-vrf\b|traps\b|informs\b|version\b|community\b|source-interface\b|udp-port\b|\d+\.\d+\.)`,
+  ),
+  // Wi-Fi and first-hop redundancy.
+  shape(String.raw`\b(?:wpa-psk|set-key)[ \t]+(?:(?:ascii|hex)[ \t]+)?(?:\d[ \t]+)?`),
+  shape(String.raw`\b(?:standby|vrrp)[ \t]+(?:\d+[ \t]+)?authentication[ \t]+(?:text[ \t]+)?(?!md5\b)`),
+  // Command lines and HTTP.
+  shape(String.raw`\bsshpass[ \t]+-p[ \t]*`),
+  shape(String.raw`\bcurl\b[^\n]{0,500}?[ \t](?:-u|--user)[ \t]*["']?[^\s:"']+:`, 'gi', String.raw`([^\s"']+)`),
+  shape(String.raw`\bAuthorization["']?[ \t]*[:=][ \t]*["']?(?:Basic|Digest|Token|ApiKey)[ \t]+`, 'gi', String.raw`([^\s"']+)`),
+  /(\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,256}:)([^\s/]{1,256})(?=@)/gi,
+];
+
+// Words that follow `pre-shared-key` in a line whose secret a pattern
+// above has already replaced. Masking them too would only hide the peer.
+const QUALIFIERS = new Set(['address', 'hostname', 'local', 'remote', 'ascii-text', 'hexadecimal']);
 
 // `password`/`secret` also occur in ordinary prose ("the password is wrong",
 // "enter your password to continue"), where the next word is not a credential.
@@ -143,9 +201,8 @@ function redactPemTails(text: string): string {
 /**
  * Replace secret-looking values (password/api-key/token/… assignments and
  * `Bearer …` headers) with `<redacted>`, WITHOUT truncating. Use this on
- * content that egresses to the third-party AI provider (watched terminal output,
- * selected text, auto-exec captures) so secrets in scrollback aren't shipped
- * verbatim. Truncation is deliberately omitted — the AI needs the full context.
+ * everything an AI app reads over MCP (screens, new output, logs), so secrets in
+ * scrollback aren't shipped verbatim. Truncation is deliberately omitted — the AI needs the full context.
  */
 export function redactSecrets(message: string): string {
   let result = message.replace(
@@ -157,11 +214,18 @@ export function redactSecrets(message: string): string {
     },
   );
   result = result.replace(BEARER_HEADER_PATTERN, (_m, prefix: string) => `${prefix}${REDACTED}`);
+  for (const pattern of POSITIONED_SECRETS) {
+    result = result.replace(pattern, (_m, kept: string) => `${kept}${REDACTED}`);
+  }
   // After the keyed rule, so `password: hunter2` is already handled and this only
   // sees the space-separated device-config form.
   result = result.replace(
     DEVICE_CONFIG_PATTERN,
-    (match: string, key: string, prefix: string, value: string) => {
+    (match: string, key: string, prefix: string, value: string, offset: number, text: string) => {
+      if (QUALIFIERS.has(value.toLowerCase())) {
+        const rest = text.slice(offset + match.length).split('\n', 1)[0];
+        if (rest.includes(REDACTED)) return match;
+      }
       // An explicit id / cipher (`password 7 …`, `… 1 md5 …`) is device syntax,
       // never prose, so the stop-word guard only applies to the bare form.
       if (!prefix && PROSE_FOLLOWERS.has(value.toLowerCase())) return match;

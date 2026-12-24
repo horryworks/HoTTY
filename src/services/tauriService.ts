@@ -39,6 +39,7 @@ import type {
   ExportHtreeResult,
   ImportHtreeResult,
   PingDataPayload,
+  WhoisReport,
   PingLogFilePayload,
   SnmpConfig,
   SnmpDataPayload,
@@ -381,14 +382,6 @@ export const tauriService = {
   // DPAPI encryption
   // -----------------------------------------------------------------------
 
-  async dpapiEncrypt(plaintext: string): Promise<string> {
-    return invoke<string>('dpapi_encrypt', { plaintext });
-  },
-
-  async dpapiDecrypt(ciphertext: string): Promise<string> {
-    return invoke<string>('dpapi_decrypt', { ciphertext });
-  },
-
   async dpapiEncryptBatch(values: string[]): Promise<string[]> {
     return invoke<string[]>('dpapi_encrypt_batch', { values });
   },
@@ -434,6 +427,15 @@ export const tauriService = {
 
   async confirmLogDir(path: string): Promise<boolean> {
     return invoke<boolean>('confirm_log_dir', { path });
+  },
+
+  // -----------------------------------------------------------------------
+  // Whois Search
+  // -----------------------------------------------------------------------
+
+  /** Rejects with an error code; see `WhoisError` in `services/whois/mod.rs`. */
+  whoisLookup(query: string): Promise<WhoisReport> {
+    return invoke<WhoisReport>('whois_lookup', { query });
   },
 
   // -----------------------------------------------------------------------
@@ -652,8 +654,8 @@ export const tauriService = {
   /**
    * Open an external URL in the user's default app.
    *
-   * Curated destinations (HoTTY's repo, gcloud install docs, GPL license,
-   * Gemini OAuth) open immediately. Anything else triggers a native confirm
+   * Curated destinations (HoTTY's repo, gcloud install docs, GPL license)
+   * open immediately. Anything else triggers a native confirm
    * dialog on the backend before the URL is handed to the system opener.
    */
   async openExternal(url: string): Promise<void> {

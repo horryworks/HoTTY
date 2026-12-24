@@ -16,6 +16,7 @@ export interface NewSessionMenuProps {
   onNewPingMonitor?: () => void;
   onNewInterfaceTraffic?: () => void;
   onNewFileServer?: () => void;
+  onNewWhois?: () => void;
 }
 
 /**
@@ -35,6 +36,7 @@ export function NewSessionMenu({
   onNewPingMonitor,
   onNewInterfaceTraffic,
   onNewFileServer,
+  onNewWhois,
 }: NewSessionMenuProps) {
   const { t } = useTranslation();
   const label = (p: ProtocolId) => {
@@ -53,6 +55,7 @@ export function NewSessionMenu({
     { type: 'ping-monitor', label: t('chrome.tabBar.pingMonitor'), run: onNewPingMonitor },
     { type: 'interface-traffic', label: t('chrome.tabBar.interfaceTraffic'), run: onNewInterfaceTraffic },
     { type: 'file-server', label: t('chrome.tabBar.fileServer'), run: onNewFileServer },
+    { type: 'whois', label: t('chrome.tabBar.whois'), run: onNewWhois },
   ] as const;
   const enabled = features.filter((f) => f.run);
 

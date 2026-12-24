@@ -769,13 +769,8 @@ async fn is_oslogin_enabled(project: &str, zone: &str, instance: &str) -> Option
     let inst_args = instance_oslogin_describe_args(project, zone, instance);
     let inst_result = run_gcloud_capture(&inst_args, Duration::from_secs(10)).await;
     if let Ok(out) = &inst_result {
-        // Debug-log the raw JSON so misclassifications (e.g. org-level
-        // enforcement vs. per-resource flag) can be diagnosed from logs.
-        // The projection limits this to `metadata.items`, so output is small.
-        log::debug!(
-            "gcloud-iap: instance describe JSON (metadata.items) = {}",
-            out.trim()
-        );
+        // Never log `out`: metadata items can hold secrets (startup scripts,
+        // custom keys) and other users' SSH keys. The one value read is enough.
         let val = extract_metadata_value(out, "metadata", "enable-oslogin");
         log::debug!("gcloud-iap: instance enable-oslogin extracted = {val:?}");
         if let Some(val) = val {
@@ -787,10 +782,6 @@ async fn is_oslogin_enabled(project: &str, zone: &str, instance: &str) -> Option
     let proj_args = project_oslogin_describe_args(project);
     match run_gcloud_capture(&proj_args, Duration::from_secs(10)).await {
         Ok(out) => {
-            log::debug!(
-                "gcloud-iap: project-info describe JSON (commonInstanceMetadata.items) = {}",
-                out.trim()
-            );
             let val = extract_metadata_value(&out, "commonInstanceMetadata", "enable-oslogin");
             log::debug!("gcloud-iap: project enable-oslogin extracted = {val:?}");
             // Key found → TRUE/FALSE; key absent → treat as not-enabled at

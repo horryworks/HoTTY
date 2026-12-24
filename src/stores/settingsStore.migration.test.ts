@@ -252,12 +252,13 @@ describe('settingsStore v41 migration (built-in AI, Web Browser and prompt detec
       'ping-monitor': true,
       'file-server': true,
       'interface-traffic': true,
+      'whois': true,
     });
     expect(s.dialogSizes).toEqual({ settings: { width: 640, height: 560 } });
 
     // What was written back is clean too, so the keys do not return on the next save.
     const saved = JSON.parse(localStorage.getItem('hotty-settings')!) as { state: Record<string, unknown>; version: number };
-    expect(saved.version).toBe(42);
+    expect(saved.version).toBe(43);
     expect(RETIRED_SETTINGS.filter((key) => key in saved.state)).toEqual([]);
     expect(saved.state.enabledFeatures).not.toHaveProperty('ai-chat');
     expect(saved.state.enabledFeatures).not.toHaveProperty('web-browser');

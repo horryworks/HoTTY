@@ -221,6 +221,9 @@ export const settings = {
     interfaceTrafficLabel: 'Trafic des interfaces',
 
     interfaceTrafficDescription: 'Compteurs d’interface SNMP en direct (bit/s, paq/s, erreurs) des équipements réseau',
+
+    whoisLabel: 'Recherche Whois',
+    whoisDescription: 'Titulaire d’une adresse IP, d’un domaine ou d’un numéro d’AS, et où signaler un abus',
   },
   netbox: {
     serverSection: 'Serveur NetBox',

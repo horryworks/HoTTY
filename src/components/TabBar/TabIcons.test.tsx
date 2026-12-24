@@ -13,6 +13,7 @@ const FEATURE_TYPES: FeaturePaneType[] = [
   'ping-monitor',
   'interface-traffic',
   'file-server',
+  'whois',
 ];
 
 describe('FeatureIcon', () => {

@@ -1,28 +1,6 @@
 use crate::services::dpapi::{decrypt_string, encrypt_string};
 
 // ---------------------------------------------------------------------------
-// dpapi_encrypt  — single value
-// ---------------------------------------------------------------------------
-
-#[tauri::command]
-pub fn dpapi_encrypt(plaintext: String) -> Result<String, String> {
-    encrypt_string(&plaintext)
-}
-
-// ---------------------------------------------------------------------------
-// dpapi_decrypt  — single value
-// ---------------------------------------------------------------------------
-
-/// Decrypt one value. Entropy-bound only: pre-entropy blobs are rejected here
-/// and upgraded by the host-tree migration instead (see `commands::host_tree`).
-/// A single value fails loudly so the one caller that needs to know
-/// (`useAiAuthOwner`) can react.
-#[tauri::command]
-pub fn dpapi_decrypt(ciphertext: String) -> Result<String, String> {
-    decrypt_string(&ciphertext)
-}
-
-// ---------------------------------------------------------------------------
 // dpapi_encrypt_batch
 // ---------------------------------------------------------------------------
 
@@ -70,9 +48,9 @@ mod tests {
     fn encrypt_decrypt_roundtrip() {
         if cfg!(windows) {
             let plain = "hello secret";
-            let encrypted = dpapi_encrypt(plain.to_string()).unwrap();
+            let encrypted = encrypt_string(plain).unwrap();
             assert!(encrypted.starts_with("[SAFE]"));
-            let decrypted = dpapi_decrypt(encrypted).unwrap();
+            let decrypted = decrypt_string(&encrypted).unwrap();
             assert_eq!(decrypted, plain);
         }
     }
@@ -80,7 +58,7 @@ mod tests {
     #[test]
     fn decrypt_plaintext_passthrough() {
         let plain = "no-prefix-text";
-        let result = dpapi_decrypt(plain.to_string()).unwrap();
+        let result = decrypt_string(plain).unwrap();
         assert_eq!(result, plain);
     }
 
@@ -103,7 +81,7 @@ mod tests {
     #[test]
     fn batch_decrypt_contains_a_single_bad_entry() {
         if cfg!(windows) {
-            let good = dpapi_encrypt("keep-me".to_string()).unwrap();
+            let good = encrypt_string("keep-me").unwrap();
             // Valid base64, but not a DPAPI blob — decryption must fail.
             let bad = "[SAFE]bm90LWEtZHBhcGktYmxvYg==".to_string();
 

@@ -16,4 +16,5 @@ pub mod system;
 pub mod themes;
 pub mod updater;
 pub mod utilities;
+pub mod whois;
 pub mod window;

@@ -6,7 +6,7 @@ const LEGACY_PREFIX: &str = "[DPAPI]";
 /// App-specific entropy passed to CryptProtectData / CryptUnprotectData. Binds
 /// HoTTY-produced ciphertexts to HoTTY: a renderer-supplied DPAPI blob from
 /// another application (e.g. Chrome's encrypted-key blob) cannot be decrypted
-/// through `dpapi_decrypt` because Windows requires the same entropy used at
+/// through `dpapi_decrypt_batch` because Windows requires the same entropy used at
 /// encrypt time.
 #[cfg(windows)]
 const HOTTY_ENTROPY: &[u8] = b"com.hotty.terminal.v2.credential.entropy.2026";
@@ -27,9 +27,9 @@ pub(crate) fn encrypt_string(plaintext: &str) -> Result<String, String> {
 }
 
 /// Decrypt a `[SAFE]`- or `[DPAPI]`-prefixed ciphertext, requiring HoTTY entropy
-/// **and** the HoTTY marker. This is the path the `dpapi_decrypt` /
-/// `dpapi_decrypt_batch` IPC commands use, so a renderer-supplied blob produced
-/// by another application can never be decrypted through them: the entropy
+/// **and** the HoTTY marker. This is the path the
+/// `dpapi_decrypt_batch` IPC command uses, so a renderer-supplied blob produced
+/// by another application can never be decrypted through it: the entropy
 /// binding is what makes that impossible, and there is no no-entropy retry here.
 ///
 /// Pre-entropy HoTTY blobs (written by Rust dev builds before v2.0.0) are
@@ -363,8 +363,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn strict_decrypt_rejects_legacy_no_entropy_blob() {
-        // The security property: `decrypt_string` (what the dpapi_decrypt IPC
-        // commands use) must NOT retry without entropy, so a foreign no-entropy
+        // The security property: `decrypt_string` (what the dpapi_decrypt_batch
+        // IPC command uses) must NOT retry without entropy, so a foreign no-entropy
         // DPAPI blob cannot be decrypted through it. This is the guarantee the
         // HOTTY_ENTROPY doc comment states.
         let blob = make_legacy_blob("legacy secret");

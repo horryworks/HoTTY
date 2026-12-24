@@ -182,6 +182,21 @@ impl SerialSession {
     }
 }
 
+/// The message for a failed open. On Windows serialport reports "access denied"
+/// as `NoDevice` too, so whether the port is there tells the two apart: a listed
+/// port that will not open is held by another program.
+fn open_error_message(err: &serialport::Error, path: &str, listed: bool) -> String {
+    if listed && matches!(err.kind, serialport::ErrorKind::NoDevice) {
+        return format!("Serial port {path} is in use or access was denied");
+    }
+    humanize_serial_error(err, path)
+}
+
+fn is_port_listed(path: &str) -> bool {
+    serialport::available_ports()
+        .is_ok_and(|ports| ports.iter().any(|p| p.port_name.eq_ignore_ascii_case(path)))
+}
+
 /// Convert a raw `serialport::Error` from the port-open path into a short,
 /// human-readable message, mirroring `humanize_io_error` for the TCP
 /// protocols. Without this, Windows COM open failures surface raw OS phrases
@@ -240,7 +255,8 @@ impl SessionService for SerialSession {
             .open()
             .map_err(|e| {
                 log::error!("serial: failed to open {}: {e}", self.config.path);
-                SessionError::ConnectionFailed(humanize_serial_error(&e, &self.config.path))
+                let path = &self.config.path;
+                SessionError::ConnectionFailed(open_error_message(&e, path, is_port_listed(path)))
             })?;
 
         // Give the reader its own independent handle so its blocking 100ms read
@@ -509,6 +525,20 @@ mod tests {
     }
 
     // -- humanize_serial_error tests --
+
+    #[test]
+    fn a_listed_port_that_will_not_open_is_in_use() {
+        // What serialport makes of Windows' ERROR_ACCESS_DENIED.
+        let e = serialport::Error::new(serialport::ErrorKind::NoDevice, "Access is denied.");
+        assert_eq!(
+            open_error_message(&e, "COM3", true),
+            "Serial port COM3 is in use or access was denied"
+        );
+        assert_eq!(
+            open_error_message(&e, "COM3", false),
+            "Serial port COM3 not found"
+        );
+    }
 
     #[test]
     fn humanize_serial_no_device_is_not_found() {

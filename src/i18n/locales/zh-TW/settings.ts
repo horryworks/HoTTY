@@ -214,6 +214,9 @@ export const settings = {
     interfaceTrafficLabel: '介面流量',
 
     interfaceTrafficDescription: '透過 SNMP 即時檢視網路裝置的介面計數器（bps / pps / 錯誤）',
+
+    whoisLabel: 'Whois 查詢',
+    whoisDescription: '查詢 IP 位址、網域或 AS 編號的持有者與濫用通報聯絡方式',
   },
   netbox: {
     serverSection: 'NetBox 伺服器',

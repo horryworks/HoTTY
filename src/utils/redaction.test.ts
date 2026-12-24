@@ -285,3 +285,73 @@ describe('redactSecrets — FortiOS ENC secrets', () => {
     expect(redactSecrets(prose)).toBe(prose);
   });
 });
+
+describe('redactSecrets — secrets that do not follow a bare keyword', () => {
+  const S = 'Zq9xVb3Kd';
+
+  it.each([
+    `DB_PASSWORD=${S}`,
+    `export MYSQL_ROOT_PASSWORD="${S}"`,
+    `DB_PASS=${S}`,
+    `GITHUB_TOKEN=${S}`,
+    `AWS_SECRET_ACCESS_KEY=${S}`,
+    `OPENAI_API_KEY: ${S}`,
+    `{"dbPassword": "${S}"}`,
+    `tacacs server T1\n address ipv4 192.0.2.1\n key 7 ${S}`,
+    `radius server R1\r\n key ${S}\r\n!`,
+    `radius-server host 192.0.2.1 auth-port 1812 key ${S}`,
+    `pre-shared-key address 192.0.2.1 255.255.255.0 key ${S}`,
+    `pre-shared-key address 192.0.2.1 key 6 ${S}`,
+    `pre-shared-key local ${S}`,
+    `pre-shared-key ascii-text "${S} two"`,
+    `snmp-server user u g v3 auth sha ${S} priv aes 128 ${S}`,
+    `snmp-server user u g v3 auth md5 ${S} priv des ${S}`,
+    `snmp-server user u network-admin auth sha 0x${S} priv 0x${S} localizedkey`,
+    `snmp-server host 192.0.2.1 ${S}`,
+    `snmp-server host 192.0.2.1 traps version 2c ${S} bgp`,
+    `wpa-psk ascii 0 ${S}`,
+    `standby 1 authentication ${S}`,
+    `set password "${S} ${S}"`,
+    `git clone https://user:${S}@example.com/r.git`,
+    `Authorization: Basic ${S}==`,
+    `curl -s -u user:${S} https://example.com/`,
+    `sshpass -p ${S} ssh user@192.0.2.1`,
+    `sshpass -p'${S}' ssh user@192.0.2.1`,
+  ])('masks %j', (line) => {
+    const out = redactSecrets(line);
+    expect(out).toContain('<redacted>');
+    expect(out).not.toContain(S);
+    // Nothing is left to mask, and a second pass changes nothing.
+    expect(redactSecrets(out)).toBe(out);
+  });
+
+  it('keeps the peer and the algorithm readable', () => {
+    expect(redactSecrets(` pre-shared-key address 192.0.2.1 255.255.255.0 key ${S}`))
+      .toBe(' pre-shared-key address 192.0.2.1 255.255.255.0 key <redacted>');
+    expect(redactSecrets(`snmp-server user u g v3 auth sha ${S} priv aes 128 ${S}`))
+      .toBe('snmp-server user u g v3 auth sha <redacted> priv aes 128 <redacted>');
+    expect(redactSecrets(`https://user:${S}@example.com/a`)).toBe('https://user:<redacted>@example.com/a');
+  });
+
+  it.each([
+    'passwordless=true',
+    'key chain OSPF\n key 1\n!',
+    'snmp-server host 192.0.2.1 source-interface loopback0',
+    'http://example.com:8080/path and ssh://host:22/',
+    'max_tokens=4096',
+    'ntp server 192.0.2.1 key 5 prefer',
+    'interface Gi0/1\n standby 1 ip 192.0.2.1\n standby 1 priority 110',
+    'crypto key generate rsa modulus 2048',
+    'The key points are listed below.',
+  ])('leaves %j alone', (line) => {
+    expect(redactSecrets(line)).toBe(line);
+  });
+
+  it('stays fast on long lines', () => {
+    const started = performance.now();
+    for (const line of ['a-'.repeat(50_000), 'curl '.repeat(20_000), 'a.'.repeat(50_000), 'priv '.repeat(20_000), ' key'.repeat(20_000)]) {
+      redactSecrets(line);
+    }
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
