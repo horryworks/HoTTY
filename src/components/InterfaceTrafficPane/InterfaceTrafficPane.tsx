@@ -34,6 +34,7 @@ import type {
   SnmpSavedDevice,
   SnmpSecurityLevel,
 } from '../../types/appTypes';
+import { CloseIcon, TriangleIcon } from '../SignIcons/SignIcons';
 import './InterfaceTrafficPane.css';
 
 interface InterfaceTrafficPaneProps {
@@ -337,7 +338,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
                     title={t('panes.interfaceTraffic.forgetDevice', { device: d.host })}
                     aria-label={t('panes.interfaceTraffic.forgetDevice', { device: d.host })}
                   >
-                    &times;
+                    <CloseIcon />
                   </button>
                 </span>
               ))}
@@ -619,7 +620,7 @@ export function InterfaceTrafficPane({ paneId, active }: InterfaceTrafficPanePro
                           aria-label={open ? t('panes.interfaceTraffic.hideGraph', { name }) : t('panes.interfaceTraffic.showGraph', { name })}
                           onClick={(e) => { e.stopPropagation(); toggleExpanded(row.ifIndex); }}
                         >
-                          ▸
+                          <TriangleIcon />
                         </button>
                       </td>
                     </tr>

@@ -21,6 +21,7 @@ import {
 import { Segmented } from '../PaneTools/PaneTools';
 import { describeLogFile, followInterval, groupByDay, isLive } from './logFileInfo';
 import type { LogFile } from '../../types/appTypes';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './LogViewerPane.css';
 
 interface LogViewerPaneProps {
@@ -509,7 +510,7 @@ export function LogViewerPane({ paneId, active }: LogViewerPaneProps) {
                     title={t('panes.logViewer.clearSearch')}
                     aria-label={t('panes.logViewer.clearSearch')}
                   >
-                    &times;
+                    <CloseIcon />
                   </button>
                 )}
                 <button

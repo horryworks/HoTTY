@@ -85,14 +85,14 @@ describe('TabRow', () => {
     expect(row.querySelector('.tab-unread-count')?.textContent).toContain('+12');
     expect(row.querySelector('.tab-detail')?.textContent).toContain('sw-01# show version');
     expect(Array.from(row.querySelector('.tab-detail')?.classList ?? [])).toEqual(expect.arrayContaining(['unread']));
-    expect(Array.from(row.querySelector('.tab-state-dot')?.classList ?? [])).toEqual(expect.arrayContaining(['unread']));
+    expect(Array.from(row.classList)).toContain('unread');
   });
 
   it('ignores activity on a tab that is on screen', () => {
     const { row } = renderRow({ paneId: '0', activity: { lines: 5, lastLine: 'noise' } });
     expect(row.querySelector('.tab-unread-count')).toBeNull();
     expect(row.querySelector('.tab-detail')?.textContent).toContain('SSH · sw-01.example.com');
-    expect(Array.from(row.querySelector('.tab-state-dot')?.classList ?? [])).toEqual(expect.arrayContaining(['ok']));
+    expect(Array.from(row.classList)).not.toContain('unread');
   });
 
   it('shows the error message in place of the target when the connection failed', () => {
@@ -102,7 +102,6 @@ describe('TabRow', () => {
     expect(Array.from(row.classList)).toEqual(expect.arrayContaining(['error']));
     expect(row.querySelector('.tab-detail')?.textContent).toContain('Connection refused');
     expect(Array.from(row.querySelector('.tab-detail')?.classList ?? [])).toEqual(expect.arrayContaining(['bad']));
-    expect(Array.from(row.querySelector('.tab-state-dot')?.classList ?? [])).toEqual(expect.arrayContaining(['bad']));
   });
 
   it('keeps the target but marks it bad once disconnected', () => {
@@ -121,8 +120,6 @@ describe('TabRow', () => {
     });
     const { row, unmount } = renderRow({ item: named, label: 'Core switches' });
     expect(row.querySelector('.tab-detail')?.textContent).toContain('Ping Monitor');
-    // Feature tabs carry no connection state.
-    expect(row.querySelector('.tab-state-dot')).toBeNull();
     unmount();
 
     const plain = renderRow({ item: { ...named, displayName: 'Ping Monitor' }, label: 'Ping Monitor' });

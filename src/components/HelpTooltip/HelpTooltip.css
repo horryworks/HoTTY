@@ -3,7 +3,14 @@
     display: inline-flex;
     align-items: center;
     margin-left: 6px;
-    vertical-align: middle;
+    /* `middle` means the middle of a small letter, which is low beside a capital.
+       From the shared baseline, 1px up centres the circle on the capitals. */
+    vertical-align: 1px;
+}
+
+.help-tooltip:lang(ja),
+.help-tooltip:lang(zh) {
+    vertical-align: 2px; /* the middle of a kanji is above that of a capital */
 }
 
 .help-tooltip-icon {

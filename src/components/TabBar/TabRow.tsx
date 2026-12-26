@@ -4,7 +4,8 @@ import { FEATURE_LABEL_KEYS } from '../../utils/paneTypes';
 import type { TabActivity } from '../../stores/tabActivityStore';
 import { PaneBadge } from '../PaneBadge/PaneBadge';
 import { FeatureIcon, ProtocolIcon } from './TabIcons';
-import { tabStateDot, type TabItem } from './tabBarHelpers';
+import type { TabItem } from './tabBarHelpers';
+import { CloseIcon } from '../SignIcons/SignIcons';
 
 export interface TabRowProps {
   item: TabItem;
@@ -51,7 +52,6 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
   const { t } = useTranslation();
   const hidden = paneId === null;
   const unread = hidden && !!activity && activity.lines > 0;
-  const dot = tabStateDot(item, unread);
 
   let detail: string | undefined;
   let detailCls = '';
@@ -79,6 +79,7 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
     item.status === 'error' ? 'error' : '',
     item.status === 'connecting' ? 'connecting' : '',
     hidden ? 'hidden-tab' : '',
+    unread ? 'unread' : '',
     dragOver ? `drag-over-${dragOver}` : '',
   ]
     .filter(Boolean)
@@ -93,8 +94,7 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
       title={[label, detail].filter(Boolean).join('\n')}
       onClick={() => onSelect(item.id)}
       onAuxClick={(e) => {
-        // Middle click closes, as in a browser — the only way to close a tab
-        // in the narrow dock, where the × has no room.
+        // Middle click closes, as in a browser.
         if (e.button === 1) {
           e.preventDefault();
           onClose(item.id);
@@ -130,9 +130,8 @@ export const TabRow = forwardRef<HTMLDivElement, TabRowProps>(function TabRow(
         }}
         aria-label={t('chrome.tabBar.closeTab')}
       >
-        ×
+        <CloseIcon />
       </button>
-      {dot && <span className={`tab-state-dot ${dot}`} aria-hidden="true" />}
     </div>
   );
 });

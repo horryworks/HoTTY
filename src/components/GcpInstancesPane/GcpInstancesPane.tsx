@@ -20,6 +20,7 @@ import {
   getEffectiveOsLoginAccess,
   isInstanceAccessible,
 } from './gcpAccessHelpers';
+import { CloseIcon, TriangleIcon } from '../SignIcons/SignIcons';
 import './GcpInstancesPane.css';
 
 const EMPTY_SNAPSHOT: GcloudCacheSnapshot = {
@@ -638,7 +639,7 @@ export function GcpInstancesPane({
             title={t('panes.gcpInstances.clearSearch')}
             aria-label={t('panes.gcpInstances.clearSearch')}
           >
-            ×
+            <CloseIcon />
           </button>
         )}
       </div>
@@ -689,11 +690,11 @@ export function GcpInstancesPane({
                   onClick={() => toggleProject(project.id)}
                 >
                   <span className={`gcp-chevron${collapsed ? '' : ' expanded'}`} aria-hidden="true">
-                    ▶
+                    <TriangleIcon />
                   </span>
                   <span className="gcp-project-label">{project.name || project.id}</span>
                   {projectError && (
-                    <span className="gcp-project-warning" title={projectError}>
+                    <span className="gcp-project-warning emoji-icon" title={projectError}>
                       ⚠
                     </span>
                   )}

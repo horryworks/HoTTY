@@ -18,6 +18,7 @@
 }
 
 .folder-details-icon {
+    top: 0;
     flex-shrink: 0;
     font-size: var(--font-size-base);
 }
@@ -148,6 +149,7 @@
 }
 
 .folder-details-row-icon {
+    top: 0;
     flex-shrink: 0;
 }
 

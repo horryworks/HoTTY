@@ -1,7 +1,8 @@
 import type { Theme } from '../types/appTypes';
 
+// Both "HoTTY UI" faces are in index.css; the second is chosen by the UI language.
 const UI_FONT_FAMILY =
-  'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  '"HoTTY UI", var(--ui-font-cjk, system-ui), system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 export function applyTheme(theme: Theme, fontSize: number, fontFamily: string): void {
   const root = document.documentElement;

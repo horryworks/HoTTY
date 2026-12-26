@@ -4,6 +4,7 @@ import {
   useErrorNotificationStore,
   type ErrorNotification as ErrorNotificationItem,
 } from '../../stores/errorNotificationStore';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './ErrorNotification.css';
 
 const AUTO_DISMISS_MS = 8000;
@@ -31,7 +32,7 @@ function Item({ item, onDismiss }: ItemProps): React.JSX.Element {
         onClick={() => onDismiss(item.id)}
         aria-label={t('notifications.error.dismiss')}
       >
-        ✕
+        <CloseIcon />
       </button>
     </div>
   );

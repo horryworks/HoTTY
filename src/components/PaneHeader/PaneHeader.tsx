@@ -2,6 +2,7 @@ import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { beginSessionDrag } from '../../utils/sessionDrag';
 import { PaneBadge } from '../PaneBadge/PaneBadge';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './PaneHeader.css';
 
 interface PaneHeaderProps {
@@ -53,7 +54,7 @@ export function PaneHeader({ paneId, paneNumber, title, detail, actions, onClose
           onClose();
         }}
       >
-        ×
+        <CloseIcon />
       </button>
     </div>
   );

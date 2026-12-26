@@ -214,6 +214,7 @@
 }
 
 .context-menu button {
+    font-family: var(--ui-font-family);
     display: flex;
     align-items: center;
     gap: 12px;

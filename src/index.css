@@ -1,3 +1,125 @@
+/* The UI font: Segoe UI with its line box evened out. As shipped, capitals sit
+   about 1px below the middle of their line, so every label looked low beside
+   its icon. These two values put the middle of a capital on the middle of the
+   line at every UI size (within 0.25px, after Chrome rounds both to whole px).
+   Only installed fonts are named, so nothing is downloaded; without Segoe UI
+   the next family in `UI_FONT_FAMILY` (utils/applyTheme.ts) is used. */
+@font-face {
+  font-family: 'HoTTY UI';
+  src: local('Segoe UI');
+  font-weight: 400;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'HoTTY UI';
+  src: local('Segoe UI Semibold');
+  font-weight: 600;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'HoTTY UI';
+  src: local('Segoe UI Bold');
+  font-weight: 700;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+/* The same line box for Chinese, Japanese and Korean. Left to the browser, the
+   fallback font makes the line taller and pushes the whole label down by 1px.
+   One family per language: they share code points but not letter shapes. Yu
+   Gothic UI comes last because it squeezes katakana. */
+@font-face {
+  font-family: 'HoTTY UI JA';
+  src: local('Noto Sans JP'), local('Meiryo'), local('Yu Gothic UI');
+  font-weight: 100 500;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI JA';
+  src: local('Noto Sans JP Bold'), local('Meiryo Bold'), local('Yu Gothic UI Bold');
+  font-weight: 600 900;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI SC';
+  src: local('Microsoft YaHei UI'), local('Microsoft YaHei');
+  font-weight: 100 500;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI SC';
+  src: local('Microsoft YaHei UI Bold'), local('Microsoft YaHei Bold');
+  font-weight: 600 900;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI TC';
+  src: local('Microsoft JhengHei UI'), local('Microsoft JhengHei');
+  font-weight: 100 500;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI TC';
+  src: local('Microsoft JhengHei UI Bold'), local('Microsoft JhengHei Bold');
+  font-weight: 600 900;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI KO';
+  src: local('Malgun Gothic');
+  font-weight: 100 500;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'HoTTY UI KO';
+  src: local('Malgun Gothic Bold');
+  font-weight: 600 900;
+  ascent-override: 98.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+1100-11FF, U+2E80-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+:root:lang(ja) { --ui-font-cjk: 'HoTTY UI JA'; }
+:root:lang(zh-CN) { --ui-font-cjk: 'HoTTY UI SC'; }
+:root:lang(zh-TW) { --ui-font-cjk: 'HoTTY UI TC'; }
+:root:lang(ko) { --ui-font-cjk: 'HoTTY UI KO'; }
+
 *,
 *::before,
 *::after {
@@ -19,6 +141,20 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* An emoji used as an icon. Emoji hang below the middle of a capital, and their
+   font would otherwise decide the height of the line. */
+.emoji-icon {
+  position: relative;
+  top: -1px;
+  line-height: 16px;
+}
+
+/* The browser gives a radio button no bottom margin (3px 3px 0 5px), so in a
+   centred row it sits 1.5px low beside its label. */
+input[type='radio'] {
+  margin-bottom: 3px;
 }
 
 @keyframes fadeIn {

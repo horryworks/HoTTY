@@ -245,7 +245,6 @@
   display: inline-block;
   color: var(--text-secondary);
   transition: transform 0.15s ease-in-out;
-  font-size: calc(var(--font-size-base) - 4px);
   width: 12px;
 }
 
@@ -261,6 +260,7 @@
 }
 
 .gcp-project-warning {
+    font-family: 'Segoe UI Symbol', var(--ui-font-family); /* the same sign in every language */
   color: var(--color-warning);
   font-size: var(--font-size-base);
 }

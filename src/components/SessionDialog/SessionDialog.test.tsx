@@ -112,7 +112,7 @@ describe('SessionDialog', () => {
   it('calls onClose when close button is clicked', () => {
     const onClose = vi.fn();
     render(<SessionDialog {...defaultProps} onClose={onClose} />);
-    fireEvent.click(screen.getByText('\u2715'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -1033,7 +1033,7 @@ describe('SessionDialog', () => {
       );
       await fillNewSsh(container);
       await act(async () => { fireEvent.click(screen.getByText('Connect')); });
-      await act(async () => { fireEvent.click(screen.getByText('✕')); });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close' })); });
       expect(onCancelConnect).toHaveBeenCalledWith('sess-x');
       expect(onClose).not.toHaveBeenCalled();
     });

@@ -5,6 +5,7 @@ import { FeatureIcon, PlusIcon, ProtocolIcon } from './TabIcons';
 import { PROTOCOLS } from '../../constants/protocols';
 import { useLocalShells } from '../../hooks/useLocalShells';
 import type { LocalShellChoice, NewSessionChoice, ProtocolId } from '../../types/appTypes';
+import { TriangleIcon } from '../SignIcons/SignIcons';
 
 export interface NewSessionMenuProps {
   placement: DockMenuPlacement;
@@ -123,7 +124,7 @@ export function NewSessionMenu({
           <ProtocolIcon protocol="wsl" />
           {label('wsl')}
           {wslDistros?.length === 0 && notInstalled}
-          {wslDistros && wslDistros.length > 1 && <span className="dock-menu-item-chevron" aria-hidden="true">▸</span>}
+          {wslDistros && wslDistros.length > 1 && <span className="dock-menu-item-chevron" aria-hidden="true"><TriangleIcon /></span>}
         </button>
         {/* Inside the menu's own element, so a press in it does not count as
             outside the menu and close both before the click lands. */}

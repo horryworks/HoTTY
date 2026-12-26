@@ -3,7 +3,7 @@
 
 .mbp-scope {
     color: var(--text-secondary);
-    font-size: calc(var(--font-size-base) - 1px);
+    font-size: calc(var(--font-size-base) - 2px);
 }
 
 .mbp-section {

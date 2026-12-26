@@ -54,6 +54,7 @@
 .ssh-keys-name {
   font-family: var(--font-family);
   font-size: var(--font-size-base);
+  line-height: 18px;
   color: var(--text-primary);
 }
 

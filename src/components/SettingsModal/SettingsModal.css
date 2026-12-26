@@ -20,7 +20,7 @@
 }
 
 .settings-modal-tab {
-  padding: 6px 16px;
+  padding: 7px 16px;
   background: transparent;
   border: none;
   color: var(--text-secondary);
@@ -34,7 +34,8 @@
 
 .settings-modal-tab.active {
   color: var(--text-primary);
-  border-bottom: 2px solid var(--accent-color);
+  /* Not a border: that would lift this one label above its neighbours. */
+  box-shadow: inset 0 -2px var(--accent-color);
 }
 
 .settings-group {
@@ -283,6 +284,10 @@
   font-size: var(--font-size-base);
 }
 
+.settings-algorithms-summary .help-tooltip {
+  vertical-align: 2px;
+}
+
 .settings-algorithms-container {
   max-height: 400px;
   overflow-y: auto;
@@ -345,4 +350,9 @@
   object-fit: cover;
   border: 1px solid var(--border-color);
   border-radius: 4px;
+}
+
+.settings-section-title .help-tooltip:lang(ja),
+.settings-section-title .help-tooltip:lang(zh) {
+  vertical-align: 1px; /* smaller text than a field label */
 }

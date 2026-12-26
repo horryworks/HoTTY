@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="HoTTY">
+  <!-- Four nodes joined into an "H", in the same family as Yagra's "Y" seal (same tile, mark
+       colour and weights). The only drawing of the logo: About, the favicon and every size in
+       src-tauri/icons come from this file. No separate small-size version: side by side, two
+       weights read as two logos. -->
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="#6b3fa0"/>
+  <path d="M19 18V46M45 18V46M19 32H45" stroke="#faf7f3" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+  <g fill="#faf7f3">
+    <circle cx="19" cy="18" r="5"/>
+    <circle cx="45" cy="18" r="5"/>
+    <circle cx="19" cy="46" r="5"/>
+    <circle cx="45" cy="46" r="5"/>
+  </g>
+</svg>

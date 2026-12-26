@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { AboutTab } from './AboutTab';
+import hottyLogo from '../../assets/hotty-logo.svg';
 
 const mockGetAppVersion = vi.fn().mockResolvedValue('0.1.1');
 const mockOpenExternal = vi.fn().mockResolvedValue(undefined);
@@ -22,6 +23,7 @@ describe('AboutTab', () => {
     const logo = screen.getByAltText('HoTTY Logo') as HTMLImageElement;
     expect(logo).toBeTruthy();
     expect(logo.width).toBe(64);
+    expect(logo.src).toContain(hottyLogo);
     expect(screen.getByText('HoTTY')).toBeTruthy();
     expect(screen.getByText(/Katsumasa/)).toBeTruthy();
     expect(screen.getByText(/SSH\/Telnet\/Serial Terminal Emulator/)).toBeTruthy();
@@ -38,10 +40,10 @@ describe('AboutTab', () => {
 
   it('opens the website link via tauriService.openExternal', () => {
     render(<AboutTab />);
-    const siteLink = screen.getByText('https://hotty.pages.dev/');
+    const siteLink = screen.getByText('https://hotty.yagra.dev/');
     fireEvent.click(siteLink);
     expect(mockOpenExternal).toHaveBeenCalledWith(
-      'https://hotty.pages.dev/'
+      'https://hotty.yagra.dev/'
     );
   });
 

@@ -31,6 +31,13 @@ describe('applyTheme', () => {
     expect(root.style.getPropertyValue('--accent-color')).toBe('#ff00ff');
   });
 
+  it('puts the evened-out UI font first, with real fonts to fall back on', () => {
+    applyTheme(fakeTheme, 16, 'Consolas');
+    const ui = document.documentElement.style.getPropertyValue('--ui-font-family');
+    expect(ui.startsWith('"HoTTY UI", ')).toBe(true);
+    expect(ui).toContain('sans-serif');
+  });
+
   it('sets font-family and font-size-base from args', () => {
     applyTheme(fakeTheme, 16, 'Consolas');
     const root = document.documentElement;

@@ -51,7 +51,7 @@ export const FolderDetails: React.FC<FolderDetailsProps> = ({
     return (
         <div className="folder-details">
             <div className="folder-details-header">
-                <span className="folder-details-icon" aria-hidden="true">{nodeIcon(folder)}</span>
+                <span className="folder-details-icon emoji-icon" aria-hidden="true">{nodeIcon(folder)}</span>
                 <span className="folder-details-name">{folder.name}</span>
                 {kindLabel && (
                     <span className="folder-details-badge" title={t('hostTree.netbox.managedTitle')}>
@@ -113,7 +113,7 @@ export const FolderDetails: React.FC<FolderDetailsProps> = ({
                                     className="folder-details-row"
                                     onClick={() => onSelectChild(child)}
                                 >
-                                    <span className="folder-details-row-icon" aria-hidden="true">
+                                    <span className="folder-details-row-icon emoji-icon" aria-hidden="true">
                                         {nodeIcon(child)}
                                     </span>
                                     <span className="folder-details-row-name">{child.name}</span>
@@ -127,7 +127,7 @@ export const FolderDetails: React.FC<FolderDetailsProps> = ({
                                     className="folder-details-row"
                                     onClick={() => onSelectChild(node)}
                                 >
-                                    <span className="folder-details-row-icon" aria-hidden="true">
+                                    <span className="folder-details-row-icon emoji-icon" aria-hidden="true">
                                         {nodeIcon(node)}
                                     </span>
                                     <span className="folder-details-row-name">{node.name}</span>

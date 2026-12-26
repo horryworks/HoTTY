@@ -6,6 +6,7 @@ import { setPingInterval, setPingTargets, startPingMonitor, stopPingMonitor } fr
 import { BarSparkline, RunButton, RunStatus, Segmented } from '../PaneTools/PaneTools';
 import { addTargets, parseTargets, summarize, timeOfDay } from './pingStats';
 import type { PingResult } from '../../types/appTypes';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './PingMonitorPane.css';
 
 interface PingMonitorPaneProps {
@@ -179,7 +180,7 @@ export function PingMonitorPane({ paneId, active, onOpenLogSettings }: PingMonit
       {error && (
         <div className="ping-monitor-error" role="alert">
           <span>{error}</span>
-          <button type="button" className="ping-monitor-error-close" onClick={() => setError(null)} aria-label={t('common.close')}>&times;</button>
+          <button type="button" className="ping-monitor-error-close" onClick={() => setError(null)} aria-label={t('common.close')}><CloseIcon /></button>
         </div>
       )}
 
@@ -227,7 +228,7 @@ export function PingMonitorPane({ paneId, active, onOpenLogSettings }: PingMonit
                       title={t('panes.pingMonitor.remove')}
                       aria-label={t('panes.pingMonitor.removeTarget', { target })}
                     >
-                      &times;
+                      <CloseIcon />
                     </button>
                   </td>
                 </tr>

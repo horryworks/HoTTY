@@ -7,6 +7,7 @@ import { recallPaneMemory, useRememberPane } from '../../hooks/usePaneMemory';
 import { RunStatus, Segmented } from '../PaneTools/PaneTools';
 import { deviceCommand, reachableAddress } from './fileServerHelpers';
 import type { FileServerConfig, FileServerProtocol, FirewallReport, LocalAddress } from '../../types/appTypes';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './FileServerPane.css';
 
 interface FileServerPaneProps {
@@ -370,7 +371,7 @@ export function FileServerPane({ paneId, active }: FileServerPaneProps) {
             onClick={() => { setError(null); clearLastError(); }}
             aria-label={t('common.close')}
           >
-            &times;
+            <CloseIcon />
           </button>
         </div>
       )}

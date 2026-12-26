@@ -236,34 +236,14 @@ describe('TabBar', () => {
     expect(onOpenLocal).not.toHaveBeenCalled();
   });
 
-  it('feature tabs carry no state dot', () => {
-    const items: TabItem[] = [
+  it('every tab has a close button', () => {
+    const items = [
+      makeTabItem('a'),
+      makeTabItem('b'),
       makeTabItem('lv-1', { kind: 'feature', displayName: 'Log Viewer', featureType: 'log-viewer' }),
     ];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['lv-1']} />
-    );
-    expect(container.querySelector('.tab-state-dot')).toBeNull();
-    expect(screen.getByText('Log Viewer')).toBeTruthy();
-  });
-
-  it('session tabs show their connection state as a dot', () => {
-    const items = [
-      makeTabItem('a', { status: 'connected' }),
-      makeTabItem('b', { status: 'connecting' }),
-      makeTabItem('c', { status: 'error' }),
-      makeTabItem('d', { status: 'disconnected' }),
-    ];
-    const { container } = render(
-      <Bar {...defaultProps} tabItems={items} visibleTabIds={['a', 'b', 'c', 'd']} />
-    );
-    const dots = Array.from(rows(container)).map((r) => r.querySelector('.tab-state-dot')?.className);
-    expect(dots).toEqual([
-      'tab-state-dot ok',
-      'tab-state-dot connecting',
-      'tab-state-dot bad',
-      'tab-state-dot bad',
-    ]);
+    const { container } = render(<Bar {...defaultProps} compact tabItems={items} visibleTabIds={['a']} />);
+    expect(Array.from(rows(container)).map((r) => !!r.querySelector('.tab-close'))).toEqual([true, true, true]);
   });
 
   // --- New Session menu: dialog + enabled feature panes ---
@@ -500,7 +480,7 @@ describe('TabBar — groups, unread output and moving tabs', () => {
     const { container } = render(<Bar {...defaultProps} tabItems={items} visibleTabIds={['a']} />);
     expect(screen.getByText('+3')).toBeTruthy();
     expect(screen.getByText('%LINK-3-UPDOWN: Gi0 up').className).toContain('unread');
-    expect(container.querySelector('[data-session-id="b"] .tab-state-dot')?.className).toContain('unread');
+    expect(Array.from(container.querySelector('[data-session-id="b"]')?.classList ?? [])).toContain('unread');
   });
 
   it('a shown tab never shows unread output', () => {

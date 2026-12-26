@@ -168,14 +168,3 @@ export function hiddenTabsThatFit(width: number, shown: number, hidden: number, 
   if (fit < hidden) fit = Math.max(0, Math.floor((room - H_MORE_BUTTON_PX) / each));
   return Math.min(fit, hidden);
 }
-
-/** The state dot at the end of a row. Feature panes have none. */
-export type TabStateDot = 'ok' | 'connecting' | 'bad' | 'unread' | null;
-
-export function tabStateDot(item: TabItem, unread: boolean): TabStateDot {
-  if (item.kind !== 'session') return null;
-  if (unread) return 'unread';
-  if (item.status === 'connecting') return 'connecting';
-  if (item.status === 'error' || item.status === 'disconnected') return 'bad';
-  return 'ok';
-}

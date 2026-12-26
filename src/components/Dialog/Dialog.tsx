@@ -8,6 +8,7 @@ import { useOverlayDismiss } from '../../hooks/useDragSafeClick';
 import { useSettingsStore } from '../../stores/settingsStore';
 import type { DialogId } from '../../stores/settingsStore';
 import { DialogResizeFrame } from '../DialogResizeFrame/DialogResizeFrame';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './Dialog.css';
 
 /** Fixed width, or a proportional one with bounds. */
@@ -193,7 +194,7 @@ export function Dialog({
                             aria-label={t('common.close')}
                             title={t('common.close')}
                         >
-                            {'✕'}
+                            <CloseIcon size={22} />
                         </button>
                     )}
                 </div>

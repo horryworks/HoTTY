@@ -20,7 +20,7 @@ HoTTY is a multi-protocol terminal emulator for Windows that supports SSH, Telne
 - Collapsible edge bars on all four edges (left, right, top, bottom)
 - Keyboard pane focus navigation (`Ctrl+Tab` / `Ctrl+Shift+Tab`)
 - Drag-and-drop tab reordering and pane assignment; drag a pane's header onto another pane to swap the two
-- **Dock** — the icon column and a vertical tab list kept together on any window edge. Tabs on screen carry their pane's number mark; hidden tabs show their target or the newest line of output, with a dot for connected / disconnected / new output
+- **Dock** — the icon column and a vertical tab list kept together on any window edge. Tabs on screen carry their pane's number mark; hidden tabs show their target or the newest line of output, and how many new lines have arrived
 - **Multiple windows** — open additional windows (New Window / `Ctrl+Shift+N`) in a single process; each window has its own panes and sessions, while settings, theme and host tree stay shared and in sync across windows
 
 ### Integrated Utility Tools

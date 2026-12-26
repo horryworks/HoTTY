@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tauriService } from '../../services/tauriService';
 import { recallPaneMemory, useRememberPane } from '../../hooks/usePaneMemory';
@@ -30,6 +30,13 @@ export function WhoisPane({ paneId, active }: WhoisPaneProps) {
   // still gets its answer when it is shown again.
   const [pending, setPending] = useState<Promise<Outcome> | null>(() => recallPaneMemory(paneId, 'pending', null));
   useRememberPane(paneId, { draft, outcome, pending });
+
+  // Ready to type as soon as the pane is the active one, like a terminal. Only
+  // while the box is empty, so coming back to an answer moves nothing.
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (active && inputRef.current?.value === '') inputRef.current.focus();
+  }, [active]);
 
   useEffect(() => {
     if (!pending) return;
@@ -73,6 +80,7 @@ export function WhoisPane({ paneId, active }: WhoisPaneProps) {
       >
         <span className="whois-toolbar-title">{t('panes.whois.title')}</span>
         <input
+          ref={inputRef}
           type="text"
           className="whois-input"
           value={draft}

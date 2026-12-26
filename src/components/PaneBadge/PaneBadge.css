@@ -11,7 +11,8 @@
   font-family: var(--ui-font-family);
   font-size: calc(var(--font-size-base) - 3px);
   font-weight: 700;
-  line-height: 1;
+  /* The box's own height, so the digit is not centred on half a pixel. */
+  line-height: 16px;
 }
 
 /* An empty pane's mark, in its middle above "Drop Tab Here". */

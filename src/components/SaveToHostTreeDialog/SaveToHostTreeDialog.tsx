@@ -260,7 +260,7 @@ export const SaveToHostTreeDialog: React.FC<SaveToHostTreeDialogProps> = ({
                                                     setParentId(row.id);
                                                 }}
                                             >
-                                                <span className="save-to-tree-folder-icon" aria-hidden>📁</span>
+                                                <span className="save-to-tree-folder-icon emoji-icon" aria-hidden>📁</span>
                                                 <span className="save-to-tree-folder-name">{row.name}</span>
                                             </div>
                                             {showInlineInput && (

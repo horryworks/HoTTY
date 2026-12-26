@@ -56,6 +56,7 @@
 }
 
 .save-to-tree-folder-icon {
+    top: 0;
     flex-shrink: 0;
     font-size: calc(var(--font-size-base) - 2px);
 }

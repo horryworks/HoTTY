@@ -275,7 +275,6 @@ export function TabBar({
   };
 
   const overflowUnread = overflow.some((i) => (activity[i.id]?.lines ?? 0) > 0);
-  const overflowBad = overflow.some((i) => i.status === 'error' || i.status === 'disconnected');
 
   return (
     <div
@@ -316,7 +315,7 @@ export function TabBar({
           <button
             ref={moreRef}
             type="button"
-            className={`tab tab-more${moreOpen ? ' open' : ''}`}
+            className={`tab tab-more${moreOpen ? ' open' : ''}${overflowUnread ? ' unread' : ''}`}
             aria-haspopup="menu"
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((v) => !v)}
@@ -326,9 +325,6 @@ export function TabBar({
                 ? t('chrome.dock.moreHidden', { count: overflow.length })
                 : `${t('chrome.dock.hidden')} ${overflow.length}`}
             </span>
-            {(overflowUnread || overflowBad) && (
-              <span className={`tab-state-dot ${overflowUnread ? 'unread' : 'bad'}`} aria-hidden="true" />
-            )}
             <ChevronIcon up={menuPlacement === 'up' ? !moreOpen : moreOpen} />
           </button>
         )}

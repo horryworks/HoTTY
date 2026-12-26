@@ -211,6 +211,10 @@
     }
 }
 
+.form-status-banner .emoji-icon {
+    top: 0;
+}
+
 .banner-new {
     color: var(--text-secondary);
     font-weight: 600;
@@ -233,10 +237,8 @@
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    padding: 2px 8px;
+    padding: 0 4px;
     border-radius: 4px;
-    font-size: calc(var(--font-size-base) + 2px);
-    line-height: 1;
     flex-shrink: 0;
     transition: background-color 0.1s, color 0.1s;
 }

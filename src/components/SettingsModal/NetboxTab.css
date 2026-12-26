@@ -18,6 +18,11 @@
   justify-content: space-between;
 }
 
+/* The help text's own top margin would push it off the buttons' line. */
+.settings-netbox-row--saved .settings-help-text {
+  margin-top: 0;
+}
+
 /* One banner, four meanings. The colours carry the difference between "this is
    working", "this needs your attention", and "this failed" — which is the whole
    point of keeping reachable and authenticated apart. */

@@ -41,6 +41,22 @@ describe('WhoisPane', () => {
     expect(screen.getByRole('button', { name: 'Search' })).toHaveProperty('disabled', true);
   });
 
+  it('takes the cursor when it becomes the active pane, while the box is empty', () => {
+    const { rerender } = render(<WhoisPane paneId="wh-1" active={false} />);
+    expect(document.activeElement).not.toBe(input());
+    rerender(<WhoisPane paneId="wh-1" active />);
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('leaves the cursor alone when it comes back with a query in the box', () => {
+    const first = render(<WhoisPane paneId="wh-1" active />);
+    fireEvent.change(input(), { target: { value: 'example.com' } });
+    first.unmount();
+    render(<WhoisPane paneId="wh-1" active />);
+    expect(input()).toHaveProperty('value', 'example.com');
+    expect(document.activeElement).not.toBe(input());
+  });
+
   it('shows who holds an address, and copies the abuse address', async () => {
     service.whoisLookup.mockResolvedValue(report());
     render(<WhoisPane paneId="wh-1" active />);
@@ -133,9 +149,14 @@ describe('whoisFormat', () => {
     expect(parseWhoisError('unreachable:a:b')).toEqual({ kind: 'unreachable', server: 'a:b' });
   });
 
-  it('shortens only ISO timestamps', () => {
+  it('writes year-first dates as YYYY-MM-DD and leaves the others', () => {
     expect(dayOf('2028-09-14T04:00:00Z')).toBe('2028-09-14');
-    expect(dayOf('2027/02/28')).toBe('2027/02/28');
+    expect(dayOf('2027-02-28')).toBe('2027-02-28');
+    expect(dayOf('2027/02/28')).toBe('2027-02-28');
+    expect(dayOf('2026/03/01 01:05:03 (JST)')).toBe('2026-03-01');
+    expect(dayOf('28/02/2027')).toBe('28/02/2027');
+    expect(dayOf('2027/02/281')).toBe('2027/02/281');
+    expect(dayOf('2027. 02. 28.')).toBe('2027. 02. 28.');
     expect(dayOf(null)).toBeNull();
   });
 });

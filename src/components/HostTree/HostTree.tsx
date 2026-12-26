@@ -29,6 +29,7 @@ import { HostSnmpFields } from '../HostSnmpFields/HostSnmpFields';
 import { buildHtreeExport, parseHtreeImport, rebindImportedSets, exportPasswordTooShort, EXPORT_SECRETS_MIN_PASSWORD } from '../../utils/htreeFormat';
 import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal';
 import { suggestSshKeyName, uniqueSshKeyName } from '../../utils/sshKeyName';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './HostTree.css';
 
 interface ContextMenuState {
@@ -786,7 +787,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                     <polyline points="9 18 15 12 9 6"></polyline>
                                 </svg>
                             </span>
-                            <span className="tree-icon">{nodeIcon(node)}</span>
+                            <span className="tree-icon emoji-icon">{nodeIcon(node)}</span>
                         </>
                     ) : (
                         <>
@@ -795,7 +796,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                     <polyline points="9 18 15 12 9 6"></polyline>
                                 </svg>
                             </span>
-                            <span className="tree-icon">{nodeIcon(node)}</span>
+                            <span className="tree-icon emoji-icon">{nodeIcon(node)}</span>
                         </>
                     )}
                     <span className="tree-label">
@@ -994,7 +995,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                             filterInputRef.current?.focus();
                         }}
                     >
-                        {'×'}
+                        <CloseIcon />
                     </button>
                 )}
             </div>
@@ -1021,7 +1022,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                 <polyline points="9 18 15 12 9 6"></polyline>
                             </svg>
                         </span>
-                        <span className="tree-icon" aria-hidden="true">{'\u{1F195}'}</span>
+                        <span className="tree-icon emoji-icon" aria-hidden="true">{'\u{1F195}'}</span>
                         <span className="tree-label">{t('hostTree.newConnection')}</span>
                     </div>
                 )}

@@ -1,0 +1,6 @@
+/* Block, so no line box is added around it; auto margins centre it in a button. */
+.sign-icon {
+  display: block;
+  flex-shrink: 0;
+  margin: auto;
+}

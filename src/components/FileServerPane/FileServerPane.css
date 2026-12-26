@@ -240,6 +240,7 @@
 
 .fs-label {
   font-size: calc(var(--font-size-base) - 1px);
+  line-height: 18px;
   color: var(--text-secondary);
   white-space: nowrap;
 }

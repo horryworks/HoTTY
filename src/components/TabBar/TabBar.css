@@ -233,7 +233,7 @@
   text-overflow: ellipsis;
   font-size: calc(var(--font-size-base) - 2px);
   font-weight: 500;
-  line-height: 1.3;
+  line-height: calc(var(--font-size-base) + 2px);
 }
 
 .tab.hidden-tab .tab-label {
@@ -248,7 +248,7 @@
   opacity: 0.8;
   font-family: var(--font-family);
   font-size: calc(var(--font-size-base) - 3px);
-  line-height: 1.25;
+  line-height: var(--font-size-base);
 }
 
 .tab-detail.bad {
@@ -276,26 +276,11 @@
   display: none;
 }
 
-/* ── State dot: on / connecting / off / new output ── */
-.tab-state-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.tab-state-dot.ok { background-color: var(--success-color); }
-.tab-state-dot.bad { background-color: var(--color-danger); }
-.tab-state-dot.unread { background-color: var(--color-warning); }
-.tab-state-dot.connecting {
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--color-warning);
-}
-
-.tab-bar-vertical.compact .tab-state-dot {
-  position: absolute;
-  top: 3px;
-  right: 5px;
+/* Where the count has no room, the name or icon itself says there is new output. */
+.compact .tab.unread .tab-lead,
+.compact .tab.unread .tab-label,
+.tab.tab-more.unread .tab-label {
+  color: var(--color-warning);
 }
 
 /* ── Close button: shown on hover / for the selected tab ── */
@@ -326,8 +311,24 @@
   color: var(--text-primary);
 }
 
-.compact .tab-close {
-  display: none !important;
+/* The narrow dock has no room beside the mark: the × takes the row's corner,
+   on hover only, clear of the middle where a click selects the tab. */
+.tab-bar-vertical.compact .tab-close {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background-color: var(--sidebar-bg);
+}
+
+.tab-bar-vertical.compact .tab:hover .tab-close {
+  display: flex;
+}
+
+.tab-bar-vertical.compact .tab-close:hover {
+  background-color: var(--tab-close-hover-bg);
 }
 
 .tab.connecting .tab-label {

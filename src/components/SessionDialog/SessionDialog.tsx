@@ -43,6 +43,7 @@ import type {
     GcloudIapConnectionConfig,
     SerialPortInfo,
 } from '../../types/appTypes';
+import { CloseIcon } from '../SignIcons/SignIcons';
 import './SessionDialog.css';
 
 type AnyConfig =
@@ -1673,7 +1674,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                     onClick={() => setHostTreeMessage(null)}
                                     aria-label={t('common.close')}
                                 >
-                                    {'✕'}
+                                    <CloseIcon />
                                 </button>
                             </div>
                         )}
@@ -1708,7 +1709,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                         <div className="form-status-banner" aria-live="polite">
                             {selectedHostId === null ? (
                                 <span className="banner-new">
-                                    <span aria-hidden="true">{'\u{1F195} '}</span>{t('sessionDialog.banner.newConnection')}
+                                    <span className="emoji-icon" aria-hidden="true">{'\u{1F195} '}</span>{t('sessionDialog.banner.newConnection')}
                                 </span>
                             ) : (
                                 <>
@@ -1716,12 +1717,12 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                         // A folder is not being edited, and saying so
                                         // was the old banner's only claim.
                                         <span className="banner-editing">
-                                            <span aria-hidden="true">{nodeIcon(selectedFolder)}{' '}</span>
+                                            <span className="emoji-icon" aria-hidden="true">{nodeIcon(selectedFolder)}{' '}</span>
                                             <span className="banner-editing-name">{selectedFolder.name}</span>
                                         </span>
                                     ) : (
                                         <span className="banner-editing">
-                                            <span aria-hidden="true">{'\u{1F4DD} '}</span>
+                                            <span className="emoji-icon" aria-hidden="true">{'\u{1F4DD} '}</span>
                                             {t('sessionDialog.banner.editing')} <span className="banner-editing-name">{displayName || t('sessionDialog.banner.unnamed')}</span>
                                         </span>
                                     )}
@@ -1731,7 +1732,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                         onClick={handleNewConnectionRequest}
                                         title={t('sessionDialog.banner.startNewTitle')}
                                         aria-label={t('sessionDialog.banner.clearAriaLabel')}
-                                    >{'✕'}</button>
+                                    ><CloseIcon size={18} /></button>
                                 </>
                             )}
                         </div>

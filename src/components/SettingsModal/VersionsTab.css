@@ -16,6 +16,7 @@
 .versions-current {
     flex: 1;
     font-size: calc(var(--font-size-base) - 1px);
+    line-height: 18px;
     color: var(--text-secondary);
 }
 

@@ -68,6 +68,12 @@
   flex-shrink: 0;
 }
 
+/* The path is in the terminal font, whose capitals sit lower than the UI font's. */
+.log-viewer-folder-btn:not(.empty) svg {
+  position: relative;
+  top: 1px;
+}
+
 /* Long paths keep their end (the folder name) in view. */
 .log-viewer-folder-path {
   min-width: 0;
@@ -239,6 +245,8 @@
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
   min-width: 0;
+  /* One even line height for the badge and both texts. */
+  line-height: 18px;
 }
 
 .log-viewer-file-head-title {
