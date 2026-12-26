@@ -1,6 +1,6 @@
 [package]
 name = "hotty"
-version = "2.2.3"
+version = "2.2.4"
 description = "HoTTY - SSH/Telnet/Serial terminal emulator that AI apps can operate over MCP (Rust/Tauri)"
 authors = ["horryworks"]
 license = "GPL-3.0-or-later"

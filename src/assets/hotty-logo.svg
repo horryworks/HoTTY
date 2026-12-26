@@ -3,7 +3,7 @@
        colour and weights). The only drawing of the logo: About, the favicon and every size in
        src-tauri/icons come from this file. No separate small-size version: side by side, two
        weights read as two logos. -->
-  <rect x="1" y="1" width="62" height="62" rx="13" fill="#6b3fa0"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="#8250c4"/>
   <path d="M19 18V46M45 18V46M19 32H45" stroke="#faf7f3" stroke-width="4.5" stroke-linecap="round" fill="none"/>
   <g fill="#faf7f3">
     <circle cx="19" cy="18" r="5"/>

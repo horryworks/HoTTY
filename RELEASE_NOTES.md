@@ -1,5 +1,26 @@
 # Release Notes
 
+## v2.2.4
+
+**HoTTY has a new logo: a purple H, in the same family as Yagra and Yagra Census. Icons and text now sit on one line across the app, and tabs can be closed with the mouse in the narrow dock.**
+
+### New Features
+
+- **The narrow dock has a close button.** Point at a tab and the × appears in its corner. Until now, tabs there had no × and needed a middle click.
+
+### Improvements
+
+- **New logo** on the app icon, the installer and the **About** tab.
+- **Icons and text line up.** Labels sat about 1 px low beside their icons, in English and in Japanese, Chinese and Korean. Close and arrow signs are drawn the same way at every font size.
+- **The state dot on tabs is gone.** The count of new lines and the target or error text stay as they were. In the narrow dock, new output colours the tab's icon. **There, a lost connection no longer has a mark of its own;** point at the tab to see an error, or use the wide dock.
+- **Whois Search is ready to type.** The cursor is in the box as soon as the pane is active, unless the box already holds something.
+- **Dates in Whois Search are written the same way.** `2027/02/28` from `.jp` now reads `2027-02-28`. Formats that do not start with the year stay as the registry wrote them.
+- **The website moved to `hotty.yagra.dev`.** The old address forwards to it.
+
+### Bug Fixes
+
+- **Some menus and lists used a different font from the rest of the app.**
+
 ## v2.2.3
 
 **Quoted secrets are masked in a new way before an AI app reads them. This closes cases that were still open, one of them new in v2.2.2, so please update.**
