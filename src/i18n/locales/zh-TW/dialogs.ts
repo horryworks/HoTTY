@@ -32,6 +32,7 @@ export const dialogs = {
     refuse: "拒絕",
     verdictSafe: "標示為安全（唯讀）",
     verdictUnsure: "未標示為安全",
+    longGap: '［{{n}} 個空格］',
     screen: "畫面：",
     purpose: "{{client}} 的說明：",
     pingEvery: "每 {{seconds}} 秒",

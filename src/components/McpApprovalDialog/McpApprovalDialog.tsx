@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../Dialog/Dialog';
 import type { McpApproval } from '../../utils/mcpTools';
+import { ARM_DELAY_MS } from '../../hooks/useArmDelay';
 import '../ConfirmModal/ConfirmModal.css';
 import './McpApprovalDialog.css';
 
@@ -10,7 +11,20 @@ import './McpApprovalDialog.css';
  * queued at once; without this, the second click of a double-click on the
  * first one's Allow would land on the next request's Allow, unread.
  */
-export const ALLOW_ARM_DELAY_MS = 600;
+export const ALLOW_ARM_DELAY_MS = ARM_DELAY_MS;
+
+/** Runs of spaces at least this long are shown as a count. */
+const LONG_GAP = /( {8,})/;
+
+/**
+ * The command with each long run of spaces shown as its length. Left as they are,
+ * hundreds of spaces would push the end of the command below the visible part.
+ */
+function showGaps(detail: string, label: (n: number) => string): React.ReactNode {
+    return detail.split(LONG_GAP).map((part, i) =>
+        i % 2 === 1 ? <span key={i} className="mcp-approval-gap">{label(part.length)}</span> : part,
+    );
+}
 
 interface McpApprovalDialogProps {
     approval: McpApproval;
@@ -70,7 +84,7 @@ export const McpApprovalDialog: React.FC<McpApprovalDialogProps> = ({ approval, 
                     <span>{purpose}</span>
                 </div>
             )}
-            <pre className="mcp-approval-detail">{detail}</pre>
+            <pre className="mcp-approval-detail">{showGaps(detail, (n) => t('dialogs.mcp.longGap', { n }))}</pre>
             {verdict && (
                 <div className={`mcp-approval-verdict ${verdict.safe ? 'safe' : 'unsure'}`} title={verdict.reason}>
                     {t(verdict.safe ? 'dialogs.mcp.verdictSafe' : 'dialogs.mcp.verdictUnsure')}

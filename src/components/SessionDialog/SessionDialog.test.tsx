@@ -794,6 +794,72 @@ describe('SessionDialog', () => {
       expect(field('Password').value).toBe('pass-b');
     });
 
+    describe('jumpbox', () => {
+      const seed = (jumpboxId: string) => localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'jump', type: 'host', name: 'jump-01', entry: { protocol: 'ssh', host: '192.0.2.9', port: 22, username: 'alice', password: 'jump-pw', isJumpbox: true } },
+        { id: 'host-t', type: 'host', name: 'Target', entry: { protocol: 'telnet', host: '192.0.2.1', port: 23, username: 'bob', password: 'pw', jumpboxId } },
+      ]));
+      const connectBy = async (how: 'form' | 'double-click') => {
+        const onConnect = vi.fn();
+        render(<SessionDialog {...defaultProps} onConnect={onConnect} />);
+        // Held on to: once it is selected, the form shows the name too.
+        const row = screen.getByText('Target');
+        await act(async () => { fireEvent.click(row); });
+        await act(async () => {
+          if (how === 'form') (document.querySelector('form') as HTMLFormElement).requestSubmit();
+          else fireEvent.doubleClick(row);
+        });
+        return onConnect;
+      };
+
+      it.each(['form', 'double-click'] as const)('connects through the chosen jumpbox (%s)', async (how) => {
+        seed('jump');
+        const onConnect = await connectBy(how);
+        expect(onConnect).toHaveBeenCalledTimes(1);
+        expect(onConnect.mock.calls[0][0].config).toMatchObject({
+          host: '192.0.2.1',
+          jumpbox: { host: '192.0.2.9', port: 22, username: 'alice', password: 'jump-pw' },
+        });
+      });
+
+      it.each(['form', 'double-click'] as const)('refuses instead of connecting directly when the jumpbox is gone (%s)', async (how) => {
+        seed('deleted-id');
+        const onConnect = await connectBy(how);
+        expect(onConnect).not.toHaveBeenCalled();
+        expect(screen.getByText(/jumpbox this host uses no longer exists/)).toBeTruthy();
+        expect(screen.getByText('(unavailable jumpbox)')).toBeTruthy();
+      });
+    });
+
+    it('does not connect on Enter while the login is still being decrypted', async () => {
+      localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
+        { id: 'host-a', type: 'host', name: 'Host A', entry: { protocol: 'ssh', host: '192.0.2.1', port: 22, username: 'alice', password: '[SAFE]pass-a' } },
+      ]));
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      vi.mocked(tauriService.dpapiDecryptBatch).mockImplementation(async (values: string[]) => {
+        await gate;
+        return values.map((v) => v.replace(/^\[SAFE\]/, ''));
+      });
+      const onConnect = vi.fn();
+      render(<SessionDialog {...defaultProps} onConnect={onConnect} />);
+      await act(async () => {
+        fireEvent.click(screen.getByText('Host A'));
+      });
+      const form = document.querySelector('form') as HTMLFormElement;
+      await act(async () => {
+        form.requestSubmit();
+      });
+      await act(async () => {
+        release();
+      });
+      expect(onConnect).not.toHaveBeenCalled();
+      await act(async () => {
+        form.requestSubmit();
+      });
+      expect(onConnect).toHaveBeenCalledTimes(1);
+    });
+
     it('does not clear the draft while the session is still in the "connecting" state', async () => {
       localStorage.setItem(STORAGE_KEYS.HOST_TREE, JSON.stringify([
         { id: 'host-conn-1', type: 'host', name: 'Sample Box', entry: { protocol: 'ssh', host: '10.0.0.22', port: 22, username: 'alice' } },

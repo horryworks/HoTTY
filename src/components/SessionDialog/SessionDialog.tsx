@@ -27,7 +27,7 @@ import { useDragSafeClick } from '../../hooks/useDragSafeClick';
 import { Dialog } from '../Dialog/Dialog';
 import { useSshKeys } from '../../hooks/useSshKeys';
 import { useCredentialSets, resolveCredentialSet } from '../../hooks/useCredentialSets';
-import { resolveHostCredentials, buildNetworkConfig } from '../../utils/hostConnectConfig';
+import { JUMPBOX_ERROR_KEYS, resolveHostCredentials, resolveJumpbox, buildNetworkConfig } from '../../utils/hostConnectConfig';
 import { suggestSshKeyName, uniqueSshKeyName } from '../../utils/sshKeyName';
 import { SshKeyGenerateModal } from '../SshKeyGenerateModal/SshKeyGenerateModal';
 import { useResize } from '../../hooks/useResize';
@@ -730,14 +730,19 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                 : 'sessionDialog.credentialSetUnreadable'));
             return;
         }
+        const via = await resolveJumpbox(e.jumpboxId, node.id, hostManager.tree);
+        if (via.kind !== 'ok') {
+            setConnectError(t(JUMPBOX_ERROR_KEYS[via.kind]));
+            return;
+        }
         const payload: ConnectSubmitPayload = {
             displayName: node.name,
             protocol: e.protocol,
-            config: buildNetworkConfig(e, creds),
+            config: buildNetworkConfig(e, creds, via.route),
             hostNodeId: node.id,
         };
         dispatchConnect(payload, false);
-    }, [dispatchConnect, t]);
+    }, [dispatchConnect, hostManager.tree, t]);
 
     // --- "Open All": connect every host beneath a folder (recursively) ---
     // Reuses the single-host path per host. Sequential `await` keeps any DPAPI
@@ -987,6 +992,10 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
         // A connection is already in progress — ignore re-submits (Enter key,
         // double-click) until it resolves or is cancelled.
         if (connectingSessionIdRef.current !== null) return;
+        // The Connect button is disabled while a login decrypts, but Enter calls
+        // requestSubmit() and does not look at the button. The fields still hold
+        // the previous host's login then.
+        if (isDecrypting) return;
         // Clear any prior failure so a fresh attempt starts with a clean slate.
         setConnectError(null);
 
@@ -1081,6 +1090,16 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
             }
         }
 
+        // Resolved before anything is saved or sent: an unusable jumpbox stops the
+        // connect instead of falling back to a direct one.
+        const via = protocol === 'serial'
+            ? { kind: 'ok' as const, route: {} }
+            : await resolveJumpbox(jumpboxId, selectedHostId, hostManager.tree);
+        if (via.kind !== 'ok') {
+            setConnectError(t(JUMPBOX_ERROR_KEYS[via.kind]));
+            return;
+        }
+
         // Persist credential changes back to the selected tree node. This rebuilds
         // the entry from scratch (does NOT spread the old one), so every field the
         // user can set — including fixedTerminalSize — must be included or it is
@@ -1151,6 +1170,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                     keepaliveIntervalSecs: sshKeepAlive,
                     connectTimeoutSecs: sshConnectTimeout,
                     fixedTerminalSize: triToBool(fixedTerminalSize),
+                    ...via.route,
                 };
                 dispatchConnect(
                     { displayName: buildName(), protocol, config, hostNodeId: selectedHostId ?? undefined },
@@ -1168,6 +1188,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                     keepaliveIntervalSecs: telnetKeepAlive,
                     connectTimeoutSecs: telnetConnectTimeout,
                     fixedTerminalSize: triToBool(fixedTerminalSize),
+                    ...via.route,
                 };
                 dispatchConnect(
                     { displayName: buildName(), protocol, config, hostNodeId: selectedHostId ?? undefined },
@@ -1387,7 +1408,7 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                 />
                             </div>
                         )}
-                        {jumpboxHosts.length > 0 && (
+                        {(jumpboxHosts.length > 0 || jumpboxId !== '') && (
                             <div className="form-group">
                                 <label>{t('sessionDialog.jumpboxLabel')}</label>
                                 <select
@@ -1395,6 +1416,10 @@ export const SessionDialog: React.FC<SessionDialogProps> = ({
                                     onChange={e => setJumpboxId(e.target.value)}
                                 >
                                     <option value="">{t('sessionDialog.directConnection')}</option>
+                                    {/* Shown so a jumpbox that is gone is visible and can be cleared. */}
+                                    {jumpboxId !== '' && !jumpboxHosts.some(jb => jb.id === jumpboxId && jb.id !== selectedHostId) && (
+                                        <option value={jumpboxId}>{t('sessionDialog.jumpboxMissingOption')}</option>
+                                    )}
                                     {jumpboxHosts
                                         .filter(jb => jb.id !== selectedHostId)
                                         .map(jb => (

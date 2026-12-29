@@ -33,6 +33,7 @@ export const dialogs = {
     refuse: "Отклонить",
     verdictSafe: "Отмечено как безопасное (только чтение)",
     verdictUnsure: "Не отмечено как безопасное",
+    longGap: '[{{n}} × пробел]',
     screen: "Экран:",
     purpose: "Зачем, по словам {{client}}:",
     pingEvery: "Каждые {{seconds}} с",

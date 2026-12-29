@@ -32,6 +32,7 @@ export const dialogs = {
     refuse: "거부",
     verdictSafe: "안전으로 표시됨 (읽기 전용)",
     verdictUnsure: "안전으로 표시되지 않음",
+    longGap: '[공백 {{n}}개]',
     screen: "화면:",
     purpose: "{{client}}의 설명:",
     pingEvery: "{{seconds}}초마다",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildConfigFromHostNode, resolveEnablePassword, resolveHostCredentials, sendableEnablePassword } from './hostConnectConfig';
+import { buildConfigFromHostNode, resolveEnablePassword, resolveHostCredentials, resolveJumpbox, sendableEnablePassword } from './hostConnectConfig';
 import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
 import { isEncrypted } from '../services/tauriService';
 import { decryptBatch, getCachedCredential } from '../hooks/useHostManager';
@@ -13,6 +13,11 @@ vi.mock('../services/tauriService', () => ({
 }));
 
 vi.mock('../hooks/useHostManager', () => ({
+  flattenHosts: (nodes: HostTreeNode[]) => {
+    const walk = (ns: HostTreeNode[]): HostTreeNode[] =>
+      ns.flatMap((n) => [...(n.type === 'host' ? [n] : []), ...walk(n.children ?? [])]);
+    return walk(nodes);
+  },
   decryptBatch: vi.fn(),
   getCachedCredential: vi.fn(),
 }));
@@ -168,6 +173,52 @@ describe('resolveHostCredentials with a credential set', () => {
 
     mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
     await expect(buildConfigFromHostNode(node({ host: '192.0.2.1', credentialId: 's1' }))).resolves.toBeNull();
+  });
+});
+
+describe('resolveJumpbox', () => {
+  const bastion = (entry: Partial<NonNullable<HostTreeNode['entry']>> = {}): HostTreeNode => ({
+    id: 'jump',
+    type: 'host',
+    name: 'jump-01',
+    entry: { protocol: 'ssh', host: '192.0.2.9', port: 2222, username: 'alice', password: 'jump-pw', isJumpbox: true, ...entry },
+  });
+  const treeOf = (jb: HostTreeNode): HostTreeNode[] => [{ id: 'f', type: 'folder', name: 'Site', children: [jb] }];
+
+  it('puts the jumpbox and its login into the SSH and Telnet configs', async () => {
+    for (const protocol of ['ssh', 'telnet'] as const) {
+      const r = await buildConfigFromHostNode(
+        node({ host: '192.0.2.1', protocol, username: 'bob', jumpboxId: 'jump' }), undefined, treeOf(bastion()));
+      expect(r!.config).toMatchObject({
+        host: '192.0.2.1',
+        jumpboxHostId: 'jump',
+        jumpbox: { host: '192.0.2.9', port: 2222, username: 'alice', password: 'jump-pw' },
+      });
+    }
+  });
+
+  it('decrypts the login of the jumpbox', async () => {
+    mockDecryptBatch.mockResolvedValue([undefined, 'plain-pw', undefined, undefined]);
+    const r = await resolveJumpbox('jump', 'n1', treeOf(bastion({ password: 'enc:p' })));
+    expect(r).toMatchObject({ kind: 'ok', route: { jumpbox: { password: 'plain-pw' } } });
+  });
+
+  it('is a direct route only when no jumpbox is chosen', async () => {
+    await expect(resolveJumpbox(undefined, 'n1', [])).resolves.toEqual({ kind: 'ok', route: {} });
+  });
+
+  // Falling back to a direct connection would send the login over the path the
+  // jumpbox was chosen to avoid.
+  it('never falls back to a direct connection when the jumpbox cannot be used', async () => {
+    await expect(resolveJumpbox('gone', 'n1', treeOf(bastion()))).resolves.toEqual({ kind: 'missing' });
+    await expect(resolveJumpbox('jump', 'jump', treeOf(bastion()))).resolves.toEqual({ kind: 'missing' });
+    await expect(resolveJumpbox('jump', 'n1', treeOf(bastion({ protocol: 'telnet' })))).resolves.toEqual({ kind: 'missing' });
+    await expect(resolveJumpbox('jump', 'n1', treeOf(bastion({ jumpboxId: 'other' })))).resolves.toEqual({ kind: 'chained' });
+    mockDecryptBatch.mockResolvedValue([undefined, 'enc:p', undefined, undefined]);
+    await expect(resolveJumpbox('jump', 'n1', treeOf(bastion({ password: 'enc:p' })))).resolves.toEqual({ kind: 'unreadable' });
+    mockResolveSet.mockResolvedValueOnce({ kind: 'missing' });
+    await expect(resolveJumpbox('jump', 'n1', treeOf(bastion({ credentialId: 's1' })))).resolves.toEqual({ kind: 'unreadable' });
+    await expect(buildConfigFromHostNode(node({ host: '192.0.2.1', jumpboxId: 'gone' }))).resolves.toBeNull();
   });
 });
 

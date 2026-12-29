@@ -664,7 +664,7 @@ function App() {
       focusTab: (id) => handleSelectTab(id),
       sendInput: (id, data) => tauriService.sendInput(id, data),
       closeTab: (id) => handleCloseTab(id),
-      hostConfig: (node) => buildConfigFromHostNode(node),
+      hostConfig: (node) => buildConfigFromHostNode(node, undefined, hostManager.tree),
       openTab: (req) => handleConnectSubmit(req),
       localShells: () => detectLocalShells(),
       openLocalShell: (choice) => handleOpenLocalShell(choice),

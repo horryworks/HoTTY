@@ -715,21 +715,28 @@ pub(crate) fn humanize_ssh_error(raw: &str) -> String {
 
     // russh wraps transport-layer io::Errors as "IO error: <inner>". Map the
     // most common inner messages so the user sees the same labels as a direct
-    // TCP failure (see humanize_io_error in session_service.rs).
-    if lower.contains("connection refused") {
+    // TCP failure (see humanize_io_error in session_service.rs). Windows words
+    // these its own way ("No connection could be made because ...") and in the
+    // system language, so its error codes are matched as well.
+    let os_error = |code: u32| lower.contains(&format!("(os error {code})"));
+    if lower.contains("connection refused") || os_error(10061) {
         return "Connection refused".to_string();
     }
     if lower.contains("failed to lookup address")
         || lower.contains("no such host")
         || lower.contains("name or service not known")
+        || os_error(11001)
     {
         return "Host not found".to_string();
     }
-    if lower.contains("unreachable network") {
+    if lower.contains("unreachable network") || os_error(10051) {
         return "Network unreachable".to_string();
     }
-    if lower.contains("unreachable host") {
+    if lower.contains("unreachable host") || os_error(10065) {
         return "Host unreachable".to_string();
+    }
+    if os_error(10060) {
+        return "Connection timed out".to_string();
     }
 
     // No common algorithm — russh exposes separate variants for kex/cipher/mac/
@@ -1854,6 +1861,21 @@ mod tests {
         // russh wraps an inner io::Error as "IO error: Connection refused..."
         let raw = "IO error: Connection refused (os error 10061)";
         assert_eq!(humanize_ssh_error(raw), "Connection refused");
+    }
+
+    #[test]
+    fn humanize_ssh_error_reads_windows_error_codes() {
+        // What Windows really says, in whatever language it runs in.
+        for (code, label) in [
+            (10061, "Connection refused"),
+            (11001, "Host not found"),
+            (10051, "Network unreachable"),
+            (10065, "Host unreachable"),
+            (10060, "Connection timed out"),
+        ] {
+            let raw = format!("No connection could be made. (os error {code})");
+            assert_eq!(humanize_ssh_error(&raw), label);
+        }
     }
 
     #[test]

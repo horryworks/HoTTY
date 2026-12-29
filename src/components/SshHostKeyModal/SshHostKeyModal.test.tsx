@@ -32,6 +32,13 @@ const samplePayload: SshHostKeyPromptPayload = {
   kind: 'new',
 };
 
+/** The accept buttons wait a moment on every prompt; see useArmDelay. */
+const waitForArmed = () =>
+  waitFor(
+    () => expect((screen.getByText('Accept once') as HTMLButtonElement).disabled).toBe(false),
+    { timeout: 3000 },
+  );
+
 describe('SshHostKeyModal', () => {
   beforeEach(() => {
     respondSshHostKey.mockClear();
@@ -67,9 +74,29 @@ describe('SshHostKeyModal', () => {
     act(() => emit!(samplePayload));
     act(() => emit!({ ...samplePayload, sessionId: 'sess-2', host: 'example.net' }));
     expect(screen.getByText('example.com:22')).toBeTruthy();
+    await waitForArmed();
     fireEvent.click(screen.getByText('Accept once'));
     await waitFor(() => expect(screen.getByText('example.net:22')).toBeTruthy());
     expect(respondSshHostKey).toHaveBeenCalledWith('sess-1', true, false);
+  });
+
+  // "Open All" queues several prompts; the second click of a double-click (or a
+  // repeated Enter) used to accept the next host's key before it could be read.
+  it('does not let a double-click accept the next prompt, and focuses Reject on it', async () => {
+    render(<SshHostKeyModal />);
+    await waitFor(() => expect(emit).not.toBeNull());
+    act(() => emit!(samplePayload));
+    act(() => emit!({ ...samplePayload, sessionId: 'sess-2', host: 'example.net' }));
+    expect((screen.getByText('Accept once') as HTMLButtonElement).disabled).toBe(true);
+    await waitForArmed();
+    fireEvent.click(screen.getByText(/Accept & remember/));
+    await waitFor(() => expect(screen.getByText('example.net:22')).toBeTruthy());
+
+    expect((screen.getByText(/Accept & remember/) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText('Accept once') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.activeElement).toBe(screen.getByText('Reject'));
+    fireEvent.click(screen.getByText(/Accept & remember/));
+    expect(respondSshHostKey).toHaveBeenCalledTimes(1);
   });
 
   it('Reject calls respondSshHostKey(false, false)', async () => {
@@ -84,6 +111,7 @@ describe('SshHostKeyModal', () => {
     render(<SshHostKeyModal />);
     await waitFor(() => expect(emit).not.toBeNull());
     act(() => emit!(samplePayload));
+    await waitForArmed();
     fireEvent.click(screen.getByText('Accept once'));
     expect(respondSshHostKey).toHaveBeenCalledWith('sess-1', true, false);
   });
@@ -92,6 +120,7 @@ describe('SshHostKeyModal', () => {
     render(<SshHostKeyModal />);
     await waitFor(() => expect(emit).not.toBeNull());
     act(() => emit!(samplePayload));
+    await waitForArmed();
     fireEvent.click(screen.getByText(/Accept & remember/));
     expect(respondSshHostKey).toHaveBeenCalledWith('sess-1', true, true);
   });
@@ -153,6 +182,7 @@ describe('SshHostKeyModal — answer not delivered', () => {
     await waitFor(() => expect(emit).not.toBeNull());
     act(() => emit!(samplePayload));
 
+    await waitForArmed();
     fireEvent.click(screen.getByText('Accept once'));
 
     await waitFor(() => expect(screen.queryByText('Unknown host key')).toBeNull());

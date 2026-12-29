@@ -28,6 +28,13 @@ const samplePayload: IapVmStartPromptPayload = {
   currentStatus: 'TERMINATED',
 };
 
+/** Start VM waits a moment on every prompt; see useArmDelay. */
+const waitForArmed = () =>
+  waitFor(
+    () => expect((screen.getByText('Start VM') as HTMLButtonElement).disabled).toBe(false),
+    { timeout: 3000 },
+  );
+
 describe('IapVmStartModal', () => {
   beforeEach(() => {
     gceIapRespondVmStart.mockClear();
@@ -54,8 +61,24 @@ describe('IapVmStartModal', () => {
     render(<IapVmStartModal />);
     await waitFor(() => expect(emit).not.toBeNull());
     act(() => emit!(samplePayload));
+    await waitForArmed();
     fireEvent.click(screen.getByText('Start VM'));
     expect(gceIapRespondVmStart).toHaveBeenCalledWith('sess-iap-1', true);
+  });
+
+  it('does not let a double-click start the next VM, and focuses Cancel on it', async () => {
+    render(<IapVmStartModal />);
+    await waitFor(() => expect(emit).not.toBeNull());
+    act(() => emit!(samplePayload));
+    act(() => emit!({ ...samplePayload, sessionId: 'sess-iap-2', instance: 'vm-02' }));
+    await waitForArmed();
+    fireEvent.click(screen.getByText('Start VM'));
+    await waitFor(() => expect(screen.getByText('vm-02')).toBeTruthy());
+
+    expect((screen.getByText('Start VM') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.activeElement).toBe(screen.getByText('Cancel'));
+    fireEvent.click(screen.getByText('Start VM'));
+    expect(gceIapRespondVmStart).toHaveBeenCalledTimes(1);
   });
 
   it('Cancel calls gceIapRespondVmStart(sessionId, false)', async () => {

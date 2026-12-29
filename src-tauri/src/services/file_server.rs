@@ -115,8 +115,8 @@ pub fn jail_reason(e: JailError) -> &'static str {
 }
 
 /// Sanitize a client-supplied path into a relative path built only from `Normal`
-/// components: rejects empty/UNC input, `..` traversal, absolute roots and
-/// Windows drive prefixes. An input of `/` yields an empty path (the root
+/// components: rejects empty/UNC input, `..` traversal, absolute roots, Windows
+/// drive prefixes and any name holding a `:`. An input of `/` yields an empty path (the root
 /// itself), which callers handle.
 fn sanitize_relative(requested: &str) -> Result<PathBuf, JailError> {
     if requested.is_empty() || is_unc_path(requested) {
@@ -132,6 +132,14 @@ fn sanitize_relative(requested: &str) -> Result<PathBuf, JailError> {
     let mut clean = PathBuf::new();
     for component in Path::new(relative).components() {
         match component {
+            // `components()` sees a drive prefix only at the start of a path, so
+            // in `a/D:C:x` the `D:C:x` arrives here as an ordinary name — and
+            // `PathBuf::push` / `join` REPLACE the whole path when handed one,
+            // which drops the served root. No Windows file name holds a `:`;
+            // the only other use is an NTFS stream (`f.txt:stream`).
+            Component::Normal(part) if part.to_string_lossy().contains(':') => {
+                return Err(JailError::Denied)
+            }
             Component::Normal(part) => clean.push(part),
             Component::CurDir => {}
             // ParentDir, RootDir, Prefix are all rejected.
@@ -152,7 +160,9 @@ fn sanitize_relative(requested: &str) -> Result<PathBuf, JailError> {
 /// (`symlink_metadata` does not follow): reject any symlink, and for a real
 /// existing entry confirm its canonical path stays inside `root`.
 fn check_final_component(final_path: &Path, root: &Path) -> Result<(), JailError> {
-    if is_sensitive_path(final_path) {
+    // Checked before looking at the disk: a target that does not exist yet has
+    // no canonical path to compare below.
+    if !final_path.starts_with(root) || is_sensitive_path(final_path) {
         return Err(JailError::Denied);
     }
     match std::fs::symlink_metadata(final_path) {
@@ -979,6 +989,44 @@ mod tests {
             resolve_in_root(&root, r"\\server\share\x", true),
             Err(JailError::Denied)
         );
+    }
+
+    /// A drive prefix in the middle of a path is an ordinary component to
+    /// `Path::components()`, but `push` / `join` then drop the served root.
+    #[test]
+    fn rejects_a_drive_prefix_or_stream_anywhere_in_the_path() {
+        let root = temp_root("innerdrive");
+        fs::create_dir_all(root.join("a")).unwrap();
+        for bad in [
+            "a/C:evil",
+            "a/D:C:evil",
+            "a/C:/evil",
+            r"a\C:evil",
+            "f.txt:stream",
+        ] {
+            assert_eq!(sanitize_relative(bad), Err(JailError::Denied), "{bad}");
+            assert_eq!(
+                resolve_in_root(&root, bad, false),
+                Err(JailError::Denied),
+                "{bad}"
+            );
+            assert_eq!(
+                resolve_in_root_creating(&root, bad),
+                Err(JailError::Denied),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn final_component_outside_the_root_is_denied_even_when_it_does_not_exist() {
+        let root = temp_root("finalroot");
+        let outside = std::env::temp_dir().join("hotty_fs_test_no_such_file");
+        assert_eq!(
+            check_final_component(&outside, &root),
+            Err(JailError::Denied)
+        );
+        assert_eq!(check_final_component(&root.join("new.bin"), &root), Ok(()));
     }
 
     #[test]

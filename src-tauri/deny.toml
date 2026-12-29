@@ -37,6 +37,11 @@ ignore = [
   # Reviewed 2026-07-02.
   "RUSTSEC-2026-0194",
   "RUSTSEC-2026-0195",
+  # zbus 5.14, reached only through tauri-plugin-opener / single-instance on
+  # Linux (D-Bus). Not in the Windows build. The fixed 5.19.1 was published
+  # 2026-12-28 and is still inside the 7-day cooldown. Remove this entry and
+  # bump zbus on or after 2027-01-04. Accepted by the user 2026-12-29.
+  "RUSTSEC-2026-0724",
 ]
 
 [bans]

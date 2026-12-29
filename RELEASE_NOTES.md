@@ -1,5 +1,38 @@
 # Release Notes
 
+## v2.2.5
+
+**A host set to go through a jumpbox now really does. Until now HoTTY ignored that setting and connected directly. This release also closes a way out of the File Server's folder, and masks more secrets before an AI app reads them. Please update.**
+
+**If you chose a jumpbox for a Telnet host in v2.0.0 to v2.2.4,** its login went over the direct path without encryption. Change that password if the path was not trusted.
+
+### Improvements
+
+- **A jumpbox that cannot be used stops the connection, and the reason is shown.** HoTTY never falls back to a direct one. One jumpbox per host is supported; a jumpbox that itself needs a jumpbox is refused.
+- **A saved host keeps its jumpbox** when you save an open tab to the Host Tree.
+- **A jumpbox that no longer exists is shown in the host's form,** so you can choose another.
+- **The approval for an AI app's connection names the jumpbox.**
+
+### Bug Fixes
+
+- **The jumpbox chosen for an SSH or Telnet host was ignored.** The host was reached directly, although the Host Tree showed "via".
+- **Pressing Enter while a saved login was still being decrypted could start the connection too early.**
+- **A refused SSH connection shows "Connection refused"** instead of the long text from Windows. Other common network errors are short too.
+
+### Security
+
+- **A file sent to the File Server could land outside the shared folder.** A name with a drive letter in the middle, such as `a/D:C:name`, got past the check. It needed uploads to be allowed and a whole drive, or a folder that holds HoTTY's own, to be shared. Over TFTP no login was needed. Names with a `:` are now refused.
+- **More secrets are masked before an AI app reads them over MCP:**
+  - a secret in a long line that wraps, when the read starts in the middle of that line
+  - Cisco `md5 7 …`, `secret level 15 5 …` and `server-key`, GLBP and NHRP authentication
+  - Huawei `authentication-mode` and `privacy-mode`, FortiOS `auth-pwd` / `priv-pwd`, Wi-Fi passphrases
+  - options such as `--token …`, `mysql -p…`, `snmpget -c …` and `redis-cli -a …`, and cookies
+  - GitHub, GitLab, Slack, Google and npm tokens, JWTs and password hashes, even with no keyword beside them
+
+  If an AI app may have read one of these, change it. Masking works on known patterns, so it cannot promise to catch every secret.
+- **A command from an AI app can no longer push its end out of sight.** Special characters that look blank are refused, the full-width space included. A long run of normal spaces is shown as its length.
+- **A double-click can no longer accept the next question unread.** When several host keys or VM starts wait for an answer, the accept button is off for a moment on each, and **Reject** or **Cancel** is selected first.
+
 ## v2.2.4
 
 **HoTTY has a new logo: a purple H, in the same family as Yagra and Yagra Census. Icons and text now sit on one line across the app, and tabs can be closed with the mouse in the narrow dock.**

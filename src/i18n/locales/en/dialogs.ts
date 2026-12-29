@@ -32,6 +32,7 @@ export const dialogs = {
     refuse: "Refuse",
     verdictSafe: "Marked safe (read-only)",
     verdictUnsure: "Not marked safe",
+    longGap: '[{{n}} × space]',
     screen: "Screen:",
     purpose: "Why, according to {{client}}:",
     pingEvery: "Every {{seconds}} s",

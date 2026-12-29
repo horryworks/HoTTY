@@ -28,6 +28,16 @@ import i18n from '../i18n';
  */
 const UNSAFE_COMMAND_CHARS = /[\p{Cc}\p{Cf}]/u;
 
+/**
+ * Characters that show as nothing but empty room, other than a normal space:
+ * Unicode spaces and line separators, and letters with a blank glyph (Hangul
+ * fillers, the empty Braille cell). A long run of them pushes the end of a
+ * command out of sight in the approval dialog. Mirrors `is_blank_char` in the
+ * backend.
+ */
+const BLANK_COMMAND_CHARS =
+  /[\u00A0\u115F\u1160\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u2800\u3000\u3164\uFFA0]/;
+
 /** Longest `purpose` shown. Mirrors `MAX_PURPOSE_CHARS` in the backend. */
 const MAX_PURPOSE_CHARS = 300;
 
@@ -40,7 +50,7 @@ const MAX_PURPOSE_CHARS = 300;
 export function cleanPurpose(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
   const out = v
-    .replace(/[\p{Cf}]/gu, '')
+    .replace(/[\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]/gu, '')
     .split(/[\s\p{Cc}]+/u)
     .filter(Boolean)
     .join(' ');
@@ -293,11 +303,22 @@ export function capText(text: string): string {
 /**
  * Buffer rows [from, to] as text. A row xterm wrapped onto the next joins it
  * without a newline, so long lines come back whole.
+ *
+ * A range that starts inside a wrapped line begins at that line's first row
+ * instead: the rest of a long `password …` line has no keyword left, so
+ * `redactSecrets` could not recognise it. When the first row already scrolled out
+ * of the buffer, the rest of the line is left out and said so.
  */
 export function bufferText(term: Terminal, from: number, to: number): string {
   const buf = term.buffer.active;
   const out: string[] = [];
-  for (let y = Math.max(0, from); y <= to && y < buf.length; y++) {
+  let start = Math.max(0, from);
+  while (start > 0 && buf.getLine(start)?.isWrapped) start--;
+  if (buf.getLine(start)?.isWrapped) {
+    out.push('[the rest of a long line whose start scrolled out of the buffer is not shown]');
+    while (start <= to && buf.getLine(start)?.isWrapped) start++;
+  }
+  for (let y = start; y <= to && y < buf.length; y++) {
     const line = buf.getLine(y);
     if (!line) continue;
     const text = line.translateToString(true);
@@ -610,6 +631,9 @@ export class McpToolRunner {
         if (!cmd.trim() || UNSAFE_COMMAND_CHARS.test(cmd)) {
           throw new McpRefusal('command must be one line; send each line with its own send_command');
         }
+        if (BLANK_COMMAND_CHARS.test(cmd)) {
+          throw new McpRefusal('command must not contain blank characters other than a normal space');
+        }
         const t = this.tab(id);
         const term = this.term(id);
         const v = classifyCommandSafety(cmd, this.api.classifierLists());
@@ -662,17 +686,19 @@ export class McpToolRunner {
           const sessionId = this.api.openLocalShell(shell.choice);
           return { session_id: sessionId, note: 'starting; call read_screen in a moment' };
         }
-        const node = hostsOf(this.api.hostTree()).find((n) => n.id === hostId);
+        const hosts = hostsOf(this.api.hostTree());
+        const node = hosts.find((n) => n.id === hostId);
         if (!node) throw new McpRefusal(`no host with host_id \`${hostId}\`; call list_hosts`);
+        const jumpbox = hosts.find((n) => n.id === node.entry!.jumpboxId);
         await this.ask(req, {
           kind: 'connect',
           target: node.name,
           pane: null,
-          detail: `${node.entry!.protocol} ${node.entry!.host}:${node.entry!.port}`,
+          detail: `${node.entry!.protocol} ${node.entry!.host}:${node.entry!.port}${jumpbox ? ` via ${jumpbox.name}` : ''}`,
         });
         const built = await this.api.hostConfig(node);
         if (!built) {
-          throw new McpRefusal('this host cannot be opened from here (GCP IAP, or its saved login is unreadable); open it in HoTTY');
+          throw new McpRefusal('this host cannot be opened from here (GCP IAP, or its saved login or jumpbox cannot be used); open it in HoTTY');
         }
         const sessionId = this.api.openTab({
           displayName: node.name,

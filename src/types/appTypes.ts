@@ -17,6 +17,16 @@ export type SessionStatus = 'connected' | 'disconnected';
 
 export type SessionRecordStatus = SessionStatus | 'connecting' | 'error';
 
+/** The SSH host a connection is tunnelled through. Mirrors the Rust `JumpboxConfig`. */
+export interface JumpboxConnection {
+  host: string;
+  port: number;
+  username: string;
+  password?: string;
+  privateKeyPath?: string;
+  privateKeyPassphrase?: string;
+}
+
 interface BaseConnectionConfig {
   host: string;
   port: number;
@@ -35,6 +45,10 @@ interface BaseConnectionConfig {
    * rendering, not the pty request).
    */
   fixedTerminalSize?: boolean;
+  /** Set when the connection goes through a jumpbox; absent = direct. */
+  jumpbox?: JumpboxConnection;
+  /** Host Tree id of that jumpbox, so saving the tab keeps it. The backend ignores this field. */
+  jumpboxHostId?: string;
 }
 
 export interface SshConnectionConfig extends BaseConnectionConfig {

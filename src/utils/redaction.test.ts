@@ -396,3 +396,55 @@ describe('redactSecrets — secrets that do not follow a bare keyword', () => {
     expect(performance.now() - started).toBeLessThan(3000);
   });
 });
+
+// Forms found readable by an AI app in the v2.2.4 security review.
+describe('redactSecrets — device lines and tokens that used to stay readable', () => {
+  const K = 'LEAKLEAK99';
+
+  it.each([
+    `ip ospf message-digest-key 1 md5 7 ${K}`,
+    `enable secret level 15 5 ${K}`,
+    `client 192.0.2.1 server-key 7 ${K}`,
+    `glbp 10 authentication text ${K}`,
+    `ip nhrp authentication ${K}`,
+    ` set passphrase ENC ${K}`,
+    `wpa-passphrase ${K}`,
+    `set auth-pwd ENC ${K}`,
+    `key-octet-string 7 ${K}`,
+    `snmp-agent usm-user v3 u authentication-mode sha cipher ${K}`,
+    `snmp-agent usm-user v3 u privacy-mode aes128 cipher ${K}`,
+    `ospf authentication-mode simple cipher ${K}`,
+    `deploy --token ${K}`,
+    `snmpget -v2c -c ${K} 192.0.2.1 sysDescr`,
+    `mysql -u root -p${K}`,
+    `redis-cli -a ${K}`,
+    `echo '${K}' | sudo -S ls`,
+    `Cookie: session=${K}`,
+    `Server=db;Uid=sa;Pwd=${K};`,
+  ])('masks the secret in %j', (line) => {
+    expect(redactSecrets(line)).not.toContain(K);
+  });
+
+  it('masks a token by its own format, with no keyword near it', () => {
+    const body = 'aB3'.repeat(16);
+    for (const token of [
+      `ghp_${body}`,
+      `glpat-${body}`,
+      `xoxb-${body}`,
+      `eyJ${body}.eyJ${body}.${body}`,
+      `$6$salt$${body}`,
+      `%^%#${body}%^%#`,
+    ]) {
+      expect(redactSecrets(`value ${token} end`)).not.toContain(body);
+    }
+  });
+
+  it.each([
+    'debug1: Offering public key: sk-ssh-ed25519@openssh.com',
+    'snmp-server enable traps',
+    'show interfaces status',
+    'authentication-mode aaa',
+  ])('leaves %j alone', (line) => {
+    expect(redactSecrets(line)).toBe(line);
+  });
+});

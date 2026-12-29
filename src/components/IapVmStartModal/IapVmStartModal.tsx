@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { Dialog } from '../Dialog/Dialog';
 import { tauriService } from '../../services/tauriService';
 import { logError } from '../../utils/logger';
 import type { IapVmStartPromptPayload } from '../../types/appTypes';
 import { enqueuePrompt } from '../../utils/promptQueue';
+import { useArmDelay } from '../../hooks/useArmDelay';
 import './IapVmStartModal.css';
 import i18n from '../../i18n';
 
@@ -15,6 +16,14 @@ export function IapVmStartModal() {
   const [queue, setQueue] = useState<IapVmStartPromptPayload[]>([]);
   const prompt = queue[0] ?? null;
   const [busy, setBusy] = useState(false);
+  // Same guard as the host-key prompt: a double-click or a repeated Enter must
+  // not start the next VM in the queue, unread.
+  const armed = useArmDelay(prompt);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (prompt) cancelRef.current?.focus();
+  }, [prompt]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -70,6 +79,7 @@ export function IapVmStartModal() {
             type="button"
             className="iap-vm-start-btn-secondary"
             disabled={busy}
+            ref={cancelRef}
             onClick={() => respond(false)}
           >
             {t('common.cancel')}
@@ -77,7 +87,7 @@ export function IapVmStartModal() {
           <button
             type="button"
             className="iap-vm-start-btn-primary"
-            disabled={busy}
+            disabled={busy || !armed}
             onClick={() => respond(true)}
           >
             {t('dialogs.iapVmStart.startVm')}

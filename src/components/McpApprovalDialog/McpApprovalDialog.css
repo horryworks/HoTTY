@@ -54,6 +54,12 @@
     word-break: break-all;
 }
 
+/* A long run of spaces, shown as its length. */
+.mcp-approval-gap {
+    margin: 0 6px;
+    color: var(--color-warning);
+}
+
 .mcp-approval-verdict {
     font-size: calc(var(--font-size-base) - 2px);
     margin-bottom: 8px;

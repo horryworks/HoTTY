@@ -1,8 +1,8 @@
 import { isEncrypted } from '../services/tauriService';
-import { decryptBatch, getCachedCredential } from '../hooks/useHostManager';
+import { decryptBatch, flattenHosts, getCachedCredential } from '../hooks/useHostManager';
 import { getCredentialSets, resolveCredentialSet } from '../hooks/useCredentialSets';
 import { useSettingsStore } from '../stores/settingsStore';
-import type { CredentialSet, HostEntry, HostTreeNode, SshConnectionConfig, TelnetConnectionConfig } from '../types/appTypes';
+import type { CredentialSet, HostEntry, HostTreeNode, JumpboxConnection, SshConnectionConfig, TelnetConnectionConfig } from '../types/appTypes';
 
 /**
  * A Host Tree entry's privileged-mode password (`enable` / `super`) as
@@ -126,6 +126,68 @@ export async function resolveHostCredentials(
     };
 }
 
+/** The jumpbox part of a connection config. Empty = a direct connection. */
+export interface JumpboxRoute {
+    jumpbox?: JumpboxConnection;
+    jumpboxHostId?: string;
+}
+
+export type JumpboxResult =
+    | { kind: 'ok'; route: JumpboxRoute }
+    /** Gone from the tree, not an SSH host, or the host itself. */
+    | { kind: 'missing' }
+    /** Its saved login could not be decrypted, or its credential set is gone. */
+    | { kind: 'unreadable' }
+    /** It is itself reached through a jumpbox; only one hop is supported. */
+    | { kind: 'chained' };
+
+/** `sessionDialog` message for each way a jumpbox can be unusable. */
+export const JUMPBOX_ERROR_KEYS = {
+    missing: 'sessionDialog.jumpboxMissing',
+    unreadable: 'sessionDialog.jumpboxUnreadable',
+    chained: 'sessionDialog.jumpboxChained',
+} as const;
+
+/**
+ * Turn a host's `jumpboxId` into the login the backend tunnels through.
+ *
+ * Fails closed: a host set to go through a jumpbox must never fall back to a
+ * direct connection. That would send its login — in the clear for Telnet — over
+ * the very path the jumpbox was chosen to avoid. So every problem is a distinct
+ * result the caller has to handle, never an empty route.
+ */
+export async function resolveJumpbox(
+    jumpboxId: string | undefined,
+    hostNodeId: string | null,
+    tree: HostTreeNode[],
+): Promise<JumpboxResult> {
+    if (!jumpboxId) return { kind: 'ok', route: {} };
+    const jb = flattenHosts(tree).find((n) => n.id === jumpboxId);
+    if (!jb?.entry || jb.entry.protocol !== 'ssh' || jb.id === hostNodeId) return { kind: 'missing' };
+    if (jb.entry.jumpboxId) return { kind: 'chained' };
+    const creds = await resolveHostCredentials(jb.id, jb.entry);
+    if (creds.kind !== 'ok') return { kind: 'unreadable' };
+    // resolveHostCredentials fails open for a host's own fields. Ciphertext must
+    // not be sent to the jumpbox as a password.
+    if ([creds.username, creds.password, creds.privateKeyPassphrase].some((v) => isEncrypted(v))) {
+        return { kind: 'unreadable' };
+    }
+    return {
+        kind: 'ok',
+        route: {
+            jumpboxHostId: jb.id,
+            jumpbox: {
+                host: jb.entry.host,
+                port: jb.entry.port,
+                username: creds.username,
+                password: creds.password || undefined,
+                privateKeyPath: jb.entry.privateKeyPath || undefined,
+                privateKeyPassphrase: creds.privateKeyPassphrase || undefined,
+            },
+        },
+    };
+}
+
 /**
  * Build a ready-to-connect SSH / Telnet config from a Host Tree node, with the
  * login from `resolveHostCredentials`. Keepalive / timeout come from the global
@@ -135,25 +197,31 @@ export async function resolveHostCredentials(
  * host reuses the saved credentials WITHOUT the credentials ever passing through
  * the AI, the chat state, or the request card. Returns null for entries that
  * cannot be connected this way (GCP IAP, a node without an entry, or a host
- * whose credential set is gone or unreadable).
+ * whose credential set or jumpbox is gone or unreadable).
+ *
+ * `tree` is where the host's jumpbox is looked up.
  *
  * `usernameOverride` lets the AI's explicit `user:` win over the saved one.
  */
 export async function buildConfigFromHostNode(
     node: HostTreeNode,
     usernameOverride?: string,
+    tree: HostTreeNode[] = [],
 ): Promise<{ protocol: 'ssh' | 'telnet'; config: SshConnectionConfig | TelnetConnectionConfig } | null> {
     const e = node.entry;
     if (!e || e.protocol === 'gcloud-iap') return null;
     const creds = await resolveHostCredentials(node.id, e);
     if (creds.kind !== 'ok') return null;
-    return { protocol: e.protocol, config: buildNetworkConfig(e, creds, usernameOverride) };
+    const via = await resolveJumpbox(e.jumpboxId, node.id, tree);
+    if (via.kind !== 'ok') return null;
+    return { protocol: e.protocol, config: buildNetworkConfig(e, creds, via.route, usernameOverride) };
 }
 
-/** The SSH / Telnet connection config for a saved host and its resolved login. */
+/** The SSH / Telnet connection config for a saved host, its resolved login and its route. */
 export function buildNetworkConfig(
     e: HostEntry,
     creds: HostCredentials,
+    route: JumpboxRoute,
     usernameOverride?: string,
 ): SshConnectionConfig | TelnetConnectionConfig {
     const u = usernameOverride || creds.username;
@@ -170,6 +238,7 @@ export function buildNetworkConfig(
             keepaliveIntervalSecs: s.sshKeepAliveEnabled ? s.sshKeepAliveInterval : 0,
             connectTimeoutSecs: s.sshConnectTimeoutSecs,
             fixedTerminalSize: e.fixedTerminalSize,
+            ...route,
         };
         return config;
     }
@@ -182,6 +251,7 @@ export function buildNetworkConfig(
         keepaliveIntervalSecs: s.telnetKeepAliveEnabled ? s.telnetKeepAliveInterval : 0,
         connectTimeoutSecs: s.telnetConnectTimeoutSecs,
         fixedTerminalSize: e.fixedTerminalSize,
+        ...route,
     };
     return config;
 }

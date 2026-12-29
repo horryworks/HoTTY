@@ -96,6 +96,13 @@ const DEVICE_CONFIG_KEYS = [
   // inside `psksecret`, so the word may carry a prefix (bounded: see NAME_PREFIX).
   '[\\w-]{0,64}passwd',
   '[\\w-]{0,64}secret',
+  // Wi-Fi: `set passphrase ENC …`, `wpa-passphrase …`, `psk pass-phrase …`.
+  '[\\w-]{0,64}pass-?phrase',
+  // FortiOS SNMPv3: `set auth-pwd ENC …`, `set priv-pwd ENC …`.
+  '[\\w-]{0,64}-pwd',
+  // RADIUS change-of-authorization: `client 192.0.2.1 server-key 7 …`.
+  'server-key',
+  'key-octet-string',
   'private-key',
   'community',
   'key-string',
@@ -120,11 +127,13 @@ const DEVICE_CONFIG_KEYS = [
 // an SNMP access mode that Huawei puts BEFORE the community string
 // (`snmp-agent community read cipher KEY`), and FortiOS's `ENC` marker
 // (`set password ENC <value>` — reversible for non-admin secrets,
-// CVE-2019-6693). Several may stack, hence `*`.
+// CVE-2019-6693). Several may stack, hence `*`. A privilege level can come
+// first (`secret level 15 5 …`), and an encoding digit can follow the cipher
+// (`md5 7 KEY`); one digit only, and only with the key still to come.
 // Without them the pattern redacted the token and left the real key in the clear.
 // `[ \t]` rather than `\s` throughout: a config keyword must never reach across a
 // line break and redact the first token of the NEXT line.
-const DEVICE_CONFIG_PREFIX = String.raw`(?:[ \t]+\d+)?(?:[ \t]+(?:md5|sha(?:1|256|384|512)?|hmac-[^\s:=]+|(?:[\w-]+-)?cipher|encrypted|enc|simple|clear|plain|text|read|write|ro|rw))*`;
+const DEVICE_CONFIG_PREFIX = String.raw`(?:[ \t]+level[ \t]+\d+)?(?:[ \t]+\d+)?(?:[ \t]+(?:md5|sha(?:1|256|384|512)?|hmac-[^\s:=]+|(?:[\w-]+-)?cipher|encrypted|enc|simple|clear|plain|text|hash|read|write|ro|rw)(?:[ \t]+\d(?=[ \t]+[^\s:=]))?)*`;
 
 // A token of a command line or config: all of it up to the next space.
 const TOKEN_READINGS = [...QUOTED_READINGS.map((q) => String.raw`${q}\S*`), String.raw`\S+`].map((v) => new RegExp(v, 'y'));
@@ -162,12 +171,42 @@ const POSITIONED_SECRETS: readonly Rule[] = [
   ),
   // Wi-Fi and first-hop redundancy.
   shape(String.raw`\b(?:wpa-psk|set-key)[ \t]+(?:(?:ascii|hex)[ \t]+)?(?:\d[ \t]+)?`),
-  shape(String.raw`\b(?:standby|vrrp)[ \t]+(?:\d+[ \t]+)?authentication[ \t]+(?:text[ \t]+)?(?!md5\b)`),
+  shape(String.raw`\b(?:standby|vrrp|glbp)[ \t]+(?:\d+[ \t]+)?authentication[ \t]+(?:text[ \t]+)?(?!md5\b)`),
+  shape(String.raw`\bip[ \t]+nhrp[ \t]+authentication[ \t]+`),
+  // Huawei: `usm-user v3 u authentication-mode sha cipher …`, `ospf
+  // authentication-mode simple cipher …`, `privacy-mode aes128 cipher …`.
+  shape(
+    String.raw`\bauthentication-mode[ \t]+(?:simple|md5|sha[-\d]*|hmac-\S+)[ \t]+(?:\d{1,3}[ \t]+)?(?:(?:cipher|plain|simple)[ \t]+)?(?!privacy-mode\b)`,
+  ),
+  shape(String.raw`\bprivacy-mode[ \t]+(?:3?des|aes)[-\d]*[ \t]+(?:(?:cipher|plain|simple)[ \t]+)?`),
+  shape(String.raw`\bkey-id[ \t]+\d+[ \t]+key[ \t]+(?:(?:hex|ascii)[ \t]+)?(?:\d[ \t]+)?`),
   // Command lines and HTTP.
+  shape(String.raw`(?:^|[ \t])--?[\w-]{0,64}?(?:token|api-?key|access-?key|secret-?key|pass|pwd)[ \t]+(?!-)`, 'gim'),
+  shape(String.raw`\bsnmp[a-z]{2,12}\b[^\n]{0,500}?[ \t]-c[ \t]*`, 'g'),
+  shape(String.raw`\bsnmp[a-z]{2,12}\b[^\n]{0,500}?[ \t]-A[ \t]*`, 'g'),
+  shape(String.raw`\bsnmp[a-z]{2,12}\b[^\n]{0,500}?[ \t]-X[ \t]*`, 'g'),
+  shape(String.raw`\b(?:mysql|mariadb)[a-z-]{0,12}[ \t][^\n]{0,500}?(?<=[ \t])-p(?=\S)`, 'g'),
+  shape(String.raw`\bredis-cli\b[^\n]{0,500}?[ \t]-a[ \t]+`, 'g'),
+  { head: /\becho[ \t]+(?=[^\n]{0,300}\|[ \t]*sudo[ \t][^\n]{0,60}?-S\b)/g, values: [/[^\n|]+/y] },
+  shape(String.raw`\bnet[ \t]+use[ \t]+(?:\S+:[ \t]+)?\\\\\S+[ \t]+(?![/*])`),
+  // Once per line: the value runs to its end, so a second start adds nothing.
+  { head: /^[^\n]*?\bCookie["']?[ \t]*:[ \t]*/gim, values: [/[^\r\n"']+/y] },
+  { head: /[?&](?:sig|X-Amz-Signature)=/gi, values: [/[^?&\s"']+/y] },
+  { head: /;[ \t]*pwd[ \t]*=[ \t]*/gi, values: [/[^;\s"']+/y] },
   shape(String.raw`\bsshpass[ \t]+-p[ \t]*`),
   shape(String.raw`\bcurl\b[^\n]{0,500}?[ \t](?:-u|--user)[ \t]*["']?[^\s:"']+:`, 'gi', [/[^\s"']+/y]),
   shape(String.raw`\bAuthorization["']?[ \t]*[:=][ \t]*["']?(?:Basic|Digest|Token|ApiKey)[ \t]+`, 'gi', [/[^\s"']+/y]),
   { head: /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,256}:/gi, values: [/[^\s/]{1,256}(?=@)/y] },
+];
+
+// Secrets that give themselves away by their own format, whatever stands before
+// them: access tokens with an issuer's prefix, JWTs, password hashes in crypt
+// form (`$6$…`, IOS `$9$…`, Junos `$9$…`) and Huawei's `%^%#…%^%#`.
+// `sk-ssh-…` / `sk-ecdsa-…` are SSH key types, not tokens.
+const SELF_EVIDENT = [
+  /(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{50,}|glpat-[\w-]{20,}|sk-(?!ssh-|ecdsa-)[\w-]{20,}|xox[abeposr]-[\w-]{10,}|AIza[\w-]{35}|npm_[A-Za-z0-9]{36}|nbt_[A-Za-z0-9]{8,}(?:\.\w+)?|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*)/g,
+  /\$(?:[156789y]|14|gy|2[abxy]|h|1a|argon2\w{1,2}|pbkdf2[\w-]{0,10})\$[^\s"',;:]{8,}/g,
+  /%([\^@$])%([#@$])\S{8,256}?%\1%\2/g,
 ];
 
 // Words that follow `pre-shared-key` in a line whose secret a rule above
@@ -308,6 +347,9 @@ export function redactSecrets(message: string): string {
   const positioned: Span[] = [];
   for (const rule of POSITIONED_SECRETS) collectRule(rule, message, positioned);
   const spans = [...positioned];
+  for (const pattern of SELF_EVIDENT) {
+    for (const m of message.matchAll(pattern)) spans.push([m.index, m.index + m[0].length]);
+  }
   collectKeyed(message, spans);
   collectRule(BEARER_RULE, message, spans);
   collectDevice(message, positioned, spans);

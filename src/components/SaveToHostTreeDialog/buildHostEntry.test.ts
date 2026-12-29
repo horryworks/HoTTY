@@ -103,6 +103,11 @@ describe('buildHostEntryFromConfig', () => {
       expect(entry).not.toHaveProperty('privateKeyPassphrase');
     });
 
+    it('keeps the jumpbox, so the saved host does not connect directly', () => {
+      expect(buildHostEntryFromConfig('telnet', telnetConfig({ jumpboxHostId: 'jump' }))?.jumpboxId).toBe('jump');
+      expect(buildHostEntryFromConfig('ssh', sshConfig({ jumpboxHostId: 'jump' }))?.jumpboxId).toBe('jump');
+    });
+
     it('carries fixedTerminalSize through', () => {
       expect(buildHostEntryFromConfig('telnet', telnetConfig({ fixedTerminalSize: true }))?.fixedTerminalSize).toBe(true);
       expect(buildHostEntryFromConfig('telnet', telnetConfig({ fixedTerminalSize: false }))?.fixedTerminalSize).toBe(false);

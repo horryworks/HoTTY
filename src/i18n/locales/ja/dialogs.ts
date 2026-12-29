@@ -32,6 +32,7 @@ export const dialogs = {
     refuse: "拒否",
     verdictSafe: "安全として表示（読み取りだけ）",
     verdictUnsure: "安全とは表示されていません",
+    longGap: '［空白 {{n}} 個］',
     screen: "画面：",
     purpose: "{{client}} による説明：",
     pingEvery: "{{seconds}} 秒ごと",

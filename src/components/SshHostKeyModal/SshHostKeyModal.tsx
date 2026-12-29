@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../Dialog/Dialog';
 import { tauriService } from '../../services/tauriService';
@@ -6,6 +6,7 @@ import { logError } from '../../utils/logger';
 import i18n from '../../i18n';
 import type { SshHostKeyPromptPayload } from '../../types/appTypes';
 import { enqueuePrompt } from '../../utils/promptQueue';
+import { useArmDelay } from '../../hooks/useArmDelay';
 import './SshHostKeyModal.css';
 
 export function SshHostKeyModal() {
@@ -16,6 +17,15 @@ export function SshHostKeyModal() {
   // for the same session replaces its own entry in place.
   const [queue, setQueue] = useState<SshHostKeyPromptPayload[]>([]);
   const prompt = queue[0] ?? null;
+  // Prompts can follow one another without a gap, so the accept buttons wait a
+  // moment on each one, and Reject takes focus. Otherwise a double-click or a
+  // repeated Enter on one key would also accept the next, unread.
+  const armed = useArmDelay(prompt);
+  const rejectRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (prompt) rejectRef.current?.focus();
+  }, [prompt]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -73,13 +83,13 @@ export function SshHostKeyModal() {
       showClose={false}
       footer={
         <>
-          <button type="button" className="ssh-host-key-btn-danger" onClick={() => respond(false, false)}>
+          <button type="button" className="ssh-host-key-btn-danger" onClick={() => respond(false, false)} ref={rejectRef}>
             {t('dialogs.sshHostKey.reject')}
           </button>
-          <button type="button" className="ssh-host-key-btn-secondary" onClick={() => respond(true, false)}>
+          <button type="button" className="ssh-host-key-btn-secondary" onClick={() => respond(true, false)} disabled={!armed}>
             {t('dialogs.sshHostKey.acceptOnce')}
           </button>
-          <button type="button" className="ssh-host-key-btn-primary" onClick={() => respond(true, true)}>
+          <button type="button" className="ssh-host-key-btn-primary" onClick={() => respond(true, true)} disabled={!armed}>
             {t('dialogs.sshHostKey.acceptRemember')}
           </button>
         </>

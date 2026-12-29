@@ -1490,7 +1490,7 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                             />
                                         </div>
                                         </>)}
-                                        {jumpboxHosts.length > 0 && (
+                                        {(jumpboxHosts.length > 0 || formJumpboxId !== '') && (
                                             <div className="modal-form-group">
                                                 <label>{t('sessionDialog.jumpboxLabel')}</label>
                                                 <select
@@ -1499,6 +1499,10 @@ export const HostTree: React.FC<HostTreeProps> = ({
                                                     aria-label={t('sessionDialog.jumpboxLabel')}
                                                 >
                                                     <option value="">{t('sessionDialog.directConnection')}</option>
+                                                    {/* Shown so a jumpbox that is gone is visible and can be cleared. */}
+                                                    {formJumpboxId !== '' && !jumpboxHosts.some(jb => jb.id === formJumpboxId) && (
+                                                        <option value={formJumpboxId}>{t('sessionDialog.jumpboxMissingOption')}</option>
+                                                    )}
                                                     {jumpboxHosts.map(jb => (
                                                         <option key={jb.id} value={jb.id}>{jb.name}</option>
                                                     ))}

@@ -432,7 +432,7 @@ fn clean_text(raw: &str, max: usize) -> Option<String> {
         .split(|c: char| c.is_whitespace() || c.is_control())
         .map(|w| {
             w.chars()
-                .filter(|c| !is_format_char(*c))
+                .filter(|c| !is_format_char(*c) && (c.is_whitespace() || !is_blank_char(*c)))
                 .collect::<String>()
         })
         .filter(|w| !w.is_empty())
@@ -533,7 +533,31 @@ pub fn validate_command(cmd: &str) -> Result<(), String> {
     if cmd.chars().any(is_format_char) {
         return Err("command must not contain invisible formatting characters".into());
     }
+    if cmd.chars().any(is_blank_char) {
+        return Err("command must not contain blank characters other than a normal space".into());
+    }
     Ok(())
+}
+
+/// Characters that show as nothing but empty room, other than a normal space:
+/// Unicode spaces and line separators, and letters with a blank glyph (Hangul
+/// fillers, the empty Braille cell). A long run of them pushes the end of a
+/// command out of sight in the approval dialog. Mirrored in `mcpTools.ts`.
+fn is_blank_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x00A0
+            | 0x115F..=0x1160
+            | 0x1680
+            | 0x2000..=0x200A
+            | 0x2028..=0x2029
+            | 0x202F
+            | 0x205F
+            | 0x2800
+            | 0x3000
+            | 0x3164
+            | 0xFFA0
+    )
 }
 
 /// Unicode general category Cf: invisible formatting characters such as
@@ -950,6 +974,13 @@ mod tests {
         }
         // Ordinary non-ASCII text a device might take stays allowed.
         assert!(validate_command("description Büro-Switch 東京").is_ok());
+        for blank in [
+            '\u{00A0}', '\u{115F}', '\u{1160}', '\u{2003}', '\u{2028}', '\u{2800}', '\u{3000}',
+            '\u{3164}', '\u{FFA0}',
+        ] {
+            let bad = format!("show version{blank}; reload");
+            assert!(validate_command(&bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

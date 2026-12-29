@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Terminal } from '@xterm/xterm';
+import { redactSecrets } from './redaction';
 import {
   McpToolRunner,
   McpRefusal,
   capText,
+  bufferText,
   cleanPurpose,
   MAX_TEXT_CHARS,
   SETTLE_MAX_MS,
@@ -17,7 +19,8 @@ import { freshTrafficMonitor, type TrafficMonitorEntry } from '../stores/interfa
 import type { AnyConfig } from '../hooks/useSessionManager';
 
 /** A buffer stand-in: rows of text, a cursor on the last row, markers by row. */
-function fakeTerm(rows: string[], screenRows = 5) {
+/** `wrapped`: rows that xterm wrapped from the row above. */
+function fakeTerm(rows: string[], screenRows = 5, wrapped: number[] = []) {
   const state = { rows: [...rows] };
   const marks: { line: number; isDisposed: boolean; dispose: () => void }[] = [];
   const term = {
@@ -32,7 +35,7 @@ function fakeTerm(rows: string[], screenRows = 5) {
           cursorY: len - 1 - baseY,
           cursorX: 0,
           getLine: (y: number) =>
-            y < len ? { isWrapped: false, translateToString: () => state.rows[y] } : undefined,
+            y < len ? { isWrapped: wrapped.includes(y), translateToString: () => state.rows[y] } : undefined,
         },
       };
     },
@@ -378,12 +381,36 @@ describe('McpToolRunner — writing', () => {
     expect(api.sendInput).toHaveBeenLastCalledWith('s1', '\r');
   });
 
+  it('refuses blank characters that would push the end of a command out of sight', async () => {
+    const { runner, api } = setup();
+    for (const blank of ['\u00A0', '\u115F', '\u2003', '\u2028', '\u2800', '\u3000', '\u3164', '\uFFA0']) {
+      await expect(
+        runner.run(call('send_command', { session_id: 's1', command: `show version${blank}; reload` })),
+      ).rejects.toThrow('blank characters');
+    }
+    expect(api.approve).not.toHaveBeenCalled();
+    expect(cleanPurpose('Check\u3164\u2800 the\u3000time')).toBe('Check the time');
+  });
+
   it('connect asks, then opens a visible tab from the saved host', async () => {
     const { runner, api } = setup();
     const r = await runner.run(call('connect', { host_id: 'h1' }));
     expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'connect', target: 'sw-01' }));
     expect(api.openTab).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'sw-01', protocol: 'ssh', hostNodeId: 'h1' }));
     expect(r).toMatchObject({ session_id: 'new-id' });
+  });
+
+  it('connect names the jumpbox it goes through', async () => {
+    const { runner, api } = setup();
+    const tree = api.hostTree();
+    const host = tree.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.id === 'h1')!;
+    const withJumpbox: HostTreeNode[] = [
+      { ...host, entry: { ...host.entry!, jumpboxId: 'jump' } },
+      { id: 'jump', type: 'host', name: 'jump-01', entry: { protocol: 'ssh', host: '192.0.2.9', port: 22 } },
+    ];
+    api.hostTree = () => withJumpbox;
+    await runner.run(call('connect', { host_id: 'h1' }));
+    expect(api.approve).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.stringMatching(/ via jump-01$/) }));
   });
 
   it('connect refuses a host it cannot open (IAP)', async () => {
@@ -730,5 +757,23 @@ describe('McpToolRunner — Interface Traffic', () => {
     expect(api.stopInterfaceTraffic).toHaveBeenCalledTimes(1);
     expect(api.approve).not.toHaveBeenCalled();
     await expect(runner.run(call('stop_interface_traffic', { monitor_id: 'if-9' }))).rejects.toThrow(/list_interface_traffic/);
+  });
+});
+
+describe('bufferText on a wrapped line', () => {
+  // A read that starts in the middle of a wrapped line used to return its tail
+  // alone: no keyword left, so the secret in it was not masked.
+  it('starts from the first row of the line, so the secret is still recognised', () => {
+    const { term } = fakeTerm(['hostname sw-01', 'enable password abcdefgh', 'ijklmnopqrstuvwx', 'end'], 5, [2]);
+    const text = bufferText(term, 2, 3);
+    expect(text).toBe('enable password abcdefghijklmnopqrstuvwx\nend');
+    expect(redactSecrets(text)).not.toContain('ijklmnop');
+  });
+
+  it('leaves out a line whose start is no longer in the buffer, and says so', () => {
+    const { term } = fakeTerm(['ijklmnopqrstuvwx', 'yz', 'end'], 5, [0, 1]);
+    const text = bufferText(term, 0, 2);
+    expect(text).not.toContain('ijklmnop');
+    expect(text).toMatch(/scrolled out of the buffer.*\nend$/);
   });
 });

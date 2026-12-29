@@ -22,6 +22,7 @@ export function buildHostEntryFromConfig(
             privateKeyPath: c.privateKeyPath || undefined,
             privateKeyPassphrase: c.privateKeyPassphrase || undefined,
             fixedTerminalSize: c.fixedTerminalSize,
+            jumpboxId: c.jumpboxHostId,
         };
     }
     if (protocol === 'telnet') {
@@ -33,6 +34,7 @@ export function buildHostEntryFromConfig(
             username: c.username || undefined,
             password: c.password || undefined,
             fixedTerminalSize: c.fixedTerminalSize,
+            jumpboxId: c.jumpboxHostId,
         };
     }
     return null;

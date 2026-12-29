@@ -65,6 +65,12 @@ describe('McpApprovalDialog', () => {
     expect(screen.queryByText(/host/i)).toBeNull();
   });
 
+  it('shows a long run of spaces as a count, so it cannot push the rest out of sight', () => {
+    const detail = `show version${' '.repeat(900)}; reload`;
+    render(<McpApprovalDialog approval={{ ...approval, detail }} onAnswer={() => {}} />);
+    expect(document.querySelector('.mcp-approval-detail')!.textContent).toBe('show version[900 × space]; reload');
+  });
+
   it('puts focus on Refuse so a reflexive Enter sends nothing', () => {
     render(<McpApprovalDialog approval={approval} onAnswer={() => {}} />);
     expect(document.activeElement?.textContent).toMatch(/refuse/i);
