@@ -421,6 +421,12 @@ describe('redactSecrets — device lines and tokens that used to stay readable',
     `echo '${K}' | sudo -S ls`,
     `Cookie: session=${K}`,
     `Server=db;Uid=sa;Pwd=${K};`,
+    `Server=db;Uid=sa;Pwd="${K}";`,
+    `Server=db;Uid=sa;Pwd='a b;${K}';`,
+    `Cookie: sid="${K}"`,
+    `{"Cookie":"a=1; sid=${K}"}`,
+    `Set-Cookie: sid="${K}"; HttpOnly`,
+    `curl -H "Cookie: a=1" -H "Cookie: sid=${K}"`,
   ])('masks the secret in %j', (line) => {
     expect(redactSecrets(line)).not.toContain(K);
   });

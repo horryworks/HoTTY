@@ -189,10 +189,11 @@ const POSITIONED_SECRETS: readonly Rule[] = [
   shape(String.raw`\bredis-cli\b[^\n]{0,500}?[ \t]-a[ \t]+`, 'g'),
   { head: /\becho[ \t]+(?=[^\n]{0,300}\|[ \t]*sudo[ \t][^\n]{0,60}?-S\b)/g, values: [/[^\n|]+/y] },
   shape(String.raw`\bnet[ \t]+use[ \t]+(?:\S+:[ \t]+)?\\\\\S+[ \t]+(?![/*])`),
-  // Once per line: the value runs to its end, so a second start adds nothing.
-  { head: /^[^\n]*?\bCookie["']?[ \t]*:[ \t]*/gim, values: [/[^\r\n"']+/y] },
+  // Once per line, to the line's end: a cookie value may be quoted, sit inside a
+  // JSON string or be followed by a second header, and no one end fits them all.
+  { head: /^[^\n]*?\bCookie["']?[ \t]*:[ \t]*/gim, values: [/[^\r\n]+/y] },
   { head: /[?&](?:sig|X-Amz-Signature)=/gi, values: [/[^?&\s"']+/y] },
-  { head: /;[ \t]*pwd[ \t]*=[ \t]*/gi, values: [/[^;\s"']+/y] },
+  { head: /;[ \t]*pwd[ \t]*=[ \t]*/gi, values: [...KEYED_QUOTED, /[^;\s]+/y] },
   shape(String.raw`\bsshpass[ \t]+-p[ \t]*`),
   shape(String.raw`\bcurl\b[^\n]{0,500}?[ \t](?:-u|--user)[ \t]*["']?[^\s:"']+:`, 'gi', [/[^\s"']+/y]),
   shape(String.raw`\bAuthorization["']?[ \t]*[:=][ \t]*["']?(?:Basic|Digest|Token|ApiKey)[ \t]+`, 'gi', [/[^\s"']+/y]),
