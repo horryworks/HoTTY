@@ -81,7 +81,18 @@ const KEYED_BARE = /[^\s,;})\]]+/y;
 // up to anything that can start something else (`"ab"&user=…`, `"ab">log.txt`).
 const KEYED_GLUE = /(?:\\.|"[^"\n]*"|'[^'\n]*'|[^\s,;})\]&|<>"'=:/\\])+/y;
 
-const BEARER_RULE: Rule = { head: /\bBearer\s+/gi, values: [/[A-Za-z0-9._\-+/=]+/y] };
+const BEARER_RULE: Rule = { head: /\bBearer\s+/gi, values: [...KEYED_QUOTED, /["']?[A-Za-z0-9._\-+/=]+/y] };
+
+// A password in a connection string, in each way it can be quoted: ODBC braces
+// ("}}" is a literal brace), a doubled quote, a quote escaped inside a JSON string.
+const CONNECTION_VALUES: readonly RegExp[] = [
+  ...KEYED_QUOTED,
+  /\{(?:\}\}|[^}\n]){0,1000}\}/y,
+  /"(?:""|[^"\n])*"/y,
+  /'(?:''|[^'\n])*'/y,
+  /\\"(?:(?!\\")[^\n])*\\"/y,
+  /[^;\s]+/y,
+];
 
 // Network-device configuration syntax is SPACE-separated, so none of it matches
 // KEYED_VALUE_PATTERN's required `:`/`=`. That is the dominant secret shape in
@@ -191,9 +202,20 @@ const POSITIONED_SECRETS: readonly Rule[] = [
   shape(String.raw`\bnet[ \t]+use[ \t]+(?:\S+:[ \t]+)?\\\\\S+[ \t]+(?![/*])`),
   // Once per line, to the line's end: a cookie value may be quoted, sit inside a
   // JSON string or be followed by a second header, and no one end fits them all.
-  { head: /^[^\n]*?\bCookie["']?[ \t]*:[ \t]*/gim, values: [/[^\r\n]+/y] },
+  { head: /^[^\n]*?\bCookies?2?["']?[ \t]*(?::|=(?!=))[ \t]*/gim, values: [/[^\r\n]+/y] },
+  // HAR files: a header as a name/value pair, and the parsed list beside it.
+  { head: /["']name["']\s*:\s*["'](?:Set-)?Cookie["']\s*,\s*["']value["']\s*:\s*/gi, values: KEYED_QUOTED },
+  { head: /["']cookies["']\s*:\s*\[/gi, values: [/[^\]]{1,20000}/y] },
+  // curl's own cookie option, also on a continuation line of its own.
+  shape(
+    String.raw`(?:(?<=\bcurl\b[^\n]{0,500}?)[ \t](?:-b[ \t]*|-[A-Za-z]{1,8}b[ \t]+|--cookie(?:[ \t]+|=))|^[ \t>]*(?:-b|--cookie)[ \t]+(?=["']))`,
+    'gm',
+  ),
   { head: /[?&](?:sig|X-Amz-Signature)=/gi, values: [/[^?&\s"']+/y] },
-  { head: /;[ \t]*pwd[ \t]*=[ \t]*/gi, values: [...KEYED_QUOTED, /[^;\s]+/y] },
+  { head: /;[ \t]*(?:pwd|password)[ \t]*=[ \t]*/gi, values: CONNECTION_VALUES },
+  // First in the string. Only with another `;key=` after it: a shell's own
+  // `PWD=/path` is no password.
+  { head: /(?<![\w;-])(?:pwd|password)[ \t]*=[ \t]*(?=[^\n]{0,500}?;[ \t]*[a-z][\w ]{0,40}=)/gi, values: CONNECTION_VALUES },
   shape(String.raw`\bsshpass[ \t]+-p[ \t]*`),
   shape(String.raw`\bcurl\b[^\n]{0,500}?[ \t](?:-u|--user)[ \t]*["']?[^\s:"']+:`, 'gi', [/[^\s"']+/y]),
   shape(String.raw`\bAuthorization["']?[ \t]*[:=][ \t]*["']?(?:Basic|Digest|Token|ApiKey)[ \t]+`, 'gi', [/[^\s"']+/y]),
@@ -235,8 +257,7 @@ const PEM_BLOCK_PATTERN =
 // A key cut by the edge of what is handed over — `read_screen` with a few
 // lines, `read_new_output`, a watch-buffer window — has only one of its two
 // markers, so the block pattern above misses it and the body goes out in the
-// clear. These take the base64 lines next to a lone marker. They run after the
-// block pattern, whose output (`<redacted>` beside each marker) they never match.
+// clear. These take the base64 lines next to a lone marker.
 const PEM_HEAD_ONLY_PATTERN = /(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)(?:\r?\n[A-Za-z0-9+/=]+)+/g;
 // The tail-only case is a walk, not a regex: a lookahead for END after a run of
 // base64 lines backtracks line by line when no END follows, which is quadratic
@@ -305,6 +326,35 @@ function collectDevice(text: string, positioned: readonly Span[], spans: Span[])
   }
 }
 
+/**
+ * Key bodies, found in the original text: another rule's value can run over the
+ * BEGIN marker (`Cookie: … -----BEGIN`) or mask a part of the last body line, and
+ * after masking nothing is left to find the body by.
+ */
+function collectPem(text: string, spans: Span[]): void {
+  for (const m of text.matchAll(PEM_BLOCK_PATTERN)) {
+    spans.push([m.index + m[1].length, m.index + m[0].length - m[2].length]);
+  }
+  for (const m of text.matchAll(PEM_HEAD_ONLY_PATTERN)) {
+    const body = m.index + m[1].length;
+    // The line break stays, so the mask stands on a line of its own.
+    spans.push([text.indexOf('\n', body) + 1, m.index + m[0].length]);
+  }
+  // The run of base64 lines just above each END marker.
+  if (!text.includes('-----END ')) return;
+  let runStart = -1;
+  let at = 0;
+  for (const line of text.split('\n')) {
+    if (BASE64_LINE.test(line)) {
+      if (runStart < 0) runStart = at;
+    } else {
+      if (runStart >= 0 && PEM_END_LINE.test(line)) spans.push([runStart, at - 1]);
+      runStart = -1;
+    }
+    at += line.length + 1;
+  }
+}
+
 /** Replaces every span, joining those that overlap or touch. */
 function maskSpans(text: string, spans: Span[]): string {
   spans.sort((a, b) => a[0] - b[0]);
@@ -318,22 +368,6 @@ function maskSpans(text: string, spans: Span[]): string {
     kept = end;
   }
   return out + text.slice(kept);
-}
-
-/** Replaces the run of base64 lines just above each lone END marker. */
-function redactPemTails(text: string): string {
-  if (!text.includes('-----END ')) return text;
-  const lines = text.split('\n');
-  for (let i = 1; i < lines.length; i++) {
-    if (!PEM_END_LINE.test(lines[i])) continue;
-    let top = i;
-    while (top > 0 && BASE64_LINE.test(lines[top - 1])) top--;
-    if (top < i) {
-      lines.splice(top, i - top, REDACTED);
-      i = top + 1;
-    }
-  }
-  return lines.join('\n');
 }
 
 /**
@@ -354,11 +388,9 @@ export function redactSecrets(message: string): string {
   collectKeyed(message, spans);
   collectRule(BEARER_RULE, message, spans);
   collectDevice(message, positioned, spans);
-  let result = maskSpans(message, spans);
-  result = result.replace(PEM_BLOCK_PATTERN, (_m, begin: string, end: string) => `${begin}\n${REDACTED}\n${end}`);
-  result = result.replace(PEM_HEAD_ONLY_PATTERN, (_m, begin: string) => `${begin}\n${REDACTED}`);
-  result = redactPemTails(result);
-  return result;
+  collectPem(message, spans);
+  // The replace puts the mask of a whole block on a line of its own.
+  return maskSpans(message, spans).replace(PEM_BLOCK_PATTERN, (_m, begin: string, end: string) => `${begin}\n${REDACTED}\n${end}`);
 }
 
 export function redactSensitive(message: string): string {

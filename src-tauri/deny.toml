@@ -42,6 +42,15 @@ ignore = [
   # 2026-12-28 and is still inside the 7-day cooldown. Remove this entry and
   # bump zbus on or after 2027-01-04. Accepted by the user 2026-12-29.
   "RUSTSEC-2026-0724",
+  # Three more zbus / zvariant advisories, same place in the build: Linux only,
+  # not in the Windows build. They are about D-Bus messages from other programs;
+  # HoTTY ships no Linux build. Fixed in zbus 5.19.3 (0740 already in 5.19.2)
+  # and zvariant 5.15.2; 5.19.3 was published 2026-12-31 and is inside the 7-day
+  # cooldown. Remove all four entries and bump zbus to 5.19.3 on or after
+  # 2027-01-07. Accepted by the user 2027-01-02.
+  "RUSTSEC-2026-0740",
+  "RUSTSEC-2026-0741",
+  "RUSTSEC-2026-0752",
 ]
 
 [bans]

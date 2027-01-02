@@ -431,6 +431,54 @@ describe('redactSecrets — device lines and tokens that used to stay readable',
     expect(redactSecrets(line)).not.toContain(K);
   });
 
+  it.each([
+    `Authorization: Bearer "${K}"`,
+    `Authorization: Bearer '${K}'`,
+    `Uid=sa;Pwd={a b;${K}};Server=db`,
+    `Uid=sa;Password={a }};${K}};Server=db`,
+    `Server=db;Pwd="a ""${K}"" b";`,
+    `{"c":"Server=db;Pwd=\\"a ${K}\\";"}`,
+    `{"c":"Server=db;Password=\\"a ${K}\\";"}`,
+    `Pwd=${K};Server=db`,
+    `Password={a ${K}};Server=db`,
+    `{"name":"Cookie","value":"sid=${K}"}`,
+    `{\n  "name": "Set-Cookie",\n  "value": "a=\\"b\\"; sid=${K}"\n}`,
+    `"cookies": [\n  { "name": "sid", "value": "${K}" }\n]`,
+    `curl -b "sid=${K}" http://example.com`,
+    `curl -b a=1 -b "sid=${K}" http://example.com`,
+    `curl -sb 'a=1; sid=${K}' http://example.com`,
+    `curl --cookie=sid=${K} http://example.com`,
+    `curl 'http://example.com' \\\n  -b 'a=1; sid=${K}'`,
+    `cookie=sid=${K}`,
+    `document.cookie = "a=1; sid=${K}"`,
+    `Cookies: a=1; sid=${K}`,
+    `Set-Cookie2: sid=${K}`,
+  ])('masks a secret written in another way: %j', (text) => {
+    expect(redactSecrets(text)).not.toContain(K);
+  });
+
+  it.each([
+    'PWD=/home/alice',
+    'PWD=/home/alice ls -la',
+    'curl -v http://example.com',
+    'curl --cookie-jar jar.txt http://example.com',
+    'if (cookie == null) return;',
+  ])('leaves %j readable', (text) => {
+    expect(redactSecrets(text)).toBe(text);
+  });
+
+  // A value that runs over the BEGIN marker must not hide the key from the PEM rules.
+  it.each([
+    `curl -H "Cookie: sid=abc" -d "-----BEGIN PRIVATE KEY-----\n> ${K}\n> -----END PRIVATE KEY-----"`,
+    `Cookie: a=1 -----BEGIN PRIVATE KEY-----\n  ${K}\n  -----END PRIVATE KEY-----`,
+    `Cookie: a=1 -----BEGIN PRIVATE KEY-----\n${K}\n${K}`,
+    `x;pwd="-----BEGIN PRIVATE KEY-----\n> ${K}\n> -----END PRIVATE KEY-----"`,
+    `x;pwd="-----BEGIN PRIVATE KEY-----\n${K}`,
+    `${K}\ncookie=abc\n-----END PRIVATE KEY-----`,
+  ])('masks a private key next to another masked value: %j', (text) => {
+    expect(redactSecrets(text)).not.toContain(K);
+  });
+
   it('masks a token by its own format, with no keyword near it', () => {
     const body = 'aB3'.repeat(16);
     for (const token of [

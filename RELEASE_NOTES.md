@@ -1,5 +1,19 @@
 # Release Notes
 
+## v2.2.6
+
+**Cookies, bearer tokens and passwords in connection strings are now masked in more of the ways they are written, before an AI app reads them. If you use HoTTY with an AI app, please update.**
+
+### Security
+
+- **These stayed readable to an AI app over MCP, in full or in part, and are now masked:**
+  - a cookie whose value is in quotes, sits in a JSON string, or is followed by a second cookie header
+  - cookies written as `Cookies:`, `cookie=` or `Set-Cookie2:`, passed to curl with `-b`, or listed in a browser's HAR export
+  - a bearer token in quotes, such as `Authorization: Bearer "…"`
+  - `Pwd=` and `Password=` in a connection string, when the value is in quotes or in `{…}`, or comes first in the string
+
+  If an AI app may have read one of these, change it. Masking works on known patterns, so it cannot promise to catch every secret.
+
 ## v2.2.5
 
 **A host set to go through a jumpbox now really does. Until now HoTTY ignored that setting and connected directly. This release also closes a way out of the File Server's folder, and masks more secrets before an AI app reads them. Please update.**
